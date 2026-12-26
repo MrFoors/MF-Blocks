@@ -18,5 +18,5 @@ public abstract class TrialMixin {
 	@Inject(method = "tickServer", at = @At("TAIL")) private void mfEnd(ServerLevel level, BlockPos pos, boolean ominous, CallbackInfo ci) { ScenesDump.trialEnd(); }
 	@Redirect(method = "spawnMob", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getRandom()Lnet/minecraft/util/RandomSource;")) private RandomSource mfRandom(ServerLevel level) { return ScenesDump.trialRandom(level.getRandom()); }
 	@Redirect(method = "spawnMob", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;tryAddFreshEntityWithPassengers(Lnet/minecraft/world/entity/Entity;)Z"))
-	private boolean mfAdd(ServerLevel level, net.minecraft.world.entity.Entity e) { if (ScenesDump.tapes != null) e.getRandom().setSeed(0L); return level.tryAddFreshEntityWithPassengers(e); }
+	private boolean mfAdd(ServerLevel level, net.minecraft.world.entity.Entity e) { if (ScenesDump.tapes != null) { e.getRandom().setSeed(0L); if (e instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob m) ScenesDump.put(m.getMoveControl().getClass(), "yRot", m.getMoveControl(), 0f); /* куда смотрел при создании — случайно */ } return level.tryAddFreshEntityWithPassengers(e); }
 }

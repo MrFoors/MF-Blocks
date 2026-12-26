@@ -38,6 +38,6 @@ export const vault: Box = {
       else { const part = o.need === 1 ? 1 : 1 - (o.items.length - 1) / (o.need - 1), it = o.items.pop()!; r.env.spawnItem(x, y, z, [0, 1, 0], it, 2); env.event(3017, x, y, z, 0); env.sound(x + .5, y + .5, z + .5, 'vault.eject_item', 1, .8 + .4 * part); o.show = last(o); o.until = now + 20; save(r, p, o); }
       if (to !== state) turn(r, p, s, to, o, roll);
     }
-    look(env, p, o); if (state === 'inactive' && o.until > now) o.nap = o.until - now - 1;
+    look(env, p, o); if (/=inactive/.test(r.env.get(x, y, z) ?? '') && o.until > now) o.nap = o.until - now - 1;
   },
 };
