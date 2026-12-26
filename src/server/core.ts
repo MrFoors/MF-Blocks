@@ -95,8 +95,7 @@ import type { Listens } from '../core/world/block/entity/sculk.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
 import { isNest, setNest, type Nest } from '../core/world/block/entity/spawner.ts';
-import { bare as bareId, isTrial, setTrial, type Trial, type TrialEnv } from '../core/world/block/entity/trial.ts';
-import { TABLES } from '../core/world/gen/trials.ts';
+import { bare as bareId, isTrial, setTrial, tableOf, type Trial, type TrialEnv } from '../core/world/block/entity/trial.ts';
 import { shape as outfitted } from '../core/structure/chest.ts';
 import { setSize } from '../core/entity/monster/cubemob.ts';
 import { BORN, HOSTILE, ROOM, SWIMS, allowed, likes } from '../core/entity/spawnRules.ts';
@@ -927,8 +926,9 @@ export class Core {
     const clip = (a: number[], b: number[]) => (eyes ??= Object.create(this.xp, { env: { value: { ...this.xp.env, get: (x: number, y: number, z: number) => { const s = w.at(x, y, z); return s && CLEAR.test(s) ? undefined : s; } } } }) as Shots).clip(a, b);
     const mob = (id: number) => this.sim.find(e => e.id === id && e.kind === 'mob' && !e.removed) as Mob | undefined, mid = (x: number, y: number, z: number) => [x + .5, y + .5, z + .5], fx = (...f: Fx) => { this.fx.push(f); this.wake(); };
     const sees = (from: number[], to: number[]) => { const h = clip(from, to); return !h || [4, 5, 6].every((i, j) => h[i] === Math.floor(to[j])); };
-    const loot: TrialEnv['loot'] = (table, x, y, z, seed) => { const own = seed === undefined || this.mobs.replay ? this.lootRnd(x, y, z) : new GameRandom(BigInt.asIntN(64, seed)), n = bareId(table), t = TABLES[n]; return t ? rollLoot(t, { name: '', props: {}, rnd: own, at: () => undefined, more: outfitted(own) }) : []; };
-    return { clear: sees, loot, seed: () => this.wildSeed, calm: () => this.guard?.diff === 0,
+    const loot: TrialEnv['loot'] = (table, x, y, z, seed) => { const own = seed === undefined || this.mobs.replay ? this.lootRnd(x, y, z) : new GameRandom(BigInt.asIntN(64, seed)), t = tableOf(table); return t ? rollLoot(t, { name: '', props: {}, rnd: own, at: () => undefined, more: outfitted(own) }) : []; };
+    return { clear: sees, loot, fit: (t, at, d) => HOSTILE.test(t) || allowed(t, { ...this.mobs.spot(at.map(Math.floor)), block: 15, raw: 15 }, d), // checkSpawnRules с причиной TRIAL_SPAWNER: темнота не нужна
+      seed: () => this.wildSeed, calm: () => this.guard?.diff === 0,
       dice: (x, y, z) => this.lootRnd(x, y, z, 'trial'),
       here: (x, y, z, r, seen, any) => { const p = this.hero(), g = this.guard; if (!p || !g || g.dead || !any && g.inv) return false; const c = [p.x, p.y, p.z].map(Math.floor); return (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2 < r * r && (!seen || sees([p.x, p.y + g.eye, p.z], mid(x, y, z))); },
       omen: () => { const g = this.guard!, p = this.hero()!, bad = g.omen?.[0] ?? 0; if (!bad && !g.fx?.includes('trial_omen')) return false; if (bad && !g.fx?.includes('trial_omen')) { this.send({ t: 'effect', id: 'bad_omen', ticks: 0 }); this.send({ t: 'effect', id: 'trial_omen', ticks: 18000 * bad, amp: 0 }); g.omen = [0, g.omen![1], g.omen![2]]; (g.fx ??= []).push('trial_omen'); } fx('trial', 3020, Math.floor(p.x), Math.floor(p.y + g.eye), Math.floor(p.z), 0); return true; },

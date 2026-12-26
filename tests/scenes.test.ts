@@ -36,6 +36,7 @@ import { bothHalves, setBlocks, toolUse, use } from '../src/core/world/blocks.ts
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
 import { itemsKey, slotsOf, type Container } from '../src/core/world/containers.ts';
+import { touch } from '../src/core/world/touch.ts';
 
 const root = new URL('..', import.meta.url).pathname, dir = root + 'tests/scenes/', rec = root + 'data/game/26.3/scenes/';
 // свойства блоков — из данных игры (как в браузере из файлов игры)
@@ -69,7 +70,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   // «жертва» вместо игрока: удары по ней (сообщения hit) сверяются с тем, что игра прислала жителю (hurtServer, knockback, pushFromExplosion); неуязвимость считается как у игрока (life.ts)
   const skies: any[][] = []; let watch = false; const auras: any[] = []; /* маяк */ let vic: { box: number[], yaw: number, shield: number } | null = null, cd = 0, last = 0, now = 0; const hits: string[] = [], n6 = (v: number) => (Math.round(v * 1e6) / 1e6 || 0).toFixed(6);
   const rests: any[] = []; let home: string | undefined; // сон
-  const core = new Core(env, m => { if (m.t === 'sleep') { if (m.what === 'say') rests.push([tickNo, m.key]); else if (m.what === 'home') { home = m.k; rests.push([tickNo, 'block.minecraft.set_spawn']); } else if (m.what === 'lie') rests.push([tickNo, 'lie', ...m.pos]); else if (m.what === 'up' && m.pos) rests.push([tickNo, 'up', ...m.pos, m.yaw]); } if (m.t === 'effect' && m.soft) auras.push([tickNo, 'fx', m.id, m.ticks, m.amp ?? 0]); if (m.t !== 'hit' || !vic) return; const full = cd <= 10, ok = !m.blocked && (full || m.dmg > last);
+  const keys: number[][] = []; let sign: number[] | null = null; // ключ хранилища, знак испытаний
+  const core = new Core(env, m => { if (m.t === 'sleep') { if (m.what === 'say') rests.push([tickNo, m.key]); else if (m.what === 'home') { home = m.k; rests.push([tickNo, 'block.minecraft.set_spawn']); } else if (m.what === 'lie') rests.push([tickNo, 'lie', ...m.pos]); else if (m.what === 'up' && m.pos) rests.push([tickNo, 'up', ...m.pos, m.yaw]); } if (m.t === 'effect' && m.id === 'trial_omen') sign = [m.ticks, m.amp ?? 0]; if (m.t === 'effect' && m.soft) auras.push([tickNo, 'fx', m.id, m.ticks, m.amp ?? 0]); if (m.t !== 'hit' || !vic) return; const full = cd <= 10, ok = !m.blocked && (full || m.dmg > last);
     if (ok && full && m.dir) hits.push(`${now} knock ${n6(-m.dir[0])} ${n6(-m.dir[1])}`);
     hits.push(`${now} ${m.src} ${n6(m.blocked ? 0 : m.dmg)} ${ok ? 1 : 0}`); if (ok || full) last = m.blocked ? 0 : m.dmg; if (full) cd = 20;
     if (m.push) hits.push(`${now} push ${m.push.map(n6).join(' ')}`); });
@@ -209,6 +211,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'stand') { const c = [+a[2], +a[3], +a[4]], g = (x: number, y: number, z: number) => core.world.at(x, y, z), s = g(c[0], c[1], c[2])!, z = { wide: Math.fround(.6) / 2, tall: Math.fround(1.8) }; rests.push([+a[0], 'stand', ...(isAnchor(s) ? beside(g, core.world.min, c, z) : standUp(g, core.world.min, c, String(a[6] ?? sideOf(s)), +a[5], z)) ?? []]); }
       else if (a[1] === 'sign') { const k = `${a[2]},${a[3]},${a[4]}`, s = core.world.get(k)!, item = String(a[8]).replace('minecraft:', ''), from: [number, number] = [+a[5], +a[7]], p = press(s, core.bes.get(k) as any, item, faceOf(s, +a[2], +a[4], ...from)); // как client/ui/sign.ts
         core.handle({ t: 'sign', k, item, from }); if (p?.open && a[9]) core.handle({ t: 'sign', k, item: '', from, lines: a[9] as any }); boards.push([+a[0], k, signKey(core.bes.get(k) as any)]); signs.push([+a[0], !!p?.open, item === 'air' ? 0 : 3 - (p?.spend ?? 0)]); }
+      else if (a[1] === 'omen') (core as any).guard.omen = [+a[2] + 1, 0, 0];
+      else if (a[1] === 'key') { const k = `${a[2]},${a[3]},${a[4]}`, id = String(a[5]).replace('minecraft:', ''), d = touch(core.world.get(k), id, undefined, false, core.bes.get(k)); keys.push([a[0], 1 - (d?.spend ?? 0)]); if (d) core.handle({ t: 'touch', k, item: id }); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         if (isAnchor(core.world.get(`${a[2]},${a[3]},${a[4]}`))) { core.handle({ t: 'player', box: [+a[2] + .2, +a[3] + 40, +a[4] + .2, +a[2] + .8, +a[3] + 41.8, +a[4] + .8], guard: { inv: false, dead: true, eye: 1.62 } }); core.handle({ t: 'sleep', do: 'anchor', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), home }); }
@@ -252,7 +256,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
   const looks = core.sim.filter(e => e.kind === 'mob' && /^(cow|pig|chicken)$/.test((e as any).type)).map(e => [e.id, (e as any).skin ?? 'temperate']);
   for (const [t, k, v] of boards) for (let i = t; i < its.length; i++) its[i].set(k, v); // текст меняют только нажатия
-  return { out, its, es, hits, want, trades, looks, signs, bags, auras, rests, skies };
+  return { out, its, es, hits, want, trades, looks, signs, bags, auras, rests, skies, keys, sign };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -285,7 +289,7 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai, es: ae, hits, want, trades, looks, signs, bags, auras, rests, skies } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae, hits, want, trades, looks, signs, bags, auras, rests, skies, keys, sign } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
@@ -299,6 +303,7 @@ for (const name of names) {
     if ((r as any).bags) { const sort = (l: any[]) => [...l].sort((p, q) => p[0] - q[0] || p[1] - q[1]); assert.deepEqual(sort(bags), sort((r as any).bags), 'мешки жителей — как в игре'); } // порядок жителей в тике у записи — любой
     const yaws = (l: any[]) => l.map(q => q[1] === 'up' ? [...q.slice(0, 5), Math.round(q[5] * 1e4) / 1e4 + 0] : q);
     if ((r as any).rests) assert.deepEqual(yaws(rests), yaws((r as any).rests), 'сон — сообщения, где лежит и куда встаёт — как в игре');
+    if ((r as any).keys) assert.deepEqual(keys, (r as any).keys, 'ключ — потрачен или нет — как в игре'); if ((r as any).omen) assert.deepEqual(sign, (r as any).omen.slice(0, 2), 'знак испытаний — как в игре');
     if ((r as any).signs) assert.deepEqual(signs, (r as any).signs, 'таблички — открылась правка, осталось в руке — как в игре');
     if ((r as any).looks) assert.deepEqual(looks.sort(), (r as any).looks.sort(), 'скот — того же вида, что в игре');
     now[name] = bad;

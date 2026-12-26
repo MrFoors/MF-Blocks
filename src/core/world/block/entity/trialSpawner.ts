@@ -48,7 +48,7 @@ export const trialSpawner: Box = {
     const spawn = (range: number) => { // spawnMob
       const nest = r.env.nest!, R = roll(), who = next(), type = bare(who.entity.id); if (!type || !nest.known(type)) return false;
       let at = Array.isArray(who.entity.Pos) ? who.entity.Pos as number[] : null; if (!at) { const X = x + (R.double() - R.double()) * range + .5, Y = y + R.int(3) - 1; at = [X, Y, z + (R.double() - R.double()) * range + .5]; }
-      if (!nest.room(type, at) || !env.clear(at, [x + .5, y + .5, z + .5])) return false; const yaw = Math.fround(R.float() * 360); if (!nest.fits(type, at, true)) return false;
+      if (!nest.room(type, at) || !env.clear(at, [x + .5, y + .5, z + .5]) || !env.fit(type, at, R)) return false; const yaw = Math.fround(R.float() * 360); if (!nest.fits(type, at, true)) return false;
       o.mobs.push(env.born(who, at, yaw)); env.event(3011, x, y, z, omen ? 1 : 0); env.event(3012, ...at.map(Math.floor) as [number, number, number], omen ? 1 : 0); return true;
     };
     const rain = () => { // spawnOminousOminousItemSpawner

@@ -1,6 +1,6 @@
 // Общее у рассадника испытаний и хранилища: настройки (имя из игры или свои), таблицы вещей и что даёт ядро
 import type { Dice } from '../../../entity/spawnRules.ts';
-import { CONFIGS } from '../../gen/trials.ts';
+import { CONFIGS, TABLES } from '../../gen/trials.ts';
 import type { Item } from './box.ts';
 
 export const bare = (s: unknown) => String(s ?? '').replace(/^minecraft:/, '');
@@ -15,6 +15,9 @@ export type Trial = { normal_config?: string | Config, ominous_config?: string |
 export type Vault = { config?: { loot_table?: string, activation_range?: number, deactivation_range?: number, key_item?: { id?: string, count?: number }, override_loot_table_to_display?: string }, rewarded?: number, items_to_eject?: Item[] };
 export const isTrial = (s: string | null | undefined) => !!s && s.startsWith('minecraft:trial_spawner['), isVault = (s: string | null | undefined) => !!s && s.startsWith('minecraft:vault[');
 export const configOf = (c: string | Config | undefined): Config => typeof c === 'string' ? CONFIGS[bare(c)] ?? {} : c ?? {};
+const ready = new Map<string, any>();
+/** таблица вещей; те, на которые она ссылается, — на месте имён (NestedLootTable) */
+export function tableOf(name: string): any { const n = bare(name); let t = ready.get(n); if (t === undefined) { t = structuredClone(TABLES[n]) ?? null; const go = (v: any) => { if (v && typeof v === 'object') { if (v.type === 'loot_table' && typeof v.value === 'string') v.value = tableOf(v.value); for (const q of Object.values(v)) go(q); } }; go(t); ready.set(n, t); } return t; }
 /** чем открывается: в игре у обычного – ключ испытаний, у зловещего – зловещий (записано в данных) */
 export const keyOf = (d: Vault | undefined) => ({ id: bare(d?.config ? d.config.key_item?.id : 'trial_key') || (d?.config && 'key_item' in d.config ? '' : 'trial_key'), count: d?.config?.key_item?.count ?? 1 });
 
@@ -48,6 +51,7 @@ export type TrialEnv = {
   /** над кем повесить предмет: игрок (если в круге) или один из мобов; нет никого – null */ over: (at: number[], r: number, mobs: number[], d: () => Dice) => { at: number[], h: number } | null,
   /** луч вверх (видимые формы): в какой клетке кончился */ up: (at: number[], to: number[]) => number[],
   /** предмет сорвался вниз: снаряд летит, прочее падает */ fall: (it: Item, at: number[]) => void,
+  /** есть ли где стоять такому мобу: монстры – везде и на свету, животным нужна трава */ fit: (type: string, at: number[], d: Dice) => boolean,
   event: (e: TrialEvent, x: number, y: number, z: number, data: number) => void, sound: (x: number, y: number, z: number, ev: string, vol?: number, pitch?: number) => void,
   /** показать висящий предмет; ticks – сколько провисит */ hang: (at: number[], it: Item, ticks: number) => void,
   /** через сколько следующий моб – картинке внутри */ wait: (x: number, y: number, z: number, ticks: number) => void,
