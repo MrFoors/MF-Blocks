@@ -1,6 +1,5 @@
 // Вырезанная тыква и светильник Джека (CarvedPumpkinBlock): поставили на два блока снега или на «Т» из железа — голем. Лежащая или перевёрнутая фигура — тоже
 // На медном блоке — медный голем, а блок становится медным сундуком.
-// ponytail: раздатчик ставит тыкву, но на голову не примеривает
 import { str } from '../blocks.ts';
 import { CCW, CW, DIRS, K, OPP, next, type Block, type Dir } from './block.ts';
 import type { Redstone } from '../redstone.ts';

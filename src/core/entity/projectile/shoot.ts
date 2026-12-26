@@ -15,7 +15,8 @@ import { BALL } from './fireball.ts';
 const filled = (what: string, components: unknown): Partial<Thrown> => { if (!what.endsWith('_potion')) return {}; const long = (components as Record<string, unknown> | undefined)?.['minecraft:potion_duration_scale']; return { brew: brewIn(components), ...(typeof long === 'number' ? { long } : {}) }; };
 /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
  *  + разброс triangle(0, 0.0172275 × разброс) по осям, × сила. Снежок и яйцо: разброс 6, сила 1.1; пузырёк: 3 и 1.1 × 1.25 */
-export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle', components?: unknown, /** точно отсюда, а не из блока */ at?: number[]) {
+export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle', components?: unknown, /** точно отсюда, а не из блока */ at?: number[]): Arrow | Thrown {
+  if (what === 'fire_charge') return dispense(w, x, y, z, d, 'small_fireball', undefined, [x + .5 + d[0], y + .5 + d[1], z + .5 + d[2]]); // из раздатчика — на целый блок вперёд
   const R = w.env.random, { spread, jet: pow, reach } = THROWN[what] ?? plain, far = reach ?? .7, tri = () => .0172275 * f32(spread) * (R() - R());
   let p = [x + .5 + far * d[0], y + .5 + far * d[1] + (reach ? 0 : .1), z + .5 + far * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
   if (at) p = at; const ball = what === 'small_fireball'; if (ball) { v = [d[0] + tri() * 1.1111, d[1] + tri() * 1.1111, d[2] + tri() * 1.1111]; const l = Math.hypot(...v); v = v.map(q => q / l * .1); } // FireChargeItem.asProjectile

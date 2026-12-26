@@ -94,6 +94,7 @@ export const coreHooks: { // по одному в строке — чаты до
   teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void,
   xp?: (n: number) => void,
   stabbed?: () => void, spun?: () => void, rained?: (on: boolean) => void,
+  /** раздатчик надел броню */ wear?: (slot: number, it: Item) => void,
   mobUsed?: (what: string, id: number, fish?: [string, string, number, number], hand?: Item | null) => void,
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
@@ -103,6 +104,7 @@ export const coreHooks: { // по одному в строке — чаты до
   hook?: (id: number | null, wear: number) => void,
   fx?: (list: Fx[]) => void,
 } = {};
+export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -220,6 +222,7 @@ function onEvent(e: Event) {
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'spun': coreHooks.spun?.(); break;
     case 'rained': coreHooks.rained?.(e.on); break;
+    case 'wear': coreHooks.wear?.(e.slot, e.it); break;
     case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish, e.hand); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;

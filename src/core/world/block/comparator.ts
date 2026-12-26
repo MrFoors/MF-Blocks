@@ -14,8 +14,8 @@ function output(r: Redstone, x: number, y: number, z: number, i: Info) { const v
 /** ComparatorBlockEntity.output: посчитанный или из данных блока (OutputSignal — постройка из схемы) */
 function outOf(r: Redstone, k: string) { const v = r.out.get(k); if (v !== undefined) return v; const [x, y, z] = P(k); return (r.data(x, y, z) as { OutputSignal?: number } | undefined)?.OutputSignal ?? 0; }
 export const comparator: Block = {
-  ...diode((r, _i, k) => outOf(r, k)),
-  changed: (r, x, y, z, i, k) => { if (!r.sched.has(k) && !r.thisTick.has(k) && (output(r, x, y, z, i) !== outOf(r, k) || on(i) !== shouldOn(r, x, y, z, i))) r.schedule(k, 2, first(r, x, y, z, i) ? -1 : 0); },
+  ...diode((r, _i, k) => outOf(r, k)), seated: (r, x, y, z, i, k) => { if (shouldOn(r, x, y, z, i)) r.schedule(k, 1); },
+  changed: (r, x, y, z, i, k) => { if (!r.waits(k, i.n) && !r.thisTick.has(k) && (output(r, x, y, z, i) !== outOf(r, k) || on(i) !== shouldOn(r, x, y, z, i))) r.schedule(k, 2, first(r, x, y, z, i) ? -1 : 0); },
   tick: (r, x, y, z, i, k) => { // refreshOutputState
     const o = output(r, x, y, z, i), old = outOf(r, k); r.out.set(k, o); if (old === o && i.p.mode !== 'compare') return;
     const should = shouldOn(r, x, y, z, i); if (on(i) !== should) r.setState(x, y, z, i, { powered: String(should) }); else { r.changed.add(k); r.front(x, y, z, i.p.facing as Dir); }

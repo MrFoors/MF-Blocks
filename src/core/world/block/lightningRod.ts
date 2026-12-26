@@ -8,7 +8,7 @@ export const lightningRod: Block = {
   side: true, signal: (_r, i) => on(i) ? 15 : 0, direct: (_r, i, _k, dir) => on(i) && i.p.facing === dir ? 15 : 0,
   tick: (r, x, y, z, i) => { if (!on(i)) return; r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, powered: 'false' })); base(r, x, y, z, i); },
   removed: (r, x, y, z, i) => { if (on(i)) base(r, x, y, z, i); },
-  placed: (r, x, y, z, i) => { const k = K(x, y, z); if (on(i) && !r.sched.has(k)) r.schedule(k, 8); },
+  placed: (r, x, y, z, i) => { const k = K(x, y, z); if (on(i) && !r.waits(k, i.n)) r.schedule(k, 8); },
 };
 /** onLightningStrike */
 export function charge(r: Redstone, x: number, y: number, z: number) {
