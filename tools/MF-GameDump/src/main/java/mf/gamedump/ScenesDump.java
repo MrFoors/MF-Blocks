@@ -547,6 +547,9 @@ public class ScenesDump {
 					level.getBlockState(pos).useItemOn(stack, level, pl, hand, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
 					JsonArray q = new JsonArray(); q.add(x.get(0)); q.add(pl.getMainHandItem().getCount()); keys.add(q); pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
+				else if (kind.equals("lectern")) { // [тик, "lectern", x, y, z, кнопка] — окно кафедры (LecternMenu.clickMenuButton): 1 — назад, 2 — вперёд, 3 — забрать книгу, 100 + n — страница n
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var be = (net.minecraft.world.level.block.entity.LecternBlockEntity) level.getBlockEntity(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()));
+					be.createMenu(1, pl.getInventory(), pl).clickMenuButton(pl, x.get(5).getAsInt()); pl.getInventory().clearContent(); continue; }
 				else if (kind.equals("useon")) { // [тик, "useon", x, y, z, грань, предмет] — игрок (FakePlayer) жмёт предметом по грани блока (ServerPlayerGameMode.useItemOn: блок, потом предмет)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt());
 					var face = net.minecraft.core.Direction.byName(x.get(5).getAsString());
