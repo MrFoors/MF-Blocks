@@ -11,6 +11,7 @@ import { JungleTemple } from './jungleTemple.ts';
 import { DesertPyramid, finishPyramid } from './desertPyramid.ts';
 import { mineshaft } from './mineshaft.ts';
 import { stronghold } from './stronghold.ts';
+import { monument } from './monument.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
 import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
@@ -81,6 +82,8 @@ export const KINDS: Record<string, Kind> = {
   mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
   mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   stronghold: { step: 4, index: 37, loot: ['corridor', 'crossing', 'library'].map(n => 'chests/stronghold_' + n), build: stronghold, main: p => p[0] },
+  // высота — всегда 39: низ на дне глубокого океана, верх под водой
+  monument: { step: 4, index: 24, build: monument, main: p => p[0], zone: 'full' },
   // земля вокруг на 12 блоков — тоже его: в нём никто не появляется
   ancient_city: { step: 7, index: 0, crawl: 'ancient_city/city_center', loot: ['chests/ancient_city', 'chests/ancient_city_ice_box'], build: jigsaw({ start: 'ancient_city/city_center', depth: 7, reach: 116, anchor: { y: -27, name: 'minecraft:city_anchor' } }), main: p => p[0], zone: 'full', wide: 12 },
   trial_chambers: { step: 3, index: 4, crawl: 'trial_chambers/chamber/end', alias: 'structure/trial_chambers', loot: [...['corridor', 'entrance', 'intersection', 'intersection_barrel', 'reward', 'supply'].map(n => 'chests/trial_chambers/' + n), 'dispensers/trial_chambers/chamber', 'dispensers/trial_chambers/corridor', 'pots/trial_chambers/corridor'],
