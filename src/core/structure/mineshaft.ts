@@ -3,7 +3,7 @@
 import type { GameRandom } from '../random.ts';
 import { FLAG, info, sturdy } from '../world/game.ts';
 import { falls } from '../world/gravity.ts';
-import { Built, STEP, cross, inside, loose, type Dir, type Piece } from './piece.ts';
+import { Built, ahead, cross, inside, loose, type Dir, type Piece } from './piece.ts';
 import { CAVE, opaque, state, type Box, type Land, type Site } from './site.ts';
 
 const LOOT = 'chests/abandoned_mineshaft', REACH = 80, DEEP = 8;
@@ -14,11 +14,6 @@ const firm = (s: string | undefined, side: string, how: 'full' | 'center' = 'ful
 
 /** сборка: уже поставленные части, случайное, порода дерева */
 type Dig = { list: Shaft[], rnd: GameRandom, wood: string };
-/** коробка от точки входа в сторону d: вбок от a до b, вниз и вверх, вглубь на len */
-const ahead = (x: number, y: number, z: number, d: Dir, a: number, b: number, low: number, high: number, len: number): Box => {
-  const [dx, dz] = STEP[d], far = (v: number) => v * (len - 1);
-  return dz ? [x + a, y + low, z + Math.min(0, far(dz)), x + b, y + high, z + Math.max(0, far(dz))] : [x + Math.min(0, far(dx)), y + low, z + a, x + Math.max(0, far(dx)), y + high, z + b];
-};
 /** следующая часть от входа (generateAndAddPiece): 70 % коридор, 10 % лестница, 20 % перекрёсток */
 function dig(g: Dig, x: number, y: number, z: number, d: Dir, depth: number): Shaft | null {
   const from = g.list[0].box; if (depth > DEEP || Math.abs(x - from[0]) > REACH || Math.abs(z - from[2]) > REACH) return null;

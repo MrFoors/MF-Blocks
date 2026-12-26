@@ -31,13 +31,13 @@ export class Climate {
   private far(n: number, max: number) { const { at, box } = this; let s = 0; for (let d = 0, b = n * 12; d < 6; d++, b += 2) { const v = at[d], lo = box[b], hi = box[b + 1], o = v > hi ? v - hi : v < lo ? lo - v : 0; if (o) { s += o * o; if (s >= max) return s; } } return s; }
   private search(n: number) { for (let k = this.first[n], e = k + this.count[n]; k < e; k++) { const d = this.far(k, this.least); if (d >= this.least) continue; if (this.count[k]) this.search(k); else { this.least = d; this.best = k; } } }
   /** номер биома по шести целым. Начинаем с прошлой находки: дальше неё не смотрим. На ответ это не влияет — при равном расстоянии всё равно решает порядок дерева */
-  find(t: number, h: number, c: number, e: number, d: number, w: number) { const a = this.at; a[0] = t; a[1] = h; a[2] = c; a[3] = e; a[4] = d; a[5] = w; this.least = this.count[this.best] ? Infinity : this.far(this.best, Infinity) + 1; this.search(0); return this.biome[this.best]; }
+  find(t: number, h: number, c: number, e: number, d: number, w: number, /** при равном расстоянии остаться на прошлом ответе, как игра */ keep = false) { const a = this.at; a[0] = t; a[1] = h; a[2] = c; a[3] = e; a[4] = d; a[5] = w; this.least = this.count[this.best] ? Infinity : this.far(this.best, Infinity) + (keep ? 0 : 1); this.search(0); return this.biome[this.best]; }
   /** шесть чисел в клетке 4×4×4 */
   numbers(f: Density, qx: number, qy: number, qz: number) { return PARTS.map(p => whole(f.value(p, qx * 4, qy * 4, qz * 4))); }
   /** биомы объёма клеток 4×4×4 от (qx, qy, qz): порядок z, x, y */
-  volume(f: Density, nx: number, ny: number, nz: number, qx: number, qy: number, qz: number): Uint8Array {
-    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
-    for (let i = 0; i < out.length; i++) { let same = true; for (let d = 0; d < 6; d++) { const v = whole(p[d][i]); if (v !== n[d]) { n[d] = v; same = false; } } if (!same) biome = this.find(n[0], n[1], n[2], n[3], n[4], n[5]); out[i] = biome; } return out;
+  volume(f: Density, nx: number, ny: number, nz: number, qx: number, qy: number, qz: number, keep = false): Uint8Array {
+    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0; if (keep) this.best = 0; // начало поиска не зависит от того, что искали раньше
+    for (let i = 0; i < out.length; i++) { let same = true; for (let d = 0; d < 6; d++) { const v = whole(p[d][i]); if (v !== n[d]) { n[d] = v; same = false; } } if (!same) biome = this.find(n[0], n[1], n[2], n[3], n[4], n[5], keep); out[i] = biome; } return out;
   }
   private rims = new Rims<Uint8Array>();
   /** биомы чанка с каймой в клетку: 6×6 столбиков, по два ряда — общие с соседями. Своя копия */
