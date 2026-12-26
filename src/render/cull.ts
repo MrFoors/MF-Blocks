@@ -13,12 +13,12 @@ import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array };
-export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, at: new Uint32Array(l.length), h: Uint8Array.from(l, e => e[3] ?? 0) }; }
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array, /** полосы номеров вершин, что в кадре: сколько полос (−1 — рисовать всё), их длины и места в байтах (inFrame) */ mn: number, mc?: Int32Array, mb?: Int32Array };
+export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, at: new Uint32Array(l.length), mn: -1, h: Uint8Array.from(l, e => e[3] ?? 0) }; }
 
 /** видимые клетки — в начало сетки. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
-  const p = m.userData.part as Part; p.on = on; if (m.userData.tc) { m.userData.sorted = false; return; }
+  const p = m.userData.part as Part; p.on = on; p.mn = -1; if (m.userData.tc) { m.userData.sorted = false; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
   const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array, cut = m.userData.twig || m.userData.deco ? p.cut : null; let k = 0, seen = 0;
   for (const want of [1, 0]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) continue; p.at[j] = k;
@@ -79,6 +79,27 @@ function thin(cx: number, cy: number, cz: number, all: boolean, t0: number) {
     for (const [c, v] of views) { if (!chunkMeshes.get(c)?.some(m => m.userData.deco || m.userData.twig)) continue; let diff = !v.cut; const bald = new Uint8Array(v.cells.length), cut = Uint8Array.from(v.cells, (q, i) => { const r = Math.hypot(gap(v.x * 4 + (q & 3) - cx, 16, 8), gap(Math.floor(q / 16) - cy, SLAB, 0), gap(v.z * 4 + (q >> 2 & 3) - cz, 16, 8)), d = all ? 0 : r; bald[i] = r >= (gfx.leaves === 'pack' ? TWIG : LUSH) ? 1 : 0; if (v.bald?.[i] !== bald[i]) diff = true; const t = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.cut && v.cut[i] !== t) diff = true; return t; }); if (diff) thins.set(c, [cut, bald]); } }
   for (const [c, [cut, bald]] of thins) { thins.delete(c); const v = views.get(c); if (!v) continue; const moult = bald.some((s, i) => s !== (v.bald?.[i] ?? 0)); v.cut = cut; v.bald = bald; for (const m of chunkMeshes.get(c) ?? []) if (m.userData.deco) { m.userData.part.cut = cut; order(m, v.on); } else if (moult && m.userData.twig) { m.userData.part.cut = bald; order(m, v.on); } if (performance.now() - t0 > 3) break; }
 }
+// ─── КЛЕТКИ ЗА КРАЕМ ЭКРАНА ───
+// Кусок 64×64 попадает в кадр и одним углом, а рисовался весь: в лесу треть граней — мимо экрана (замер на телефоне 2026-12-26). Рисуем полосами номеров вершин — по клеткам, одной командой (WEBGL_multi_draw).
+// Как у других: Sodium так же отбрасывает секции и рисует оставшиеся одним glMultiDrawElementsBaseVertex. three.js умеет это только в BatchedMesh со своим шейдером, поэтому подменяем саму команду
+let multi: any, next: Part | null = null; // multi: undefined — ещё не спрашивали (scene.ts и этот файл ждут друг друга, поэтому не при загрузке), null — видеокарта не умеет
+function hookDraw() {
+  const gl = renderer.getContext() as WebGL2RenderingContext, draw = gl.drawElements; multi = gl.getExtension('WEBGL_multi_draw'); if (!multi) return;
+  gl.drawElements = function (mode: number, n: number, type: number, at: number) { const p = next; next = null; if (p) multi.multiDrawElementsWEBGL(mode, p.mc!, 0, type, p.mb!, 0, p.mn); else draw.call(gl, mode, n, type, at); };
+  renderer.domElement.addEventListener('webglcontextrestored', () => { multi = gl.getExtension('WEBGL_multi_draw'); }); // после потери видеокарты расширение просят заново
+}
+function strips(this: any) { const p = this.userData.part as Part; next = p.mn > 0 ? p : null; }
+const CB = new THREE.Box3(), seenCell = new Uint8Array(4096);
+/** v не весь в кадре — собрать полосы его клеток; весь — рисовать как обычно */
+function inFrame(k: number, v: View) {
+  if (multi === undefined) hookDraw();
+  const all = !multi || fr.planes.every(q => q.distanceToPoint(V.set(q.normal.x > 0 ? v.box.min.x : v.box.max.x, q.normal.y > 0 ? v.box.min.y : v.box.max.y, q.normal.z > 0 ? v.box.min.z : v.box.max.z)) >= 0);
+  if (!all) v.cells.forEach((c, i) => { const X = v.x * 64 + (c & 3) * 16, Y = Math.floor(c / 16) * SLAB, Z = v.z * 64 + (c >> 2 & 3) * 16; CB.min.set(X - 2, Y - 2, Z - 2); CB.max.set(X + 17, Y + SLAB + 1, Z + 17); seenCell[i] = fr.intersectsBox(CB) ? 1 : 0; });
+  for (const m of chunkMeshes.get(k) ?? []) { const p = m.userData.part as Part; if (!p || !m.visible || m.userData.tc || (m as any).isInstancedMesh) continue; if (all || m.geometry.drawRange.count === Infinity /* номера ещё не разложены (order) */) { p.mn = -1; continue; }
+    const end = m.geometry.drawRange.count, B = m.geometry.index!.array.BYTES_PER_ELEMENT, C = p.mc ??= new Int32Array(p.s.length), O = p.mb ??= new Int32Array(p.s.length); let n = 0, last = -1;
+    for (let j = 0; j < p.s.length; j++) { const a = p.at[j]; if (!p.d[j] || a >= end || !seenCell[p.s[j]]) continue; const c = (p.q[j + 1] - p.q[j]) * 6; if (a === last) C[n - 1] += c; else { C[n] = c; O[n++] = a * B; } last = a + c; }
+    p.mn = n; if (n) m.onBeforeRender = strips; else m.visible = false; }
+}
 export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 /** для замера: рисовать всё */ export const cullOff = { on: false };
 
@@ -103,8 +124,9 @@ export function cull(whole = false) {
   for (const [c, m] of must) if (fr.intersectsBox(m.box) || performance.now() - t0 < 3) { must.delete(c); apply(c, m.on); } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
   thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot ? Infinity : t0);
   for (const [c, on] of later) { later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
-  if (whole) for (const l of chunkMeshes.values()) for (const m of l) m.visible = m.userData.on ?? m.visible; // снимок: вернуть и то, что было за краем экрана
-  if (!renderer.shadowMap.needsUpdate) { for (const [c, v] of views) if (v.box.isEmpty() || !fr.intersectsBox(v.box)) for (const m of chunkMeshes.get(c) ?? []) m.visible = false; }
+  if (whole) for (const l of chunkMeshes.values()) for (const m of l) { m.visible = m.userData.on ?? m.visible; if (m.userData.part) m.userData.part.mn = -1; } // снимок: вернуть и то, что было за краем экрана
+  if (renderer.shadowMap.needsUpdate) for (const l of chunkMeshes.values()) for (const m of l) { if (m.userData.part) m.userData.part.mn = -1; } // тень бросает и то, что за краем: в этом кадре — всё, а не прошлые полосы
+  if (!renderer.shadowMap.needsUpdate) { for (const [c, v] of views) if (v.box.isEmpty() || !fr.intersectsBox(v.box)) for (const m of chunkMeshes.get(c) ?? []) m.visible = false; else if (!whole) inFrame(c, v); }
   const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
   cullStats.ms = performance.now() - t0;
 }
