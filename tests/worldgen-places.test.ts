@@ -7,7 +7,7 @@ import { Site, place } from '../src/core/structure/list.ts';
 import { around, landOf, lay, split } from '../src/core/worldgen/built.ts';
 import { Region, type Chunk } from '../src/core/worldgen/chunk.ts';
 import { climateTable } from '../src/core/worldgen/climateTable.ts';
-import { Decorator, YARD } from '../src/core/worldgen/features.ts';
+import { Decorator, GROVE, YARD } from '../src/core/worldgen/features.ts';
 import { Endless, Lands, type Tile } from '../src/core/worldgen/endless.ts';
 import { Places } from '../src/core/worldgen/places.ts';
 import { World } from '../src/core/world/world.ts';
@@ -53,14 +53,15 @@ test('в готовых кусках постройки целые: блоки, 
   console.log(seen.join(', ')); const again = await Endless.load(seed, gameFile); for (const k of [...done.keys()].reverse().slice(0, 5)) { const [x, z] = k.split(',').map(Number); assert.deepEqual(await again.tile(x, z), done.get(k), k); }
 });
 
-const towns = read(new URL('villages.json', D));
-test('деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', async t => {
-  const seed = BigInt(g.seed); let l: Lands, p: Places, d: Decorator; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); d = await Decorator.load(climateTable().biomes, gameFile, undefined, YARD); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+/** земля не сверяется: клетки, где до двух биомов поровну, — игра берёт прошлый ответ */ const EVEN = new Set(['-102,-59', '-109,-55', '21,119', '904,480']);
+const towns = read(new URL('villages.json', D)), camps = read(new URL('camps.json', D));
+for (const [title, { builds }, more] of [['деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', towns, YARD], ['заброшенные лагеря — как в игре: все 18 видов, вместе с землёй, деревьями, сундуками и подушками', camps, GROVE]] as [string, any, string[]][]) test(title, async t => {
+  const seed = BigInt(g.seed); let l: Lands, p: Places, d: Decorator; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); d = await Decorator.load(climateTable().biomes, gameFile, undefined, more); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']'), names = () => l.pal.list.map((s, i) => i === 1 ? 'minecraft:cave_air' : full(s || 'minecraft:air'));
-  for (const b of towns.builds) await t.test(`${b.kind} ${b.chunk}`, async () => {
+  for (const b of builds) await t.test(`${b.kind} ${b.chunk}`, async () => {
     const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = s.box.map(v => v >> 4), lands = new Map<string, Chunk>(), was = new Map<string, Uint16Array>(), at = (x: number, z: number) => lands.get(x + ',' + z)!; assert.deepEqual(s.box, b.box);
     for (let x = x0 - 2; x <= x1 + 2; x++) for (let z = z0 - 2; z <= z1 + 2; z++) { const c = l.chunk(x, z, await p.beard(x, z)); lands.set(x + ',' + z, c); was.set(x + ',' + z, c.ids.slice()); }
-    let n = names(); const off: string[] = []; for (const [k, c] of lands) { const [x, z] = k.split(',').map(Number); if (k !== '21,119' /* до пустыни и океана поровну: игра берёт прошлый ответ */ && await p.beard(x, z) && crc32(Array.from(c.ids, v => n[v] + ';').join('')) !== b.ground[k][0]) off.push(k); }
+    let n = names(); const off: string[] = []; for (const [k, c] of lands) { const [x, z] = k.split(',').map(Number); if (!EVEN.has(k) && await p.beard(x, z) && !(await p.over(x, z, x, z)).some(o => (o.fit || o.bury) && o.kind !== b.kind) /* рядом другая: в записи её нет */ && crc32(Array.from(c.ids, v => n[v] + ';').join('')) !== b.ground[k][0]) off.push(k); }
     const data: any[] = [], mobs: any[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const w = lay(s, new Region(seed, x, z, at), d.extra); mobs.push(...w.mobs); for (const [k, v] of w.data) data.push([k, v.id.replace('minecraft:', ''), v.LootTable ? 'minecraft:' + v.LootTable : '', v.LootTableSeed ?? '0']); }
     n = names(); const count: Record<string, number> = {}, bad: string[] = []; for (const [k, c] of lands) { const a = was.get(k)!, out: string[] = []; c.ids.forEach((v, i) => { if (n[v] !== n[a[i]]) { out.push(`${i},${n[v]};`); count[n[v]] = (count[n[v]] ?? 0) + 1; } }); const w = b.layers[k]?.all ?? [0, 0]; if (out.length !== w[0] || out.length && crc32(out.join('')) !== w[1]) bad.push(`${k}: ${out.length} вместо ${w[0]}`); }
     if (off.length) console.log('земля', off.join(' ')); if (bad.length) console.log('чанки', bad.length, bad.slice(0, 12).join('; ')); assert.deepEqual(count, b.count, 'сколько каких блоков'); assert.deepEqual([off, bad], [[], []], 'каждая клетка');
@@ -68,7 +69,6 @@ test('деревни — как в игре: пять видов и две за�
   });
 });
 
-/** земля не сверяется: клетки, где до двух биомов поровну, — игра берёт прошлый ответ */ const EVEN = new Set(['-102,-59', '-109,-55']);
 const forts = existsSync(new URL('strongholds.json', D)) ? read(new URL('strongholds.json', D)) : { builds: [] };
 test('крепость в готовых кусках: комната портала цела, руды в ней нет, рассадник и сундуки на месте', async t => {
   const seed = BigInt(g.seed); let e: Endless, p: Places; try { e = await Endless.load(seed, gameFile); p = await Places.load(seed, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }

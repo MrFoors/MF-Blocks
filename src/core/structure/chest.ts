@@ -37,11 +37,11 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
 };
 /** данные блока постройки → что лежит в мире: сундук — вещи по таблице и числу, странный песок — одна вещь, остальное — как в схемах */
 export function contents(d: Data, table?: any, treasure?: Treasure, slots = 27) {
-  if (!table) return beOf(d); const l = chest(table, BigInt(d.LootTableSeed!), treasure, slots); return d.id === 'minecraft:brushable_block' ? beOf({ item: l[0] }) : { Items: l };
+  if (!table) return beOf(d); const l = chest(table, BigInt(d.LootTableSeed!), treasure, slots, d.biome); return d.id === 'minecraft:brushable_block' ? beOf({ item: l[0] }) : { Items: l };
 }
-export function chest(table: any, seed: bigint, treasure?: Treasure, slots = 27): Stack[] {
+export function chest(table: any, seed: bigint, treasure?: Treasure, slots = 27, biome?: string): Stack[] {
   const r = new GameRandom(seed), range = (a: number, b: number) => a >= b ? a : r.int(b - a + 1) + a;
-  const got = roll(table, { name: '', props: {}, rnd: r, at: () => undefined, more: shape(r, treasure) }).flatMap(i => { const m = maxStack(i.id), l = []; for (let n = i.count; n > 0; n -= m) l.push({ ...i, count: Math.min(m, n) }); return l; });
+  const got = roll(table, { name: '', props: {}, rnd: r, biome, at: () => undefined, more: shape(r, treasure) }).flatMap(i => { const m = maxStack(i.id), l = []; for (let n = i.count; n > 0; n -= m) l.push({ ...i, count: Math.min(m, n) }); return l; });
   const free = Array.from({ length: slots }, (_, i) => i); shuffle(free, r);
   // стопки делятся на части, пока есть место (shuffleAndSplitItems)
   const one = got.filter(i => i.count === 1), many = got.filter(i => i.count > 1);
