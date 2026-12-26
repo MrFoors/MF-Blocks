@@ -125,7 +125,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
-      if (a[1] === 'setblock') { const s = norm(a[5] as string); core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
+      if (a[1] === 'setblock') { const s = norm((a[5] as string).replace(/ destroy$/, '')); /* destroy — сломать, как рукой: /setblock без него крикуну не сообщает */ core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
       else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }
