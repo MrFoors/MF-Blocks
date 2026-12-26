@@ -106,7 +106,7 @@ const more = (a: Uint8Array, n: number, from: number, f: (i: number) => unknown)
 function tables() { if (world.endless) world.id(WATER); // вода — и для залитых блоков: потоку она нужна в таблице
   const pal = world.pal, n = pal.length, T = pal.map(s => mc.READY.get(s)), old = tab.T; let from = old.length; if (from > n) from = 0; for (let i = 0; i < from; i++) if (T[i] !== old[i]) { from = 0; break; }
   tab.T = T; if (from === n) return; if (!from) { jobs.forget(); tab.first.clear(); Nm = []; Pp = []; Lk = []; }
-  tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => T[i]?.cube); tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
+  tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => T[i]?.cube || /^minecraft:(dirt_path|farmland)\b/.test(pal[i])); /* тропинка и грядка ниже блока, но бока между соседними — закрыты, как в игре: раньше они просвечивали линиями по стыкам (заметил пользователь 2026-12-26) */ tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
   Oc = more(Oc, n, from, i => { const g = pal[i] && gInfo(pal[i]); return g && g.flags & FLAG.occlude && g.occlusion.some((b: number[]) => b[0] <= -.5 && b[1] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[4] >= .5 && b[5] >= .5); });
   for (let i = from; i < n; i++) { const s = pal[i], m = Nm[i] = s.split('[')[0]; Pp[i] = s ? mc.parse(s) : null; if (tab.Lv[i] && !tab.first.has(m)) tab.first.set(m, i); Lk[i] = tab.Lv[i] ? tab.first.get(m)! : i; }
   fluidTables(from);

@@ -16,7 +16,7 @@ import { lit, mood } from './lit.ts';
 /** фон сцены: в редакторе — ровный, в прогулке — цвет дымки у горизонта. Его же гасит «Тьма» (client/darkness.ts) */
 export const backdrop = (scene.background as THREE.Color).clone(); const plain = backdrop.clone();
 /** «Тьма» и дракон: во сколько раз темнее небо, где кончается туман */
-export const tone = { k: 1, end: Infinity };
+export const tone = { /** под водой — цвет тумана */ water: null as number[] | null, k: 1, end: Infinity };
 const FAR = 'gl_Position.z = gl_Position.w;', root = new THREE.Group(); root.name = 'sky'; root.visible = false; scene.add(root);
 const mat = (o: THREE.ShaderMaterialParameters) => new THREE.ShaderMaterial({ depthWrite: false, side: THREE.DoubleSide, ...o });
 function put(g: THREE.BufferGeometry, m: THREE.Material, order: number, to: THREE.Object3D = root) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; to.add(o); return o; }
@@ -103,12 +103,13 @@ frameHooks.push(Object.assign(now => {
   // дымка у горизонта: в сторону заката — его цвета; немного цвета самого неба (AtmosphericFogEnvironment)
   cam.getWorldDirection(fwd); let F = l.fog; const west = Math.sin(l.sun * D) > 0 ? -1 : 1, face = fwd.x * west * l.glow[3], mix = (k: number, a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k); if (face > 0) F = mix(face, F, l.glow);
   const near = Math.max(0, Math.min(1, Math.min(512, dist() || 256) / 16 / 32)), S = wet ? l.sky.map((v, i) => v * (1 - wet * (i < 2 ? .5 : .4))) : l.sky; F = mix(1 - (.25 + .75 * near) ** .25, F, S);
+  const deep = tone.water; if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
   backdrop.setRGB(F[0], F[1], F[2], THREE.SRGBColorSpace); (scene.background as THREE.Color).copy(backdrop); scene.fog?.color.copy(backdrop);
-  dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = far;
+  dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
   root.position.copy(p); const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }
   sun.o.rotation.x = stars.rotation.x = l.sun * D; moon.o.rotation.x = l.moon * D; sun.u.a.value = moon.u.a.value = (1 - wet) * dim; sun.o.visible = moon.o.visible = wet < 1; sun.u.map.value = pic('environment/celestial/sun'); moon.u.map.value = pic('environment/celestial/moon/' + PHASES[moonPhase(t)]);
   starU.a.value = l.stars * dim; stars.visible = starU.a.value > 0;
-  clouds.visible = !!map && gfx.clouds !== false;
+  clouds.visible = !!map && gfx.clouds !== false && !deep; if (deep) sun.o.visible = moon.o.visible = stars.visible = sunset.visible = false;
   if (clouds.visible) { const low = CLOUD_Y - .5 - p.y, where = low + 4 < 0 ? -1 : low > 0 ? 1 : 0, X = p.x + .5 + t * .03, Z = p.z + .5 + 3.96, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), key = `${cx},${cz},${where}`;
     if (key !== built) { built = key; buildClouds(cx, cz, where); } clouds.position.set(p.x - (X - cx * CELL), CLOUD_Y - .5, p.z - (Z - cz * CELL)); const c = l.cloud; cloudU.color.value.set(c[0] * dim, c[1] * dim, c[2] * dim, c[3]); cloudU.end.value = Math.min(REACH, tone.end); }
   return false;
