@@ -26,6 +26,7 @@ import { MARKS, type Clock, type Mark } from '../core/world/day.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
+import type { Banner } from '../core/world/banner.ts';
 import type { Chart } from '../core/world/charts.ts';
 import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
 import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
@@ -381,7 +382,7 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[]], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[] | Banner], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
   const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items, ...(part ? { part } : {}) });
   return id;
