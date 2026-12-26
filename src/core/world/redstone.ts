@@ -23,7 +23,7 @@ export class Redstone {
   private infos = new Map<string, Info>(); private cond = new Map<string, boolean>();
   /** что поменялось с прошлого раза */ changed = new Set<string>();
   // запланированное (LevelTicks); thisTick — тики этого тика, которые ещё не выполнены (willTickThisTick)
-  sched = new Map<string, { t: number, pr: number, seq: number }>(); thisTick = new Set<string>(); private seq = 0; private events: Ev[] = []; private evKeys = new Set<string>();
+  sched = new Map<string, { t: number, pr: number, seq: number, /** чей тик: блок сменился — тик пропадёт (в игре очередь — по клетке и блоку) */ n?: string }>(); /** ставит игрок, а не команда: повторитель у готового сигнала включится через тик (setPlacedBy) */ handy = true; thisTick = new Set<string>(); private seq = 0; private events: Ev[] = []; private evKeys = new Set<string>();
   /** идут тики и события блоков (ServerLevel.handlingTick) */ inTicks = false;
   // память блоков: выход компаратора (ComparatorBlockEntity), переключения факелов, провод считает свою силу и не слушает другие провода (shouldSignal), поршень втягивается
   out = new Map<string, number>(); toggles: { k: string, t: number }[] = []; wireOff = false; retracting = '';
@@ -41,6 +41,7 @@ export class Redstone {
   /** поршень сломал блок (добыча, Block.dropResources) */ onBreak?: (x: number, y: number, z: number, s: string) => void;
   /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (blockEntities.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** жидкость узнала о соседе */ onLiquid?: (x: number, y: number, z: number) => void;
+  /** грядка или тропинка — в землю */ onTrod?: (x: number, y: number, z: number) => void;
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string, /** кусок сосульки: падает сразу; урон за блок высоты */ hurts?: number) => void) | null = null;
   /** нотный блок зазвенел от сигнала */ onNote: ((x: number, y: number, z: number) => void) | null = null;
   /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
@@ -174,7 +175,7 @@ export class Redstone {
     for (const k of keys) {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z)), was = old?.get(k), wi = was ? this.of(was) : null, same = i && wi?.n === i.n; i?.b.arrive?.(this, x, y, z, i, k);
       if (same && i.b.switched) { i.b.switched(this, x, y, z, i, k); continue; } if (i?.b.diode) this.out.delete(k);
-      this.src = ''; this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
+      const fresh = !!old && !!i && !same; this.src = ''; if (!fresh || !i.b.numb) this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
       if (!old) this.bump(x, y, z);
       else {
         const now = this.get(x, y, z) || null; this.src = wi?.n ?? '';
@@ -183,15 +184,19 @@ export class Redstone {
         if ((this.get(x, y, z) || null) !== now) continue; // Level.setBlock: onPlace сам поменял клетку (крюк записал нить) — соседи и формы от этой правки уже не оповещаются
         this.src = wi?.n ?? ''; this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
       }
-      this.shape(k); if (old?.size === 1 && same) i.b.relinked?.(this, x, y, z, i, wi!);
+      this.shape(k); if (fresh && this.handy && this.get(x, y, z)) { const q = this.of(this.get(x, y, z)); q?.b.seated?.(this, x, y, z, q, k); }
+      if (old?.size === 1 && same) i.b.relinked?.(this, x, y, z, i, wi!);
     }
   }
 
   // ─── тики и события ───
   schedule(k: string, delay: number, pr = 0) {
     if (this.trace) this.trace(['sched', ...P(k), this.of(this.get(...P(k) as Pos))?.n ?? '']); // журнал — как LevelTicks.schedule: и повторные
-    if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ });
+    if (!this.waits(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++, n: this.nameAt(k) });
   }
+  private nameAt(k: string) { return this.of(this.get(...P(k) as Pos))?.n; }
+  /** у блока в клетке уже есть свой тик (hasScheduledTick) */
+  waits(k: string, n = this.nameAt(k)) { const v = this.sched.get(k); return !!v && (v.n === undefined || v.n === n); }
   scheduleAt(x: number, y: number, z: number, delay: number) { this.schedule(K(x, y, z), delay); }
   /** Level.blockEvent */
   event(k: string, n: string, type: number) { if (this.trace) this.trace(['queue', ...P(k), n, type]); const id = k + '|' + type; if (this.evKeys.has(id)) return; this.evKeys.add(id); this.events.push({ k, n, type }); }
@@ -207,7 +212,7 @@ export class Redstone {
     // (наблюдатель увидел смену перед своим тиком — ещё тик через 2 и раньше своего «погаснуть»; сверено журналом игры, door3-user)
     for (const [k] of due) { this.sched.delete(k); this.thisTick.add(k); }
     // повторитель, компаратор и факел, чей тик уже собран (willTickThisTick), второй не ставят (наблюдатель и лампа — ставят: они смотрят только очередь, hasScheduledTick). Дверь на летающих машинах
-    for (const [k] of due) { this.thisTick.delete(k); this.tickAt(k); }
+    for (const [k, v] of due) { this.thisTick.delete(k); if (v.n === undefined || v.n === this.nameAt(k)) this.tickAt(k); }
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
     for (let n = 0; this.events.length && n < 10000; n++) {
       const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as Pos)); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]);
@@ -223,7 +228,7 @@ export class Redstone {
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   /** запланированное — в сохранение (LevelChunkTicks.pack: через сколько тиков, важность, по порядку) и всё, что ещё идёт: блоки в пути, события поршней, выходы компараторов, перегорающие факелы */
   save() {
-    return { sched: [...this.sched].sort((a, b) => a[1].seq - b[1].seq).map(([k, v]) => [k, v.t - this.time, v.pr] as [string, number, number]), toggles: this.toggles.map(t => [t.k, t.t - this.time] as [string, number]),
+    return { sched: [...this.sched].sort((a, b) => a[1].seq - b[1].seq).map(([k, v]) => [k, v.t - this.time, v.pr, v.n] as [string, number, number, string?]), toggles: this.toggles.map(t => [t.k, t.t - this.time] as [string, number]),
       out: [...this.out], moving: [...this.moving].map(([k, m]) => [k, { ...m, last: m.last - this.time }] as [string, Moving]), events: this.events.map(e => ({ ...e })) };
   }
   /** кусок засыпает: всё его запланированное — отдать и забыть */
@@ -233,7 +238,7 @@ export class Redstone {
     if (pick.events.length) { this.events = this.events.filter(e => !mine(e.k)); for (const e of pick.events) this.evKeys.delete(e.k + '|' + e.type); } return pick;
   }
   restore(s: ReturnType<Redstone['save']>) {
-    for (const [k, d, pr] of s.sched) this.sched.set(k, { t: this.time + d, pr, seq: this.seq++ });
+    for (const [k, d, pr, n] of s.sched) this.sched.set(k, { t: this.time + d, pr, seq: this.seq++, n });
     for (const [k, d] of s.toggles) this.toggles.push({ k, t: this.time + d }); for (const [k, v] of s.out) this.out.set(k, v); for (const [k, m] of s.moving) this.moving.set(k, { ...m, last: this.time + m.last });
     for (const e of s.events) { this.events.push(e); this.evKeys.add(e.k + '|' + e.type); }
   }

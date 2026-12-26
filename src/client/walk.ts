@@ -29,7 +29,7 @@ import { closeOwn, ownEl } from './ui/ownwin.ts';
 import { wornTick } from './item/worn.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendLand, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -172,8 +172,9 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 /** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
 let stepped: Walker | null = null;
 function stepFx() {
-  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); w.tick(walkInput());
+  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); { const b = [w.x + .5, w.y + .5, w.z + .5].map(Math.floor), up = b[1] + .5; if (w.onGround && up - w.y > .0624 && up - w.y < .0626 && world.get(b.join()) === 'minecraft:dirt') w.y = up; } /* грядка под ногами стала землёй — поднялся */ w.tick(walkInput());
   if (w.spin > 0 && (--w.spin === 0 || w.hcol)) { w.spin = 0; sendSpin(0); } // упёрся в стену — перестал крутиться
+  if (fell > .5 && w.onGround) { const c = [w.x + .5, w.y + .3, w.z + .5].map(Math.floor); if (world.get(c.join())?.startsWith('minecraft:farmland')) sendLand(c, fell); }
   if (anyMobs()) { if (fell > 0 && w.onGround) sendNoise('hit_ground', world.get([w.x + .5, w.y + .3, w.z + .5].map(Math.floor).join())); if (w.inWater && !was) sendNoise('splash'); }
   if (!w.life?.dead && !w.climbing) { const [px, pz] = mobShove([w.x - .3, w.y, w.z - .3, w.x + .3, w.y + w.height(), w.z + .3], w.x, w.z); w.vx += px; w.vz += pz; }
   const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep', 'heart', 'angry', 'glint', 'wax'); return; } // первый шаг — брызг нет (firstTick)

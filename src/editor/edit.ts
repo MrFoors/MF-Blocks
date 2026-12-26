@@ -104,6 +104,7 @@ export const coreHooks: { // по одному в строке — чаты до
   hook?: (id: number | null, wear: number) => void,
   fx?: (list: Fx[]) => void,
 } = {};
+export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */

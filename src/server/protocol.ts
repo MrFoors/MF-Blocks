@@ -71,6 +71,7 @@ export type Action =
   | { t: 'taken', id: number, left: number }
   /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
   | ({ t: 'sleep' } & ({ /** лечь; home — нынешняя точка возрождения */ do: 'bed', k: string, yaw: number, home?: string } | { do: 'anchor', k: string, item: string, home?: string } | { do: 'up', yaw: number } | { /** где возродиться: кровать или якорь k */ do: 'respawn', k: string, yaw: number }))
+  | /** игрок приземлился: клетка под ногами и сколько падал — грядку может вытоптать */ { t: 'land', at: number[], fall: number }
   | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }

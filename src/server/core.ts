@@ -386,6 +386,7 @@ export class Core {
       this.level.destroyBlock(x, y, z, false); const R = Math.random, off = () => Math.max(f32(.2), Math.min(.7999999970197678, R())), n = 2 + Math.floor(R() * 4);
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
+    this.red.onTrod = (x, y, z) => this.trample(x, y, z);
     this.red.onFall = (x, y, z, s, hurts) => { if (!this.rules.gravity) return; if (hurts === undefined) this.falling.blockTick(x, y, z, s); else { this.falling.spawn(x, y, z, s, hurts); this.wake(); } }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length && !this.player && !this.bolts.length) return; this.strays(); this.tickEnts(); if (this.bolts.length) this.bolts = this.bolts.filter(b => tickBolt(b, this.boltEnv)); this.playerInside(); if (this.player) this.stepPlayer(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
@@ -434,6 +435,8 @@ export class Core {
   private act(a: Action) {
     switch (a.t) {
       case 'load': this.load(a); break;
+      case 'land': { const [x, y, z] = a.at, p = this.player; // FarmlandBlock.fallOn: с высоты больше полблока — чем выше, тем вернее; ползком — нет
+        if (p && !this.guard?.dead && (p[4] - p[1]) * .36 > .512 && nmOf(this.world.at(x, y, z)) === 'farmland' && (this.env.random || Math.random)() < a.fall - .5) { this.trample(x, y, z); this.afterSim(this.red.take()); } break; }
       case 'player': this.player = a.box; this.guard = a.guard ?? null; if (this.guard?.omen) this.omens(); else this.told = false; if (this.nap.bed && !this.hero()) this.nap.wake(); if (this.birds.length && (!a.box || this.guard?.shed)) this.unperch(!a.box); this.picks = !!a.pick; if (a.box) { this.wake(); this.freeze(); this.drizzle(); this.whirl(); } if (!a.box || this.guard?.dead) for (const e of this.sim) if (e.kind === 'mob' || !a.box && e.kind === 'minecart') (e as Cart).rider = undefined; break;
       case 'ride': { const c = this.cartOf('cart:' + a.id); if (c && this.carts.mount(c, 0, 0, a.yaw)) this.wake(); const m = this.sim.find(e => e.id === a.id && e.kind === 'mob') as Mob | undefined; if (m && this.mobs.use(m, '') === 'ride') { m.rider = { fwd: 0, side: 0, yaw: m.rot, pitch: 0 }; this.wake(); } break; }
       case 'rideInput': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider) c.rider = { fwd: a.fwd, side: a.side, yaw: a.yaw }; else if (e.kind === 'mob' && (e as Mob).rider && a.jump !== undefined && STICKS[(e as Mob).type]) spur(this.mobs.brain(e as Mob)); else if (e.kind === 'mob' && (e as Mob).rider) (e as Mob).rider = { fwd: a.fwd, side: a.side, yaw: a.yaw, pitch: a.pitch ?? 0, jump: a.jump ?? (e as Mob).rider!.jump, run: a.run }; } break;

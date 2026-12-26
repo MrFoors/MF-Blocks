@@ -19,7 +19,7 @@ function press(r: Redstone, x: number, y: number, z: number, i: Info, now: boole
 export const tripwire: Block = {
   placed: (r, x, y, z, _i, _k, s, pre) => tell(r, x, y, z, s, pre), removed: (r, x, y, z, i, _k, _s, pre) => tell(r, x, y, z, str(i.n, { ...i.p, powered: 'true' }), pre),
   tick: (r, x, y, z, i) => { if (on(i)) press(r, x, y, z, i, (r.entityCount?.(i.p.attached === 'true' ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1], false) ?? 0) > 0); },
-  inside: (r, x, y, z, i, k) => { if (!on(i) && !r.sched.has(k)) press(r, x, y, z, i, true); },
+  inside: (r, x, y, z, i, k) => { if (!on(i) && !r.waits(k, i.n)) press(r, x, y, z, i, true); },
   shaped: (r, x, y, z, i, k, d) => { // соединение с соседом сбоку: к нити и к крюку, который смотрит на неё; флаг без 1 — соседи не узнают
     if (AXIS[d] === 'y') return; const t = r.of(r.get(...next(x, y, z, d))), c = String(t?.n === 'tripwire' || t?.n === 'tripwire_hook' && t.p.facing === OPP[d]); if (i.p[d] !== c) r.setQuiet(k, str(i.n, { ...i.p, [d]: c }));
   },

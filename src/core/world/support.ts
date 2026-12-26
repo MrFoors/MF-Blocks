@@ -31,7 +31,16 @@ const CROP = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|pitcher_crop|m
 const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(repeater|comparator|redstone_wire|nether_wart|sugar_cane|cactus|dead_bush|short_dry_grass|tall_dry_grass|nether_sprouts)$|_pressure_plate$|_carpet$|^(crimson|warped)_(fungus|roots)$/;
 // лианы, лишайник, корни, мох, кораллы, бамбук, грибы, снег слоем, ламинария, морская трава… (код 26.3 — ниже, в survives / settle)
 const NEEDS2 = /^(chorus_plant|chorus_flower|(small|medium|large)_amethyst_bud|amethyst_cluster|vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass|lily_pad)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
-const TICKED = /^((weeping|twisting|cave)_vines|kelp)(_plant)?$|^chorus_(plant|flower)$/;
+const TICKED = /^((weeping|twisting|cave)_vines|kelp)(_plant)?$|^chorus_(plant|flower)$|^(scaffolding|big_dripleaf_stem)$/;
+/** торт, флаги, какао, колокол, подмостки, капельницы, трутовик, опавшая листва, крюк */
+const NEEDS3 = /_banner$|(^|_)cake$|^(cocoa|bell|scaffolding|(big|small)_dripleaf|big_dripleaf_stem|leaf_litter|shelf_mushroom|tripwire_hook|cactus_flower|frogspawn)$/, LEAF_ON = /^(clay|moss_block|dirt|grass_block|podzol|coarse_dirt|mycelium|rooted_dirt|mud|muddy_mangrove_roots|farmland|big_dripleaf(_stem)?)$/;
+/** isSolid по данным игры */
+const hard = (s: string | undefined) => !!s && !!((info(s)?.flags ?? 0) & FLAG.solid);
+/** подмостки: сколько до опоры (getDistance), 7 — не держатся */
+export function reach(nb: (dx: number, dy: number, dz: number) => string | undefined): number {
+  const of = (s: string | undefined) => /^minecraft:scaffolding\[.*distance=(\d)/.exec(s ?? '')?.[1], below = nb(0, -1, 0), own = of(below); if (!own && faceFull(below, 'up')) return 0;
+  let n = own ? +own : 7; for (const [x, z] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const o = of(nb(x, 0, z)); if (o) n = Math.min(n, +o + 1); if (o && n === 1) break; } return n;
+}
 const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // тег substrate_overworld
 const BAMBOO_ON = /^(sand|red_sand|suspicious_sand|gravel|suspicious_gravel|bamboo|bamboo_sapling)$/; // supports_bamboo (+ substrate)
 export const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
@@ -125,7 +134,7 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
 }
 const needC = new Map<string, boolean>();
 /** у блока есть правило опоры (быстро, по имени — для больших правок) */
-export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
+export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || NEEDS3.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
 /** блок держится на месте (nb(dx,dy,dz) — соседи; y — высота: 0 — на полу сцены). Блоки без такого правила — всегда да */
 export function survives(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, topY = y + 64): boolean {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
@@ -134,6 +143,14 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/^(torch|soul_torch|redstone_torch|copper_torch)$/.test(n)) return floor || centerSupport(below, 'up'); // TorchBlock: середина верха
   if (/_wall_torch$|^wall_torch$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // WallTorchBlock: целая грань стены
   if (/_button$|^lever$/.test(n)) { const d = p.face === 'floor' ? 'down' : p.face === 'ceiling' ? 'up' : OPPD[p.facing]; return d === 'down' && floor || faceFull(at(d), OPPD[d]); }
+  if (/_wall_banner$/.test(n)) return hard(at(OPPD[p.facing])); if (/_banner$|(^|_)cake$/.test(n)) return floor || hard(below); // BannerBlock, CakeBlock, CandleCakeBlock
+  if (n === 'cocoa') return /^minecraft:(stripped_)?jungle_(log|wood)\b/.test(at(p.facing) ?? '');
+  if (n === 'bell') return p.attachment === 'double_wall' || (p.attachment === 'ceiling' ? centerSupport(at('up'), 'down') : p.attachment === 'floor' ? top() : faceFull(at(p.facing), OPPD[p.facing]));
+  if (n === 'scaffolding') return floor || reach(nb) < 7;
+  if (n === 'shelf_mushroom' || n === 'tripwire_hook') return faceFull(at(OPPD[p.facing]), p.facing);
+  if (n === 'leaf_litter') return top(); if (n === 'cactus_flower') return floor || /^(cactus|farmland)$/.test(bn) || centerSupport(below, 'up');
+  if (n === 'big_dripleaf') return floor || LEAF_ON.test(bn); if (n === 'big_dripleaf_stem') return (floor || LEAF_ON.test(bn) && bn !== 'big_dripleaf') && /^minecraft:big_dripleaf/.test(at('up') ?? '');
+  if (n === 'small_dripleaf') return p.half === 'upper' ? /^minecraft:small_dripleaf\[.*half=lower/.test(below ?? '') : floor || /^(clay|moss_block)$/.test(bn) || p.waterlogged === 'true' && DIRT.test(bn);
   if (n === 'ladder') return faceFull(at(OPPD[p.facing]), p.facing);
   if (/_wall_sign$/.test(n)) return solidB(at(OPPD[p.facing]));
   if (/_sign$/.test(n) && !/hanging/.test(n)) return floor || solidB(below);
