@@ -10,7 +10,7 @@ import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
 import { FAR, NEAR, TWIG, thinAll } from './thin.ts';
-import { cam, dist, gfx, renderer, sun } from './scene.ts';
+import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
 type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array };
@@ -74,8 +74,6 @@ export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 let blind = true; // что видно — неизвестно: рисуем всё
 /** ни одной из этих клеток куска не видно */
 export function unseen(k: number, cells: Iterable<number>) { if (blind || cullOff.on) return false; const [x, z] = ckXZ(k); for (const q of cells) { const c = [x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)]; if (sight.seesBox(c, c)) return false; } return true; }
-/** мобов в мире сотни, большинство — в пещерах: кого не видно, тех не рисуем. Ставит mobs.ts: k — множитель дальности, как в игре (0 — без предела); shown — видна ли коробка (координаты блоков, x − r…) */
-export const crowd = { hide: (_far: number, _shown: (x: number, y: number, z: number, r: number, h: number) => boolean) => { } };
 const boxSeen = (x: number, y: number, z: number, r: number, h: number) => sight.seesBox([Math.floor((x - r) / 16), Math.floor((y - .5) / SLAB), Math.floor((z - r) / 16)], [Math.floor((x + r) / 16), Math.floor((y + h + .5) / SLAB), Math.floor((z + r) / 16)]);
 const MB = new THREE.Box3(), MV = new THREE.Vector3(), sunOn = () => sun.castShadow;
 const ONES = Uint8Array.from({ length: 128 }, (_, i) => { let n = 0; for (; i; i &= i - 1) n++; return n; });
@@ -96,6 +94,6 @@ export function cull(whole = false) {
   for (const [c, on] of later) { later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   if (whole) for (const l of chunkMeshes.values()) for (const m of l) m.visible = m.userData.on ?? m.visible; // снимок: вернуть и то, что было за краем экрана
   if (!renderer.shadowMap.needsUpdate) { for (const [c, v] of views) if (v.box.isEmpty() || !fr.intersectsBox(v.box)) for (const m of chunkMeshes.get(c) ?? []) m.visible = false; }
-  crowd.hide(world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h)); // за краем экрана — тоже, если нет теней: тень моба видна и без него
+  const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
   cullStats.ms = performance.now() - t0;
 }
