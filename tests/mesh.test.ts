@@ -1,0 +1,31 @@
+// Сборка куска в потоке (render/meshPort.ts) даёт те же вершины, что на странице: снимок с краем соседей, числа вместо материалов, склейка и обратно в клетки
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mesher, U0, U1, type Env, type Info } from '../src/render/mesh.ts';
+import { onDone, openLines, send, closeLines, cancel } from '../src/render/meshJobs.ts';
+import { serveMesh } from '../src/render/meshPort.ts';
+import { World, ck } from '../src/core/world/world.ts';
+import { blendColor, setBiomeData } from '../src/core/world/biomes.ts';
+
+const bytes = (a: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+const N = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], D = ['east', 'west', 'up', 'down', 'south', 'north'];
+const cube = (mat: any) => ({ opaque: !mat.water, cube: true, boxes: [[-.5, -.5, -.5, .5, .5, .5]], quads: N.map((n, di) => { const k = n.findIndex(c => c), a = (k + 1) % 3, b = (k + 2) % 3, p: number[] = []; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = [0, 0, 0]; v[k] = n[k] / 2; v[a] = i / 2; v[b] = j / 2; p.push(...v); } return { p, n, di, d: D[di], u: [0, 0, 1, 0, 1, 1, 0, 1], gx: null, gz: null, mat }; }) });
+
+test('поток собирает то же, что страница', async t => {
+  t.after(() => { closeLines(); port?.close(); }); let port: MessagePort | undefined;
+  setBiomeData({ plains: { temperature: .8, downfall: .4, effects: { water_color: '#3f76e4', grass_color: '#91bd59' } }, swamp: { temperature: .8, downfall: .9, effects: { water_color: '#617b64', grass_color: '#6a7039' } } });
+  const w = new World(); w.min = -64; w.max = 319; const stone = w.id('stone'), grass = w.id('grass'), water = w.id('water'), weed = w.id('weed'), slab = w.id('slab'), r = (x: number, y: number, z: number) => (Math.imul(x * 73 + y * 179 + z * 283, 1103515245) >>> 16) % 100;
+  for (let x = -66; x < 130; x++) for (let z = -66; z < 130; z++) for (let y = -9; y < 9; y++) { const q = r(x, y, z), h = y < 0 ? q < 90 ? stone : 0 : q < 20 ? grass : q < 30 ? water : q < 35 ? weed : q < 38 ? slab : 0; if (h) w.setId(x, y, z, h); }
+  for (let x = -2; x < 3; x++) for (let z = -2; z < 3; z++) w.areas.set(ck(x, z), { names: ['plains', 'swamp'], ids: Uint8Array.from({ length: 96 * 256 }, (_, i) => (i ^ i >> 3 ^ x) & 1) });
+  const M = [{ n: 'камень' }, { n: 'трава', kind: 'grass' }, { n: 'вода', kind: 'water', water: 1 }, { n: 'цветок', kind: 'grass' }], T = [null, cube(M[0]), cube(M[1]), cube(M[2]), { quads: [], boxes: [] }, { quads: [], boxes: [[-.5, -.5, -.5, .5, 0, .5]] }] as any[];
+  const info = (m: any): Info => ({ mat: m, layer: M.indexOf(m), r: 9, g: 8, b: 7, kind: m.kind ?? null, two: !!m.water }), b = (...l: number[]) => Uint8Array.from(l), stamp = () => ({ weed: true, mats: [{ ...info(M[3]), p: Uint16Array.from({ length: 16 }, (_, i) => i & 3 ? U0 * U1 + i * 60 : U0 * U1), u: new Uint16Array(8).fill(5), n: new Int8Array(16).fill(3) }] });
+  const tabs = { T, O: b(0, 1, 1, 0, 0, 0), C: b(0, 1, 1, 1, 0, 0), Lv: b(0, 0, 0, 0, 0, 0), Oc: b(0, 1, 1, 0, 0, 0), Ft: b(0, 0, 0, 1, 0, 0), Fa: b(0, 0, 0, 8, 0, 0), Lq: b(0, 0, 0, 1, 0, 0), Sd: b(0, 1, 1, 0, 0, 1), Ov: b(0, 0, 0, 0, 0, 0), Lk: [0, 1, 2, 3, 4, 5] };
+  const env: Env = { ...tabs, idAt: (x, y, z) => w.idAt(x, y, z), min: w.min, cutY: 999, leaves: 'off', rgb: (k, x, y, z) => { const v = blendColor(k, (a, c, d) => w.biomeAt(a, c, d), x, y, z); return [0, 0, 0, v >> 16, v >> 8 & 255, v & 255]; }, info, stamp, lushOf: () => null, water: T[3], fall: () => false, bare: (x, y, z) => x === 5 && y === 0 && z === 5 ? 1e6 : 0 };
+  port = openLines(1)[0]; serveMesh(port); const cells: number[] = []; for (let c = -2; c < 2; c++) for (let q = 0; q < 16; q++) cells.push(c * 16 + q);
+  const ask = () => { const p = new Promise<Map<number, any> | null>(ok => onDone((_, c) => ok(c))); assert.ok(send(w, ck(0, 0), cells, { ...tabs, fall: b(0, 0, 0, 0, 0, 0), water: 3, leaves: 'off', info, stamp, lush: m => m }, 999, [[5, 0, 5, 1e6]])); return p; };
+  const make = mesher(env), same = (got: Map<number, any>) => { let v = 0; for (const q of got.keys()) { const a = make({ ...w.chunks.get(ck(0, 0))!, x: 0, z: 0 }, q)!, s = got.get(q); assert.equal(s.see, a.see); assert.deepEqual([...s.inst], [...a.inst]);
+    for (const [x, y] of [[a.groups, s.groups], [a.deco, s.deco]]) { assert.equal(x.size, y.size); for (const [m, g] of x) { v += g.v; for (const f of ['p', 'u', 'c', 'n', 'd']) assert.ok(Buffer.compare(bytes(y.get(m)[f]), bytes((g as any)[f])) === 0, `${q} ${m.n} ${f}`); } } } return v; };
+  const first = (await ask())!; assert.equal(first.size, cells.length); assert.ok(same(first) > 10000);
+  // клетку изменили, пока поток считал, — её ответ не берём; второй снимок лежит в вернувшейся памяти
+  w.setId(3, 3, 3, w.idAt(3, 3, 3) ? 0 : 1); const wait = ask(); cancel(ck(0, 0), false, [0]); const next = (await wait)!; assert.equal(next.has(0), false); assert.equal(next.size, cells.length - 1); same(next);
+});

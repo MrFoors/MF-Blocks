@@ -2,7 +2,7 @@
 // Player.hurtArmor, CombatRules.getDamageAfterAbsorb. Износ — компонент minecraft:damage. Чары — charms.ts
 import { DAMAGE_TAGS, GEAR } from '../world/gen/items.ts';
 import { bare, type It } from './inventory.ts';
-import { lasting } from './charms.ts';
+import { charmsOf, lasting } from './charms.ts';
 
 const DMG = 'minecraft:damage', of = (it: It) => GEAR[bare(it.id)];
 export const maxDamage = (it: It) => of(it)?.d ?? 0;
@@ -42,4 +42,9 @@ export function guard(items: (It | null)[], src: string, dmg: number): { dmg: nu
 export function repair(a: It, b: It): It | null {
   const m = maxDamage(a); if (!m || bare(a.id) !== bare(b.id) || a.count !== 1 || b.count !== 1) return null;
   return withDamage({ id: a.id, count: 1 }, Math.max(0, m - (m - damageOf(a) + (m - damageOf(b)) + Math.floor(m * 5 / 100))));
+}
+/** Починка (ExperienceOrb.repairPlayerItems): опыт сначала чинит наугад одну из надетых или взятых в руки вещей — единица за два износа; остаток — дальше. slots — где искать, по порядку игры; ответ — сколько опыта осталось */
+export function mend(items: (It | null)[], slots: number[], n: number, int = (k: number) => Math.floor(Math.random() * k)): number {
+  while (n > 0) { const l = slots.filter(i => items[i] && damageOf(items[i]!) > 0 && charmsOf(items[i]).mending); if (!l.length) return n; const i = l[int(l.length)], it = items[i]!, d = damageOf(it), fix = Math.min(n * 2, d); items[i] = withDamage(it, d - fix); n -= Math.trunc(fix * n / (n * 2)); if (!fix) return 0; }
+  return 0;
 }

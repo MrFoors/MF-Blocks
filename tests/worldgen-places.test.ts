@@ -7,13 +7,13 @@ import { Site, place } from '../src/core/structure/list.ts';
 import { around, landOf, lay, split } from '../src/core/worldgen/built.ts';
 import { Region, type Chunk } from '../src/core/worldgen/chunk.ts';
 import { climateTable } from '../src/core/worldgen/climateTable.ts';
-import { Decorator, GROVE, YARD } from '../src/core/worldgen/features.ts';
+import { DARK, Decorator, GROVE, YARD } from '../src/core/worldgen/features.ts';
 import { Endless, Lands, type Tile } from '../src/core/worldgen/endless.ts';
 import { Places } from '../src/core/worldgen/places.ts';
 import { World } from '../src/core/world/world.ts';
 import { D, gameFile, read } from './worldgenData.ts';
 
-const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(abandoned_camp|buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|stronghold|swamp_hut|trail_ruins|village_)/;
+const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(abandoned_camp|ancient_city|buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|stronghold|swamp_hut|trail_ruins|village_)/;
 for (const [seed, list] of Object.entries(g.seeds) as [string, any[]][]) test('места построек — как в игре, число мира ' + seed, async t => {
   let p: Places; try { p = await Places.load(BigInt(seed), gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const want = list.filter(l => ours.test(l[0])).map(l => JSON.stringify(l)).sort(), got: string[] = [], R = 120, t0 = performance.now();
@@ -54,8 +54,8 @@ test('в готовых кусках постройки целые: блоки, 
 });
 
 /** земля не сверяется: клетки, где до двух биомов поровну, — игра берёт прошлый ответ */ const EVEN = new Set(['-102,-59', '-109,-55', '21,119', '904,480']);
-const towns = read(new URL('villages.json', D)), camps = read(new URL('camps.json', D)), ruins = read(new URL('ruins.json', D));
-for (const [title, { builds }, more] of [['деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', towns, YARD], ['заброшенные лагеря — как в игре: все 18 видов, вместе с землёй, деревьями, сундуками и подушками', camps, GROVE], ['руины троп — как в игре: вместе с засыпанной землёй и находками в гравии', ruins, []]] as [string, any, string[]][]) test(title, async t => {
+const towns = read(new URL('villages.json', D)), camps = read(new URL('camps.json', D)), ruins = read(new URL('ruins.json', D)), cities = read(new URL('cities.json', D));
+for (const [title, { builds }, more] of [['деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', towns, YARD], ['заброшенные лагеря — как в игре: все 18 видов, вместе с землёй, деревьями, сундуками и подушками', camps, GROVE], ['руины троп — как в игре: вместе с засыпанной землёй и находками в гравии', ruins, []], ['древний город — как в игре: вместе с пещерой, порчей, сундуками и скалком', cities, DARK]] as [string, any, string[]][]) test(title, async t => {
   const seed = BigInt(g.seed); let l: Lands, p: Places, d: Decorator; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); d = await Decorator.load(climateTable().biomes, gameFile, undefined, more); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']'), names = () => l.pal.list.map((s, i) => i === 1 ? 'minecraft:cave_air' : full(s || 'minecraft:air'));
   for (const b of builds) await t.test(`${b.kind} ${b.chunk}`, async () => {

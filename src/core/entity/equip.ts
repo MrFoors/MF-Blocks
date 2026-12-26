@@ -5,6 +5,7 @@ import { enchant } from './npc/trade.ts';
 import { TRADES } from '../world/gen/trades.ts';
 import { GEAR } from '../world/gen/items.ts';
 import { bare, type It } from '../player/inventory.ts';
+import { charmsOf } from '../player/charms.ts';
 import { damageOf, maxDamage, withDamage } from '../player/gear.ts';
 
 export type Rnd = { int: (n: number) => number, float: () => number, double: () => number };
@@ -57,14 +58,14 @@ const charmed = (q: It) => Object.keys((q.components as any)?.[M + 'enchantments
 const fresher = (a: It, b: It) => charmed(a) !== charmed(b) ? charmed(a) > charmed(b) : damageOf(a) !== damageOf(b) ? damageOf(a) < damageOf(b) : !!(a.components as any)?.[M + 'custom_name'] && !(b.components as any)?.[M + 'custom_name'];
 /** equipItemIfPossible: место для вещи (−1 — рука), null — не нужна; bow — с луком не расстаётся (getPreferredWeaponType) */
 export function wants(a: It, worn: (It | null)[] | undefined, tool: It | undefined, bow = false): number | null {
-  const s = placeOf(a.id), G = (q: It) => GEAR[bare(q.id)] ?? {}, A = G(a), num = (v?: number) => v ?? 0;
+  if (charmsOf(worn?.[placeOf(a.id)]).binding_curse) return null; const s = placeOf(a.id), G = (q: It) => GEAR[bare(q.id)] ?? {}, A = G(a), num = (v?: number) => v ?? 0;
   if (s >= 0) { const b = worn?.[s]; if (!b) return s; const B = G(b), d = num(A.ar) - num(B.ar) || num(A.to) - num(B.to); return d ? d > 0 ? s : tool ? null : -1 : fresher(a, b) ? s : tool ? null : -1; }
   if (!tool) return -1; if (bow && bare(tool.id) === 'bow' !== (bare(a.id) === 'bow')) return bare(a.id) === 'bow' ? -1 : null;
   const d = num(A.dm) - num(G(tool).dm); return (d ? d > 0 : fresher(a, tool)) ? -1 : null;
 }
 /** dropCustomDeathLoot: что выпало из надетого и из руки и откуда (−1 — рука, 0…3 — место в worn); sure — поднятое, падает всегда и целым; mine — убил игрок */
-export function spoils(r: Rnd, worn: (It | null)[] | undefined, tool: It | undefined, sure: number[], mine: boolean): [It, number][] {
+export function spoils(r: Rnd, worn: (It | null)[] | undefined, tool: It | undefined, sure: number[], mine: boolean, looting = 0): [It, number][] {
   const out: [It, number][] = []; [tool, ...worn ?? []].forEach((q, i) => {
-    const keep = sure.includes(i - 1); if (!q || !mine && !keep || !(r.float() < (keep ? 2 : f32(.085)))) return; const m = maxDamage(q);
+    const keep = sure.includes(i - 1); if (!q || charmsOf(q).vanishing_curse || !mine && !keep || !(r.float() < (keep ? 2 : f32(f32(.085) + f32(.01 * looting))))) return; const m = maxDamage(q);
     out.push([keep || !m ? q : withDamage(q, m - r.int(1 + r.int(Math.max(m - 3, 1)))), i - 1]); }); return out;
 }
