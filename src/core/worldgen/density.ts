@@ -41,24 +41,28 @@ function get(n: Node, v: Volume, a: Arena): Float32Array {
 
 // ─── шум ───
 type Layer = Octave & { /** ступеньками (SmearedPerlinNoise) */ smear: boolean, /** та же октава с частотой 1 — для точки */ unit?: Layer };
+/** слои по высоте для add(): клетка шума, доля в ней и плавность — у всех столбиков одни */ let FY = new Int32Array(512), KY = new Float32Array(512), UY = new Float32Array(512);
 /** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда */
 function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
-  const { p, amp, fudge, smear } = o; xz *= o.freq; yy *= o.freq; let i = 0;
-  for (let c = 0; c < v.nz; c++) {
-    const z = wrap((v.z + c * v.sz) * xz) + o.z, fz = Math.floor(z), rz = f(z - fz), rz1 = f(rz - 1), kz = smooth(rz);
-    for (let b = 0; b < v.nx; b++) {
-      const x = wrap((v.x + b * v.sx) * xz) + o.x, fx = Math.floor(x), rx = f(x - fx), rx1 = f(rx - 1), kx = smooth(rx), x0 = p[fx & 255], x1 = p[fx + 1 & 255]; let last = NaN;
-      let a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0, a7 = 0, g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0;
-      for (let h = 0; h < v.ny; h++) {
-        const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy, ky = smooth(f(dy));
-        if (fy !== last) { last = fy;
-          const q0 = p[x0 + fy & 255] + fz, q1 = p[x0 + fy + 1 & 255] + fz, q2 = p[x1 + fy & 255] + fz, q3 = p[x1 + fy + 1 & 255] + fz; let g = p[q0 & 255] & 15; a0 = f(f(GX[g] * rx) + f(GZ[g] * rz)); g0 = GY[g];
-          g = p[q2 & 255] & 15; a1 = f(f(GX[g] * rx1) + f(GZ[g] * rz)); g1 = GY[g]; g = p[q1 & 255] & 15; a2 = f(f(GX[g] * rx) + f(GZ[g] * rz)); g2 = GY[g]; g = p[q3 & 255] & 15; a3 = f(f(GX[g] * rx1) + f(GZ[g] * rz)); g3 = GY[g];
-          g = p[q0 + 1 & 255] & 15; a4 = f(f(GX[g] * rx) + f(GZ[g] * rz1)); g4 = GY[g]; g = p[q2 + 1 & 255] & 15; a5 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)); g5 = GY[g]; g = p[q1 + 1 & 255] & 15; a6 = f(f(GX[g] * rx) + f(GZ[g] * rz1)); g6 = GY[g]; g = p[q3 + 1 & 255] & 15; a7 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)); g7 = GY[g]; }
-        const u = smear ? f(dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge) : f(dy), w = f(u - 1);
-        const b0 = f(a0 + f(g0 * u)), b1 = f(a1 + f(g1 * u)), b2 = f(a2 + f(g2 * w)), b3 = f(a3 + f(g3 * w)), b4 = f(a4 + f(g4 * u)), b5 = f(a5 + f(g5 * u)), b6 = f(a6 + f(g6 * w)), b7 = f(a7 + f(g7 * w));
-        const c0 = f(b0 + f(kx * f(b1 - b0))), c1 = f(b2 + f(kx * f(b3 - b2))), c2 = f(b4 + f(kx * f(b5 - b4))), c3 = f(b6 + f(kx * f(b7 - b6))), d0 = f(c0 + f(ky * f(c1 - c0))), d1 = f(c2 + f(ky * f(c3 - c2)));
-        out[i] = f(out[i] + f(amp * f(d0 + f(kz * f(d1 - d0))))); i++;
+  const { p, amp, fudge, smear } = o, { nx, ny, nz, x: vx, z: vz, sx, sz } = v; xz *= o.freq; yy *= o.freq; let i = 0;
+  if (ny > FY.length) { FY = new Int32Array(ny); KY = new Float32Array(ny); UY = new Float32Array(ny); } const fys = FY, kys = KY, us = UY;
+  for (let h = 0; h < ny; h++) { const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy; fys[h] = fy; kys[h] = smooth(f(dy)); us[h] = smear ? dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge : dy; }
+  for (let c = 0; c < nz; c++) {
+    const z = wrap((vz + c * sz) * xz) + o.z, fz = Math.floor(z), rz = f(z - fz), rz1 = f(rz - 1), kz = smooth(rz);
+    for (let b = 0; b < nx; b++) {
+      const x = wrap((vx + b * sx) * xz) + o.x, fx = Math.floor(x), rx = f(x - fx), rx1 = f(rx - 1), kx = smooth(rx), x0 = p[fx & 255], x1 = p[fx + 1 & 255];
+      for (let h = 0; h < ny;) {
+        const fy = fys[h], q0 = p[x0 + fy & 255] + fz, q1 = p[x0 + fy + 1 & 255] + fz, q2 = p[x1 + fy & 255] + fz, q3 = p[x1 + fy + 1 & 255] + fz;
+        let g = p[q0 & 255] & 15; const a0 = f(f(GX[g] * rx) + f(GZ[g] * rz)), g0 = GY[g]; g = p[q2 & 255] & 15; const a1 = f(f(GX[g] * rx1) + f(GZ[g] * rz)), g1 = GY[g];
+        g = p[q1 & 255] & 15; const a2 = f(f(GX[g] * rx) + f(GZ[g] * rz)), g2 = GY[g]; g = p[q3 & 255] & 15; const a3 = f(f(GX[g] * rx1) + f(GZ[g] * rz)), g3 = GY[g];
+        g = p[q0 + 1 & 255] & 15; const a4 = f(f(GX[g] * rx) + f(GZ[g] * rz1)), g4 = GY[g]; g = p[q2 + 1 & 255] & 15; const a5 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)), g5 = GY[g];
+        g = p[q1 + 1 & 255] & 15; const a6 = f(f(GX[g] * rx) + f(GZ[g] * rz1)), g6 = GY[g]; g = p[q3 + 1 & 255] & 15; const a7 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)), g7 = GY[g];
+        do {
+          const u = us[h], w = f(u - 1), ky = kys[h];
+          const b0 = f(a0 + f(g0 * u)), b2 = f(a2 + f(g2 * w)), b4 = f(a4 + f(g4 * u)), b6 = f(a6 + f(g6 * w));
+          const c0 = f(b0 + f(kx * f(f(a1 + f(g1 * u)) - b0))), c1 = f(b2 + f(kx * f(f(a3 + f(g3 * w)) - b2))), c2 = f(b4 + f(kx * f(f(a5 + f(g5 * u)) - b4))), c3 = f(b6 + f(kx * f(f(a7 + f(g7 * w)) - b6))), d0 = f(c0 + f(ky * f(c1 - c0))), d1 = f(c2 + f(ky * f(c3 - c2)));
+          out[i] = f(out[i] + f(amp * f(d0 + f(kz * f(d1 - d0))))); i++; h++;
+        } while (h < ny && fys[h] === fy);
       }
     }
   }
