@@ -1,5 +1,5 @@
 // Земля под постройкой (Beardifier): к плотности добавляется насыпь под каждой жёсткой частью и выемка над её полом, у стыков частей — вдвое слабее.
-// Крепость засыпана: у её частей плотность только растёт (bury). ponytail: beard_box и encapsulate — с древним городом и испытаниями
+// Крепость и руины троп засыпаны: у её частей плотность только растёт (bury). ponytail: beard_box и encapsulate — с древним городом и испытаниями
 import type { Box } from '../structure/site.ts';
 
 /** жёсткие части: коробка и насколько пол выше её низа; стыки: x, y пола, z. Простые данные — уходят в потоки */
@@ -19,8 +19,8 @@ export function beardify(p: Float32Array, b: Beard, X: number, min: number, Z: n
     for (let z = Math.max(0, z0 - REACH - Z); z <= Math.min(15, z1 + REACH - 1 - Z); z++) for (let x = Math.max(0, x0 - REACH - X); x <= Math.min(15, x1 + REACH - 1 - X); x++) {
       const dx = box ? Math.max(0, x0 - X - x, X + x - x1) : X + x - x0, dz = box ? Math.max(0, z0 - Z - z, Z + z - z1) : Z + z - z0; if (dx >= REACH || dz >= REACH) continue; const col = (z * 16 + x) * height;
       for (let y = Math.max(0, floor - REACH - min); y <= Math.min(height - 1, floor + REACH - 1 - min); y++) sum[col + y] += f(push(dx, min + y - floor, dz) * k); } };
-  const bury = (q: Box) => { for (let z = Math.max(0, q[2] - 5 - Z); z <= Math.min(15, q[5] + 5 - Z); z++) for (let x = Math.max(0, q[0] - 5 - X); x <= Math.min(15, q[3] + 5 - X); x++) { const dx = Math.max(0, q[0] - X - x, X + x - q[3]), dz = Math.max(0, q[2] - Z - z, Z + z - q[5]), col = (z * 16 + x) * height;
-    for (let y = Math.max(0, q[1] - 11 - min); y <= Math.min(height - 1, q[1] + 11 - min); y++) { const dy = (min + y - q[1]) / 2, far = f(dx * dx + dy * dy + dz * dz); if (far < 36) sum[col + y] += f(1 - f(f(Math.sqrt(far)) / 6)); } } };
-  for (const [q, floor, all] of b.boxes) if (all) bury(q); else each(q[0], q[2], q[3], q[5], q[1] + floor, K8, true); for (const [x, y, z] of b.joints) each(x, z, x, z, y, K4, false);
+  const bury = (q: Box, floor: number) => { for (let z = Math.max(0, q[2] - 5 - Z); z <= Math.min(15, q[5] + 5 - Z); z++) for (let x = Math.max(0, q[0] - 5 - X); x <= Math.min(15, q[3] + 5 - X); x++) { const dx = Math.max(0, q[0] - X - x, X + x - q[3]), dz = Math.max(0, q[2] - Z - z, Z + z - q[5]), col = (z * 16 + x) * height;
+    for (let y = Math.max(0, floor - 11 - min); y <= Math.min(height - 1, floor + 11 - min); y++) { const dy = (min + y - floor) / 2, far = f(dx * dx + dy * dy + dz * dz); if (far < 36) sum[col + y] += f(1 - f(f(Math.sqrt(far)) / 6)); } } };
+  for (const [q, floor, all] of b.boxes) if (all) bury(q, q[1] + floor); else each(q[0], q[2], q[3], q[5], q[1] + floor, K8, true); for (const [x, y, z] of b.joints) each(x, z, x, z, y, K4, false);
   for (let i = 0; i < p.length; i++) if (sum[i]) p[i] += sum[i];
 }
