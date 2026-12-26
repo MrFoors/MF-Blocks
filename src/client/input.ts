@@ -19,6 +19,7 @@ import { stampBlocks } from './ui/settings.ts';
 import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSmithing } from './ui/smith.ts';
+import { openAnvil } from './ui/anvil.ts';
 import { openGrindstone } from './ui/grindstone.ts';
 import { openLoom } from './ui/loom.ts';
 import { openCartography } from './ui/cartography.ts';
@@ -254,6 +255,7 @@ export function potUse(k: string) {
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
   if (mc.parse(s).name === 'cartography_table') { openCartography(k); return true; }
+  if (/^(chipped_|damaged_)?anvil$/.test(mc.parse(s).name)) { openAnvil(k); return true; }
   if (mc.parse(s).name === 'grindstone') { openGrindstone(k); return true; }
   if (mc.parse(s).name === 'loom') { openLoom(k); return true; }
   if (mc.parse(s).name === 'smithing_table') { openSmithing(k); return true; }
