@@ -193,15 +193,28 @@ header .sp,header b,#stat{pointer-events:none}
 }
 /* прогулка от первого лица */
 /* в прогулке от верхней панели остаётся только счётчик FPS — под кнопками слева */
-body.walking header{visibility:hidden;pointer-events:none;backdrop-filter:none}body.walking #fps{visibility:visible;position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 2px #000}body.walking:has(#inv:not([hidden]),#own:not([hidden]),#cont:not([hidden])) #fps{visibility:hidden}/* под окном счётчик не нужен: на телефоне на миг вспыхивал светлым */
+body.walking header{visibility:hidden;pointer-events:none;backdrop-filter:none}body.walking #fps{visibility:visible;position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 2px #000}body.walking:has(#inv:not([hidden]),#own:not([hidden]),#cont:not([hidden])) #fps{visibility:hidden}/* под окном счётчик не нужен: на телефоне на миг вспыхивал светлым */
 body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
 #walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #atkI{position:absolute;left:-7px;top:22px;width:32px;height:8px;image-rendering:pixelated}#atkI div{position:absolute;inset:0;max-width:100%;background-size:32px 8px;background-repeat:no-repeat}#atkI div:first-child{height:32px;background-size:32px 32px}#atkI:not(.full) div:first-child,#atkI.full div:not(:first-child){display:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
-#walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
-#viewB{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 56px);top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006;color:#e8eaee}
-#viewB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#viewB.on{background:var(--acc);color:#10140e}
+/* кнопки вверху посередине: вид, чат, меню — квадратами, как в Bedrock на телефоне (просил пользователь 2026-12-26); рисунки свои. Есть полоска босса — она выше, кнопки под ней (bossBar.ts) */
+#topB{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:3px;z-index:4}
+#walkUI #topB button{width:44px;height:44px;min-width:0;min-height:0;padding:4px;border:0;border-radius:0;display:grid;place-items:start center;color:#0b0d12;
+  background:linear-gradient(#0b0d12,#0b0d12) 0 0/100% 2px no-repeat,linear-gradient(#0b0d12,#0b0d12) 0 100%/100% 2px no-repeat,linear-gradient(90deg,#0b0d12 2px,#0000 2px calc(100% - 2px),#0b0d12 calc(100% - 2px)),linear-gradient(#7d8190 0 4px,#62656fe0 4px 36px,#33363fee 36px);
+  clip-path:polygon(2px 0,calc(100% - 2px) 0,calc(100% - 2px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 2px),0 calc(100% - 2px),0 2px,2px 2px)}
+#walkUI #topB button:active,#walkUI #topB button.on{filter:brightness(1.35)}
+#walkUI #topB svg{width:36px;height:32px;fill:currentColor;stroke:none;shape-rendering:crispEdges}#topB .f{fill:#a9acb8}
+/* чат — как в Java (ChatScreen, ChatComponent): строка ввода внизу во всю ширину, сообщения над ней слева, новые снизу; --s — масштаб интерфейса */
+#chatLog,#chat{font:calc(8px*var(--s))/calc(9px*var(--s)) 'MF Minecraft','Pixelify Sans',monospace;color:#fff;text-shadow:calc(1px*var(--s)) calc(1px*var(--s)) #3f3f3f;overflow-wrap:anywhere}
+#chatLog,#chat .all{position:absolute;left:env(safe-area-inset-left);bottom:calc(40px*var(--s) + env(safe-area-inset-bottom));width:min(calc(328px*var(--s)),100% - env(safe-area-inset-left))}
+#chatLog{pointer-events:none;z-index:3;max-height:calc(90px*var(--s));overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}#chatLog p,#chat .all p{margin:0;padding:0 calc(4px*var(--s));background:#00000080}#chatLog p{transition:opacity 1s;flex:none}
+body:has(#chat:not([hidden])) #chatLog{visibility:hidden}#chatLog .bad,#chat .bad{color:#ff5555;text-shadow:calc(1px*var(--s)) calc(1px*var(--s)) #3f1515}
+#chat{position:fixed;left:0;top:0;width:100%;height:100%;z-index:26}#chat[hidden]{display:none}
+#chat .all{max-height:min(calc(180px*var(--s)),100% - 44px*var(--s));overflow:auto;display:flex;flex-direction:column-reverse;user-select:text;-webkit-user-select:text}#chat .all p{flex:none}
+#chat input{position:absolute;left:calc(2px*var(--s) + env(safe-area-inset-left));right:calc(2px*var(--s) + env(safe-area-inset-right));bottom:calc(2px*var(--s) + env(safe-area-inset-bottom));width:auto;height:calc(12px*var(--s));padding:0 calc(2px*var(--s));border:0;border-radius:0;outline:0!important;background:#00000080;color:#fff;font:max(16px,8px*var(--s)) 'MF Minecraft','Pixelify Sans',monospace;text-shadow:inherit;caret-color:#fff;user-select:text;-webkit-user-select:text}
+#chat .hints{position:absolute;left:calc(4px*var(--s) + env(safe-area-inset-left));bottom:calc(15px*var(--s) + env(safe-area-inset-bottom));background:#000000d0}#chat .hints button{display:block;width:100%;min-width:0;min-height:0;height:calc(16px*var(--s));padding:0 calc(4px*var(--s));border:0;border-radius:0;background:none;color:#ffff00;font:inherit;text-align:left;text-shadow:inherit;white-space:nowrap}
 /* раскладка прогулки на сенсорном экране — по устройству и повороту (разметка пользователя). j — прыжок, s — «красться» (r — от правого края,
    b — от низа, s — размер); джойстик: st — размер, kn — ручка, sx/sy — центр «на месте» от левого края и от низа. Планшет — обе стороны от 600 px */
 #walkUI{--js:80px;--jr:61px;--jb:12px;--ss:44px;--sr:20px;--sb:82px;--st:120px;--kn:54px;--sx:107px;--sy:88px}
@@ -211,8 +224,8 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
 /* сайт на телефоне лёжа: адресная строка съедает высоту (≈270 px вместо 390) — всё меньше */
 @media (orientation:landscape) and (max-height:340px) and (pointer:coarse){
   #walkUI{--js:60px;--jr:54px;--jb:10px;--ss:36px;--sr:16px;--sb:62px;--st:92px;--kn:42px;--sx:84px;--sy:66px}
-  #walkUI #walkX,#walkUI #viewB{width:36px;height:36px;top:8px}#walkUI button,footer #more{min-height:0}#walkUI #viewB{left:calc(max(12px,env(safe-area-inset-left)) + 44px)}
-  #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
+  #walkUI button,footer #more{min-height:0}
+  #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg{width:18px;height:18px}
   #walkUI{--ms:44px}#walkUI .mb{bottom:calc(var(--sb) + var(--ss) + 8px)}
   footer #more{width:36px;height:36px}
   #setB{margin-top:0}#menuP{grid-template-columns:repeat(5,auto);max-height:calc(100dvh - 66px);overflow:auto;box-sizing:border-box}

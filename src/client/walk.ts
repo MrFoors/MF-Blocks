@@ -54,6 +54,7 @@ import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
+import { chatEl, closeChat, openChat } from './ui/chat.ts';
 import './darkness.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
@@ -142,7 +143,7 @@ function stickZone() {
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName(); napEnd();
-  if (!walker) return; const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -369,7 +370,7 @@ function fireOverlay(on: boolean) {
 // ПК: ЛКМ — сломать, ПКМ — нажать/поставить (зажал — ставит дальше, 5 раз в секунду), Shift+ПКМ — поставить даже на сундук/дверь,
 // колёсико — блок с полки, СКМ — взять блок, E — инвентарь
 /** открыто окно: творческое, контейнер, свой инвентарь */
-const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden;
+const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden || !chatEl.hidden;
 /** LivingEntity.createItemStackToDrop: из рук вперёд по взгляду; random — в стороны (умер) */
 /** попугай: можно ли сесть на плечо; пора ли слететь (LivingEntity.handleShoulderEntities) */
 const shoulders = (w: NonNullable<typeof walker>) => ({ perch: w.onGround && !w.inWater && !w.flying && riding === null, shed: w.fallDist > .5 || w.inWater || w.flying || !!w.life && (w.life.dead || w.life.cooldown > 10) });
@@ -591,7 +592,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
   if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
-  if (!cont.hidden) return; // сундук, печь — container.ts
+  if (!cont.hidden || !chatEl.hidden) return; // сундук, печь — container.ts, чат — ui/chat.ts
   if (nap.side) { e.stopImmediatePropagation(); if (e.code === 'Escape' && !e.repeat) getUp(); if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); } return; }
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
@@ -600,6 +601,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
   if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
+  if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); wKeys.clear(); return openChat(e.code === 'Slash' ? '/' : ''); }
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
@@ -610,7 +612,7 @@ document.addEventListener('pointerlockchange', () => { // Esc снял захв�
   const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
   if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !nap.side && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
-{ const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
+{ const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд
@@ -627,7 +629,7 @@ wui.addEventListener('contextmenu', e => e.preventDefault());
 wui.addEventListener('wheel', e => { if (walker && !gmSel) slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
 wui.addEventListener('pointerdown', e => { if (gmSel) return;
   const tg = e.target as HTMLElement;
-  if (tg.closest('#walkX') || tg.closest('#viewB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
+  if (tg.closest('#topB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
   e.preventDefault();
   if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
