@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { needles } from './item/needle.ts';
 import * as mc from '../core/assets/mc.ts';
 import { scene, hand, renderer, wake } from './scene.ts';
+import { PACKED } from './mob/flock.ts';
 import { geo, load as mobSkin } from './mob/skins.ts';
 import { dropObj } from './ents.ts';
 import { wearArmor } from './armor.ts';
@@ -220,7 +221,7 @@ export function placePlayer(p: { /** невидим: видно только б�
   }
 }
 // ─── ИГРОК В ОКНЕ ИНВЕНТАРЯ (InventoryScreen.extractEntityInInventoryFollowsMouse) ───
-const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10); dollScene.add(dollTilt); dollCam.position.z = 5;
+const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10); dollScene.add(dollTilt); dollCam.position.z = 5; dollCam.layers.enable(PACKED); // детали мобов — в своём слое (mob/flock.ts)
 dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .6 * Math.PI); l.position.set(-.3, .8, 1); dollScene.add(l); }
 /** нарисовать игрока в canvas w × h точек: dx, dy — от курсора до середины окошка (пиксели игры), size — пикселей игры на блок, gh — высота окошка в них.
  *  Рисует отрисовщик иконок (свой WebGL), модель — та же, что в мире: на время кадра переезжает в свою сцену */
