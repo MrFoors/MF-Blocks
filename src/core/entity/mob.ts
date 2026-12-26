@@ -42,6 +42,7 @@ export type Mob = Ent & {
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
+  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] },
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
@@ -183,7 +184,7 @@ export type Feud = { id: number, at: number } | null;
 /** то же и другие мобы — для ума */
 export type AiEnv = MobEnv & {
   /** сдвинуть на его скорость прямо сейчас (Entity.move) */ shift: (e: Mob) => void, /** бросить в цель (Kind.throws) */ throwAt: (e: Mob, t: Ent) => void,
-  eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
+  /** голос (playAmbientSound) */ murmur: (e: Mob) => void, eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
   /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ /** ребёнок жителей: без любви и опыта */ heir: (a: Mob, b: Mob) => Mob, birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** призван (голова — случайно) */ born: (type: string, x: number, y: number, z: number) => Mob, /** превратился (Mob.convertTo) */ convert: (e: Mob, type: string) => void, /** шалкеры рядом — твёрдые */ shells: Set<Mob>, /** перекрасить */ dye: (e: Mob, color: string) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number, grown?: boolean) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,
   /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** случайное мира (level.random) */ luck: GameRandom, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
