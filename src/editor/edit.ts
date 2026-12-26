@@ -93,7 +93,7 @@ export const coreHooks: { // по одному в строке — чаты до
   /** попугаи на плечах */ perch?: (birds: string[]) => void,
   teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void,
   xp?: (n: number) => void,
-  stabbed?: () => void,
+  stabbed?: () => void, spun?: () => void, rained?: (on: boolean) => void,
   mobUsed?: (what: string, id: number, fish?: [string, string, number, number], hand?: Item | null) => void,
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
@@ -128,7 +128,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
-export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number, charms?: Record<string, number> }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number, charms?: Record<string, number>, smash?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendRocket = (pos: number[], item?: unknown, mid?: number[]) => send({ t: 'rocket', pos, item, mid });
 export const sendStand = (pos: number[], yaw: number) => send({ t: 'stand', pos, yaw }), sendGear = (id: number, it: Item | undefined, y: number) => send({ t: 'gear', id, it, y });
 /** спустить лодку */ export const sendLaunch = (pos: number[], yaw: number, what: string) => send({ t: 'launch', pos, yaw, what });
@@ -167,6 +167,7 @@ export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what }
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, item?: any, charms?: Record<string, number>, free?: boolean }) => send({ t: 'throw', ...a });
 export const sendThorns = (dmg: number[]) => send({ t: 'thorns', dmg });
+export const sendSpin = (ticks: number, charge?: number, charms?: Record<string, number>) => send({ t: 'spin', ticks, charge, charms });
 export const sendXp = (pos: number[], n: number, dead?: boolean) => send({ t: 'xp', pos, n, dead });
 export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
 export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }) => send({ t: 'stab', ...a });
@@ -215,6 +216,8 @@ function onEvent(e: Event) {
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
+    case 'spun': coreHooks.spun?.(); break;
+    case 'rained': coreHooks.rained?.(e.on); break;
     case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish, e.hand); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;

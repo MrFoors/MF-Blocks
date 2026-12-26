@@ -41,6 +41,7 @@ export class Redstone {
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string, /** кусок сосульки: падает сразу; урон за блок высоты */ hurts?: number) => void) | null = null;
   /** нотный блок зазвенел от сигнала */ onNote: ((x: number, y: number, z: number) => void) | null = null;
   /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
+  /** свет в клетке с учётом ночи и погоды (getMaxLocalRawBrightness) */ onGlow: ((x: number, y: number, z: number) => number) | null = null; /** случайное 0…n−1 (в сверке — из записи) */ roll = (n: number) => Math.floor(Math.random() * n);
   /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts), высушенный гаст ожил (driedGhast.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
   /** крик крикуна кончился (block/sculk.ts) */ onShriek?: (x: number, y: number, z: number) => void;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;

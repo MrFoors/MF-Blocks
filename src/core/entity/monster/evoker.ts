@@ -6,6 +6,7 @@ import { drop, type Kind, type Mob } from '../mob.ts';
 import { LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { atan2 } from '../ai/angles.ts';
 import { march } from '../ai/goal/patrol.ts';
+import { raid } from '../ai/goal/raid.ts';
 import { watch, watchMob } from '../ai/goal/look.ts';
 import { avoid, float, player as near, ramble } from '../ai/goal/move.ts';
 import { avenge, player, prey } from '../ai/goal/target.ts';
@@ -44,7 +45,7 @@ function vexes(b: Brain) {
 export const evoker: Kind = {
   ...illager, range: 12, speed: .5, xp: 10, loot: [drop('totem_of_undying', 1, 1), drop('emerald', 0, 1, { player: true })],
   goals: b => {
-    const { e, env, rnd: r } = b, s = S(b), foe = () => !!b.enemy(); march(b); float(b);
+    const { e, env, rnd: r } = b, s = S(b), foe = () => !!b.enemy(); march(b); raid(b); float(b);
     b.goal(1, MOVE | LOOK, { can: () => s.cast > 0, go: () => s.cast > 0, start: () => { b.path = null; }, stop: () => { s.spell = 0; }, tick: () => { const t = b.enemy() ?? s.sheep; if (t) b.watch(t, 75, 40); } });
     avoid(b, 2, 8, .6, 1, near(b, 8));
     spell(b, 4, { act: 512, time: 100, every: 340, sound: 'summon', can: () => foe() && r.int(8) + 1 > env.kin(e, 16, 16, /^vex$/).filter(o => o.hp > 0 && b.far(o) <= 256).length, go: foe, cast: () => vexes(b) });

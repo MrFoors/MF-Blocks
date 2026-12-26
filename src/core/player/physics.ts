@@ -44,6 +44,10 @@ export class Walker {
   floor = true; /** низ мира: ниже — пол */ min = 0; // бесконечный пол редактора
   stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
+  /** на чём стоит */ get ground() { return this.below(); }
+  /** под дождём (говорит ядро) */ rained = false; /** летит за трезубцем с «Тягуном» — сколько тиков ещё (autoSpinAttackTicks) */ spin = 0;
+  /** TridentItem.releaseUsing: рывок по взгляду; с земли — сразу на 1.2 вверх */
+  surge(k: number) { const f = Math.fround, cp = mcos(this.pitch), l = [f(-msin(this.yaw) * cp), -msin(this.pitch), f(mcos(this.yaw) * cp)], n = f(Math.sqrt(f(f(f(l[0] * l[0]) + f(l[1] * l[1])) + f(l[2] * l[2])))); const q = f(k / n); this.vx += f(l[0] * q); this.vy += f(l[1] * q); this.vz += f(l[2] * q); this.spin = 20; if (this.onGround) this.move([0, 1.1999999284744263, 0]); }
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   /** звук игрока — играет клиент: шаг, приглушённый шаг, упал на блок (состояние, где), плывёт (громкость), ушибся (урон) */
   onSound: ((what: 'step' | 'muffled' | 'fall' | 'swim' | 'hurtFall', state: string, at: number[], n: number) => void) | null = null;
@@ -83,7 +87,7 @@ export class Walker {
       this.onBoost(b.first); b.first = false; if (--b.left < 0) { this.boosts.splice(this.boosts.indexOf(b), 1); b.end(); }
     }
   }
-  height() { return this.swimming || this.crawling || this.gliding ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
+  height() { return this.swimming || this.crawling || this.gliding || this.spin > 0 ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
   // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
   // по нему скольжение льда и т.п., даже если под центром игрока пусто
@@ -205,7 +209,7 @@ export class Walker {
   // Не горишь — счётчик −20 (Player.getFireImmuneTicks): в огне сначала 20 тиков «разгорается», урон от самого огня идёт сразу
   fire = -20; /** во сколько раз короче горит (чары брони — атрибут BURNING_TIME) */ coolness: (() => number) | null = null;
   /** igniteForTicks */ ignite(t: number) { this.fire = Math.max(this.fire, Math.ceil(t * (this.coolness?.() ?? 1))); }
-  private eyeH() { return this.swimming || this.crawling || this.gliding ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
+  private eyeH() { return this.swimming || this.crawling || this.gliding || this.spin > 0 ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
   // Entity.baseTick / LivingEntity.baseTick — после расчёта жидкостей, до движения: горение (урон раз в секунду, в лаве — нет),
   // в лаве падение вдвое меньше, в воде — сброс; удушье в блоке, воздух под водой; Player.aiStep — восстановление здоровья
   private base() {
@@ -334,7 +338,7 @@ export class Walker {
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
     // ползание (Player.updatePlayerPose, в конце прошлого тика — то же место): лёжа (0.6) помещается, а желаемая поза и пригнувшись (1.5) — нет — ложится;
     // лёжа не помещается — поза не меняется. Встаёт сам, как только есть место. Не в воде (там своё плавание)
-    if (!this.swimming && !this.flying && !this.gliding) {
+    if (!this.swimming && !this.flying && !this.gliding && !this.spin) {
       const fit = (h: number) => { const b: Box = [this.x - HW, this.y, this.z - HW, this.x + HW, this.y + h, this.z + HW]; return !this.gather(b).some(c => this.overlaps(c, b)); };
       if (fit(.6)) this.crawling = !fit(want ? H_SNEAK : H) && !fit(H_SNEAK);
     } else this.crawling = false;
@@ -370,7 +374,7 @@ export class Walker {
     // travel: ускорение по земле зависит от скольжения блока, в воздухе — фиксированное
     const bf = FRICTION[this.below()] ?? BLOCK_FRICTION, fr = this.onGround ? bf * .91 : .91;
     const soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below()); // скорость души: по песку и почве душ быстрее и без замедления
-    const ms = this.speedAttr * this.fx.pace + (soul ? .03 * (1 + this.ench.soulSpeed * .35) : 0);
+    const ms = (this.speedAttr + (soul ? .03 * (1 + this.ench.soulSpeed * .35) : 0)) * this.fx.pace;
     const speed = this.onGround ? ms * (this.sprinting ? SPRINT : 1) * (.21600002 / bf ** 3) : (this.sprinting ? .025999999 : .02);
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     if (l2 > 1e-7) {

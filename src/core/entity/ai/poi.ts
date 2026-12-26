@@ -38,6 +38,8 @@ export class Places {
   type(c: number[]) { return this.find().get(K(c))?.type; }
   /** места не дальше d — от ближнего */
   near(c: number[], d: number, ok: (type: string) => boolean, want?: 'free' | 'taken') { return [...this.find().values()].filter(p => ok(p.type) && (!want || (want === 'free' ? p.free > 0 : p.free < room(p.type))) && sq(p.at, c) <= d * d).sort((a, b) => sq(a.at, c) - sq(b.at, c)); }
+  /** места вида не дальше d — по чанкам, как перебирает их игра (getInRange) */
+  within(c: number[], d: number, type: string) { const s = (v: number) => v >> 4; return [...this.find().values()].filter(p => p.type === type && sq(p.at, c) <= d * d).map(p => p.at).sort((a, b) => s(a[2]) - s(b[2]) || s(a[0]) - s(b[0]) || s(a[1]) - s(b[1])); }
   take(c: number[]) { const p = this.find().get(K(c)); if (p && p.free > 0) p.free--; }
   release(c: number[]) { const p = this.find().get(K(c)); if (p && p.free < room(p.type)) p.free++; }
   /** сколько участков до деревни (sectionsToVillage): 0…6, 7 — далеко */

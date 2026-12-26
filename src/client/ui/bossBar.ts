@@ -20,8 +20,8 @@ function fit() {
 function draw() {
   el.hidden = !bars.size; for (const c of [...el.children] as HTMLElement[]) if (!bars.has(+c.dataset.id!)) c.remove();
   for (const b of bars.values()) {
-    let c = el.querySelector<HTMLElement>(`[data-id="${b.id}"]`); const look = [b.name, b.color, b.notches].join(), pics = (k: string) => [...(b.notches ? [src(`notched_${b.notches}_${k}`)] : []), src(`${b.color}_${k}`)].join();
-    if (!c || c.dataset.look !== look) { const n = document.createElement('div'); n.dataset.id = String(b.id); n.dataset.look = look; n.innerHTML = `<b>${esc(L(b.name, b.name))}</b><i style="background-image:${pics('background')}"></i><i style="background-image:${pics('progress')}"></i>`; if (c) c.replaceWith(n); else el.append(n); c = n; }
+    let c = el.querySelector<HTMLElement>(`[data-id="${b.id}"]`); const look = [b.name, b.few, b.color, b.notches].join(), pics = (k: string) => [...(b.notches ? [src(`notched_${b.notches}_${k}`)] : []), src(`${b.color}_${k}`)].join();
+    if (!c || c.dataset.look !== look) { const n = document.createElement('div'); n.dataset.id = String(b.id); n.dataset.look = look; n.innerHTML = `<b>${esc(L(b.name, b.name) + (b.few ? ' - ' + L('event.minecraft.raid.raiders_remaining', '%s').replace('%s', String(b.few)) : ''))}</b><i style="background-image:${pics('background')}"></i><i style="background-image:${pics('progress')}"></i>`; if (c) c.replaceWith(n); else el.append(n); c = n; }
     (c.lastElementChild as HTMLElement).style.width = barWidth(b.left) + 'px'; // плавно за 0,1 с — transition (LerpingBossEvent)
   }
   fit();
