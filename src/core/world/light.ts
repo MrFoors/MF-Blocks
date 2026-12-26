@@ -236,5 +236,10 @@ export class LightCopy {
     }
   }
   layer(cx: number, cz: number, y: number) { return this.L.get(ck(cx, cz))?.get(y); }
+  /** глухой блок сломан: пока ядро не прислало свет, в клетке — догадка по соседям. Внутри блока было темно, и место на кадр чернело (заметил пользователь 2026-12-26) */
+  open(x: number, y: number, z: number) {
+    const l = this.layer(x >> 6, z >> 6, y); if (!l) return; let sky = 0, blk = 0; for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const v = this.at(x + a, y + b, z + c); sky = Math.max(sky, b > 0 && v >> 4 === 15 ? 16 : v >> 4); blk = Math.max(blk, v & 15); }
+    l[(z & 63) << 6 | (x & 63)] = Math.max(0, sky - 1) << 4 | Math.max(0, blk - 1);
+  }
   at(x: number, y: number, z: number) { if (y < this.min) return 0; const l = this.L.get(ck(x >> 6, z >> 6))?.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
 }
