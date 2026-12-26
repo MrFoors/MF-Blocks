@@ -149,7 +149,12 @@ controls.addEventListener('change', wake);
  *  У некоторых браузеров своя точка отсчёта — тогда обычное время */
 export const frameTime = (t: number) => { const n = performance.now(); return Math.abs(n - t) < 200 ? t : n; };
 let frameErr = '';
-renderer.setAnimationLoop(t => { try { frame(frameTime(t)); } catch (e: any) {
+// ОЧЕРЕДЬ КАДРОВ: видеокарта не успевает — браузер копил по пять готовых кадров, и движение пальца доходило до экрана через 170 мс (замер на телефоне пользователя 2026-12-26).
+// После кадра ставим метку; пока ждут двое, новый не начинаем: 50 мс, кадров столько же, и идут ровнее. Метка застряла — через четверть секунды не ждём
+const gl2 = renderer.getContext() as WebGL2RenderingContext, waiting: { s: WebGLSync, t: number }[] = [];
+function jammed() { const now = performance.now(); while (waiting.length && (now - waiting[0].t > 250 || gl2.isContextLost() || gl2.getSyncParameter(waiting[0].s, gl2.SYNC_STATUS) === gl2.SIGNALED)) gl2.deleteSync(waiting.shift()!.s); return waiting.length > 1; }
+function queued() { const s = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { waiting.push({ s, t: performance.now() }); gl2.flush(); } }
+renderer.setAnimationLoop(t => { try { if (!jammed()) frame(frameTime(t)); } catch (e: any) {
   console.error(e); const m = String(e?.message || e);
   if (m !== frameErr) { frameErr = m; const el = document.createElement('div'); el.className = 'frameErr'; el.textContent = '⚠ ' + m + ' — ' + String(e?.stack || '').split('\n').slice(1, 3).map(l => l.trim()).join(' / ');
     Object.assign(el.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', zIndex: '99', background: '#7a1f1f', color: '#fff', padding: '8px 10px', borderRadius: '8px', font: '12px system-ui', userSelect: 'text' });
@@ -188,7 +193,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); cull(); took('видимое', t0); paintLight(); t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); renderer.shadowMap.needsUpdate = false; // тени выключены — three.js сам не сбрасывает, и редактор никогда не отдыхал
-  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } }
+  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } queued(); }
 // рука от первого лица (render/player.ts): своя сцена поверх мира — как в игре, глубина очищена, своё поле зрения 70° (GameRenderer.renderItemInHand)
 export const hand = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(70, 1, .05, 10), on: false };
 hand.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI), new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI));
