@@ -214,6 +214,8 @@ export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: stri
 export const ANVIL: { cost: Record<string, number>, mend: Record<string, string[]>, sets: string[][], on: Record<string, number> } = ${JSON.stringify((({ cost = {}, mend = {}, on = {} }: any) => ({ cost, mend, ...sets(on) }))((d as any).anvil ?? {}))};
 // стол зачарования (MF-GameDump, ItemsDump.table): able — зачаровываемость, on — чара → номер списка вещей, list — чары стола по порядку, pass — через что полка достаёт
 export const TABLE: { able: Record<string, number>, sets: string[][], on: Record<string, number>, list: string[], pass: string[] } = ${JSON.stringify((({ able = {}, on = {}, list = [], pass = [] }: any) => ({ able, ...sets(on), list, pass }))((d as any).table ?? {}))};
+// чары в деле (MF-GameDump, ItemsDump.charms): smite, bane — кого сильнее бьют, dry — над чем сломанный лёд водой не станет, damage — вид урона → теги, важные чарам брони
+export const CHARMS: { smite: string[], bane: string[], dry: string[], damage: Record<string, string[]> } = ${JSON.stringify((({ smite = [], bane = [], iceMelts = [], damage = {} }: any) => ({ smite, bane, dry: load(root).blocks.map((b: any) => b.name.slice(10)).filter((n: string) => !iceMelts.includes(n)), damage }))((d as any).charms ?? {}))};
 export const DYES: Record<string, [number, number]> = ${JSON.stringify((d as any).dyes ?? {})}; // краска → [цвет ткани и кожи, цвет фейерверка]
 export const DAMAGE_TAGS: { bypassesArmor: string[], isFire: string[] } = ${JSON.stringify((d as any).damageTags ?? { bypassesArmor: [], isFire: [] })};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],

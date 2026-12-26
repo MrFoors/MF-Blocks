@@ -20,6 +20,7 @@ import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSmithing } from './ui/smith.ts';
 import '../render/tomes.ts';
+import { charmsOf } from '../core/player/charms.ts';
 import { openEnchanting } from './ui/enchanting.ts';
 import { openAnvil } from './ui/anvil.ts';
 import { openGrindstone } from './ui/grindstone.ts';
@@ -198,7 +199,8 @@ export function act(e, tl) {
         if (!ok()) return;
       }
     }
-    const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : isBanner(list[0][1]) ? placedBanner(pinv.items[st.slot]?.components ?? mc.compOf(st.cur ?? '')) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
+    const hive = /^(beehive|bee_nest)$/.test(cb) ? pinv.items[st.slot]?.components as Record<string, any> | undefined : undefined, honey = hive?.['minecraft:block_state']?.honey_level; if (honey) list[0][1] = list[0][1].replace(/honey_level=\d/, 'honey_level=' + honey); // улей, взятый «Шёлковым касанием», — с мёдом и пчёлами
+    const inHand = hive?.['minecraft:bees'] ? { bees: hive['minecraft:bees'] } as unknown as Banner : /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : isBanner(list[0][1]) ? placedBanner(pinv.items[st.slot]?.components ?? mc.compOf(st.cur ?? '')) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
     edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); if (walking() && isSign(list[0][1])) openSign(list[0][0], list[0][1], 'front_text'); return; // SignBlock.setPlacedBy
   }
   if (tl === 'line' || tl === 'box') {
@@ -228,7 +230,7 @@ export function act(e, tl) {
   }
   if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key));
     // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
-    if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : walking() ? null : undefined) && walking()) {
+    if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : walking() ? null : undefined, undefined, undefined, own.survival ? charmsOf(pinv.items[st.slot]) : undefined) && walking()) {
       for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); rebuild(); } } // останется вода — её пришлёт ядро
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
