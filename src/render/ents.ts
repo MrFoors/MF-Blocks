@@ -1,7 +1,7 @@
 import { litPatch } from './lit.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { scene, frameHooks, cam } from './scene.ts';
+import { scene, frameHooks, cam, crowd } from './scene.ts';
 import { sparks } from './mob/view.ts';
 import { geo as mobGeo, load as mobSkin } from './mob/skins.ts';
 import { windObj } from './windCharge.ts';
@@ -87,7 +87,7 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-export const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** можно ударить: размер шара гаста, пули шалкера */ big?: number }>();
+export const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** можно ударить: размер шара гаста, пули шалкера */ big?: number, /** подобран — летит к игроку копия (takeDrop) */ taken?: boolean }>();
 /** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
  *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
  *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */
@@ -132,7 +132,8 @@ async function spitObj() { const [{ json, skin }] = await mobSkin([{ m: 'llama_s
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
 // плоский предмет толщиной в 1 пиксель, как ItemModelGenerator: лицо и изнанка на всю картинку (z 7.5…8.5 из 16),
 // по краю каждого непрозрачного пикселя, соседний с прозрачным (или край картинки), — боковая грань цветом этого пикселя
-function extrude(cv: HTMLCanvasElement) {
+const slabs = new WeakMap<HTMLCanvasElement, THREE.BufferGeometry>(); // одна на картинку: раньше считалась заново на каждый выпавший предмет
+function extrude(cv: HTMLCanvasElement) { const was = slabs.get(cv); if (was) return was;
   const w = cv.width, h = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, h).data, z = 1 / 32;
   const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] > 0;
   const pos = [-.5, -.5, z, .5, -.5, z, .5, .5, z, -.5, .5, z, .5, -.5, -z, -.5, -.5, -z, -.5, .5, -z, .5, .5, -z], uv = [0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1],
@@ -148,7 +149,7 @@ function extrude(cv: HTMLCanvasElement) {
     if (!solid(x + 1, y)) side(x1, y0, x1, y1, [1, 0, 0], u, v); // право
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); slabs.set(cv, g); return g;
 }
 /** переливание (enchanted_glint_item): поверх цвета предмета бежит узор. ponytail: только всегда переливающиеся — зачарованным вещам в руке нужны компоненты, сюда приходит одно название */
 const foil = { glintT: { value: null as THREE.Texture | null }, glintO: { value: new THREE.Vector2() } };
@@ -188,14 +189,14 @@ const taken = new Set<{ o: THREE.Object3D, from: THREE.Vector3, t: number }>();
 export const takeTo: { f: (() => THREE.Vector3) | null } = { f: null };
 export function takeDrop(id: number, all = false) { // all — забрал всю кучку: сама она больше не видна (ядро уберёт её чуть позже)
   const d = drops.get(id); if (!d || !takeTo.f || !d.o.children.length) return;
-  const o = d.o.clone(); entGroup.add(o); taken.add({ o, from: d.o.position.clone(), t: performance.now() }); if (all) d.o.visible = false;
+  const o = d.o.clone(); entGroup.add(o); taken.add({ o, from: d.o.position.clone(), t: performance.now() }); if (all) { d.taken = true; d.o.visible = false; }
 }
 /** шар гаста или пуля шалкера под лучом ближе max */
 export function ballAt(r: THREE.Ray, max: number) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, d] of drops) { if (!d.big) continue; const o = d.o.position, h = d.big / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + d.big, o.z + h); if (b.containsPoint(r.origin) || r.intersectBox(b, p) && p.distanceTo(r.origin) <= max) return id; } return null; }
 /** кадр: плавно между тиками, качание и вращение */
 export function animDrops(now: number) {
-  let hot = false;
-  for (const d of drops.values()) {
+  let hot = false, any = taken.size > 0;
+  for (const d of drops.values()) { if (!d.o.visible) continue; any = true;
     const f = d.o.children[1]; if (f) { hot = true; f.rotation.y = Math.atan2(cam.position.x - d.o.position.x, cam.position.z - d.o.position.z); } // огненный шар горит
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
@@ -207,6 +208,9 @@ export function animDrops(now: number) {
   }
   if (hot) flicker(now);
   for (const p of taken) { const k = (now - p.t) / 150; if (k >= 1 || !takeTo.f) { entGroup.remove(p.o); taken.delete(p); continue; } p.o.position.lerpVectors(p.from, takeTo.f(), k * k); }
-  return drops.size + taken.size > 0;
+  return any;
 }
+// лежащих предметов в мире сотни: крутили и считали их все, и под землёй, — на телефоне пятая часть работы страницы (запись 2026-12-26).
+// Дальше 16 блоков предмет не видно и в игре (Entity.shouldRenderAtSqrDistance: размер ¼ × 64); то, что летит, — всегда
+crowd.push((k, shown) => { const p = cam.position; for (const d of drops.values()) d.o.visible = !d.taken && (!!d.dir || !(k && d.to.distanceToSquared(p) > (k / 4) ** 2) && shown(d.to.x + .5, d.to.y + .5, d.to.z + .5, .5, .5)); });
 frameHooks.push(Object.assign(animDrops, { tag: 'предметы на земле' }));
