@@ -199,7 +199,7 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #atkI{position:absolute;left:-7px;top:22px;width:32px;height:8px;image-rendering:pixelated}#atkI div{position:absolute;inset:0;max-width:100%;background-size:32px 8px;background-repeat:no-repeat}#atkI div:first-child{height:32px;background-size:32px 32px}#atkI:not(.full) div:first-child,#atkI.full div:not(:first-child){display:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
-/* кнопки вверху посередине: вид, чат, меню — квадратами, как в Bedrock на телефоне (просил пользователь 2026-12-26); рисунки свои. Есть полоска босса — она выше, кнопки под ней (bossBar.ts) */
+/* кнопки вверху посередине: вид, чат, меню — квадратами, как в Bedrock на телефоне (просил пользователь 2026-12-26); рисунки свои. Полоска босса — под ними (bossBar.ts) */
 #topB{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:3px;z-index:4}
 #walkUI #topB button{width:44px;height:44px;min-width:0;min-height:0;padding:4px;border:0;border-radius:0;display:grid;place-items:start center;color:#0b0d12;
   background:linear-gradient(#0b0d12,#0b0d12) 0 0/100% 2px no-repeat,linear-gradient(#0b0d12,#0b0d12) 0 100%/100% 2px no-repeat,linear-gradient(90deg,#0b0d12 2px,#0000 2px calc(100% - 2px),#0b0d12 calc(100% - 2px)),linear-gradient(#7d8190 0 4px,#62656fe0 4px 36px,#33363fee 36px);
@@ -455,7 +455,7 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 img[data-foil] { object-position: -999px 0; image-rendering: auto; background: var(--foil), var(--ic); background-size: 800% 400%, 100% 100%; background-blend-mode: screen; -webkit-mask: var(--ic) 0 0 / 100% 100%; mask: var(--ic) 0 0 / 100% 100%; animation: foilX 27.5s linear infinite, foilY 7.5s linear infinite; }
 @keyframes foilX { from { background-position-x: 0, 0 } to { background-position-x: 114.2857%, 0 } }
 @keyframes foilY { from { background-position-y: 0, 0 } to { background-position-y: -133.3333%, 0 } }
-#bossBars{position:absolute;top:env(safe-area-inset-top);width:182px;transform-origin:0 0;pointer-events:none;z-index:4}#bossBars[hidden],#bossBars>div[hidden]{display:none}
+#bossBars{position:absolute;width:182px;transform-origin:0 0;pointer-events:none;z-index:4}#bossBars[hidden],#bossBars>div[hidden]{display:none}
 #bossBars>div{position:relative;height:19px}#bossBars i{position:absolute;left:0;top:12px;width:182px;height:5px;background:0 0/182px 5px no-repeat;image-rendering:pixelated}#bossBars i:last-child{transition:width .1s linear}
 #bossBars b{position:absolute;left:0;top:3px;width:182px;text-align:center;white-space:nowrap;font:8px/9px 'MF Minecraft','Pixelify Sans',monospace;color:#fff;text-shadow:1px 1px #3f3f3f}
 /* подзорная труба: квадрат по меньшей стороне экрана × 1.125, вокруг — чёрное (Hud.extractSpyglassOverlay) */

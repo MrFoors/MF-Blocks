@@ -12,10 +12,10 @@ export const barWidth = (left: number) => Math.floor(left * 181) + (left > 0 ? 1
 /** боссы, из-за которых мир темнеет или туман ближе (darkness.ts) */
 export const mood = () => { let dark = false, fog = false; for (const b of bars.values()) { dark ||= !!b.dark; fog ||= !!b.fog; } return { dark, fog }; };
 function fit() {
-  const top = document.getElementById('topB')!; if (el.hidden) { top.style.marginTop = ''; return; } // у самого верха; кнопки — под полосками
+  if (el.hidden) return; // под кнопками вида, чата и меню, как в Bedrock (просил пользователь 2026-12-27)
   const S = Math.min(parseFloat(/scale\(([\d.]+)\)/.exec(document.getElementById('hud')!.style.transform)?.[1] ?? '2') || 2, (innerWidth - 12) / 182);
-  el.style.transform = `scale(${S})`; el.style.left = (innerWidth - 182 * S) / 2 + 'px';
-  const H = innerHeight / S; [...el.children].forEach((c, i) => { (c as HTMLElement).hidden = i > 0 && 12 + 19 * i >= H / 3; }); top.style.marginTop = [...el.children].filter(c => !(c as HTMLElement).hidden).length * 19 * S + 'px';
+  el.style.transform = `scale(${S})`; el.style.top = document.getElementById('topB')!.getBoundingClientRect().bottom + 'px'; el.style.left = (innerWidth - 182 * S) / 2 + 'px';
+  const H = innerHeight / S - 25; [...el.children].forEach((c, i) => { (c as HTMLElement).hidden = i > 0 && 12 + 19 * i >= H / 3; });
 }
 function draw() {
   el.hidden = !bars.size; for (const c of [...el.children] as HTMLElement[]) if (!bars.has(+c.dataset.id!)) c.remove();
