@@ -8,7 +8,6 @@ import { reeks, vent } from '../core/world/geyser.ts';
 import { strike } from './lightning.ts';
 import { setBeam } from './beams.ts';
 import { nestFx } from './nest.ts';
-import { trialFx } from './trial.ts';
 import { shineAt } from './lightGrid.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
@@ -23,6 +22,7 @@ import { RING, powers } from '../core/world/shelves.ts';
 import { openLid } from './lids.ts';
 import { corner, foodOn } from './roast.ts';
 import './finds.ts';
+import { trialFx } from './trial.ts';
 import { burst, rgb, showing, tickShows } from './fireworks.ts';
 import type { Star } from '../core/entity/projectile/fireworkRocket.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
@@ -83,7 +83,7 @@ function pack(t: THREE.Texture, fade: boolean) { // картинки прозр�
 }
 const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
 // сколько частица светит сама (getLightCoords): эти — всегда в полную силу; огонь и искры — всё ярче с возрастом, портал — под конец; остальные темнеют вместе с местом
-const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple', 'shriek', 'charge', 'charge_pop', 'soul', 'detect', 'detect_omen', 'link', 'hang']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' || p.k === 'rune' ? s ** 4 * 15 : 0; };
+const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple', 'shriek', 'charge', 'charge_pop', 'soul']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' || p.k === 'rune' ? s ** 4 * 15 : 0; };
 function drawPacks(a: number) {
   for (const m of packs.values()) m.count = 0;
   BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
@@ -95,10 +95,13 @@ function drawPacks(a: number) {
   for (const m of packs.values()) { m.visible = m.count > 0; if (!m.count) continue; // на видеокарту — только занятая часть
     for (const [b, n] of [[m.instanceMatrix, 16], [m.instanceColor!, 3], ...(m.geometry.attributes.op ? [[m.geometry.attributes.op, 1]] : [])] as [THREE.InstancedBufferAttribute, number][]) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } }
 }
+for (const k of ['detect', 'detect_omen', 'link', 'hang'] as Kind[]) FULL.add(k);
 /** частица вида k в точке (координаты игры) со скоростью xa, ya, za (как level.addParticle) */
 export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: number, xa = 0, ya = 0, za = 0, color?: number[]) {
   const f = framesOf(k); if (!f) return;
   let [xd, yd, zd] = baseVel(xa, ya, za), q = .1 * (r() * .5 + .5) * 2, life = Math.floor(4 / (r() * .9 + .1)), grav = 0, fric = .98, phys = true, speedUp = false, c = [1, 1, 1];
+  if (k === 'link' || k === 'hang') { const h = k === 'hang', b = r() * .6 + .4; add({ k, tex: f[0], c: h ? [1, 1, 1] : [b * .9, b * .9, b].map(v => v ** 2.2), op: h ? undefined : 0, o: [x, y, z], frames: f, x: x + xa, y: y + ya, z: z + za, xd: xa, yd: ya, zd: za, life: Math.floor(r() * (h ? 5 : 10)) + (h ? 25 : 30), q: .1 * (r() * .5 + .2) * (h ? 3 + r() * 2 : 1.5), grav, fric, phys: false, speedUp }); return; } // FlyTowardsPosition, FlyStraightTowards
+  if (k === 'detect' || k === 'detect_omen') { add({ k, tex: f[0], c, frames: f, x, y, z, xd: 0, yd: (yd - .1) * .9 + .1, zd: 0, life: Math.max(1, Math.floor(8 / (.5 + r() * .5) * 1.5)), q: q * .75 * 1.5, grav: -.1, fric: .96, phys, speedUp: true }); return; } // TrialSpawnerDetectionParticle
   if (k === 'wake') { xd = xa; yd = ya; zd = za; life = Math.floor(8 / (r() * .8 + .2)); } // WakeParticle: след рыбы. ponytail: картинка — одна случайная, в игре — по возрасту
   else if (k.endsWith('flame')) { // RisingParticle + FlameParticle: почти стоит, всплывает только от толчка, сквозь блоки
     fric = .96; xd = xd * .01 + xa; yd = yd * .01 + ya; zd = zd * .01 + za; x += (r() - r()) * .05; y += (r() - r()) * .05; z += (r() - r()) * .05;
@@ -124,8 +127,6 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'explosion') { xd = yd = zd = 0; life = 6 + Math.floor(r() * 4); const g = r() * .6 + .4; c = [g, g, g]; q = 2 * (1 - xa * .5); phys = false; // xa — размер
   } else if (k === 'poof') { grav = -.1; fric = .9; [xd, yd, zd] = [xa, ya, za].map(v => v + (r() * 2 - 1) * .05); const g = r() * .3 + .7; c = [g, g, g]; q = .1 * (r() * r() * 6 + 1); life = Math.floor(16 / (r() * .8 + .2)) + 2;
   } else if (k === 'portal') { xd = xa; yd = ya; zd = za; q = .1 * (r() * .2 + .5); const b = r() * .6 + .4; c = [b * .9, b * .3, b]; life = Math.floor(r() * 10) + 40; phys = false; }
-  else if (k === 'link' || k === 'hang') { xd = xa; yd = ya; zd = za; const h = k === 'hang'; q = .1 * (r() * .5 + .2) * (h ? 3 + r() * 2 : 1.5); const b = r() * .6 + .4; c = h ? [1, 1, 1] : [b * .9, b * .9, b].map(v => v ** 2.2); life = Math.floor(r() * (h ? 5 : 10)) + (h ? 25 : 30); phys = false; } // FlyTowardsPosition, FlyStraightTowards
-  else if (k === 'detect' || k === 'detect_omen') { xd = zd = 0; yd = (yd - .1) * .9 + .1; q *= .75 * 1.5; life = Math.max(1, Math.floor(8 / (.5 + r() * .5) * 1.5)); grav = -.1; fric = .96; speedUp = true; } // TrialSpawnerDetectionParticle
   else if (k === 'rune') { xd = xa; yd = ya; zd = za; q = .1 * (r() * .5 + .2); const b = r() * .6 + .4; c = [b * .9, b * .9, b].map(v => v ** 2.2); life = Math.floor(r() * 10) + 30; phys = false; } // FlyTowardsPositionParticle
   else if (k === 'heart' || k === 'angry') { [xd, yd, zd] = baseVel(0, 0, 0).map(v => v * .01); yd += .1; q *= 1.5; life = 16; fric = .86; phys = false; speedUp = true; // HeartParticle
   } else if (k === 'note') { [xd, yd, zd] = baseVel(0, 0, 0).map(v => v * .01); yd += .2; q *= 1.5; life = 6; fric = .66; speedUp = true; c = [0, 1 / 3, 2 / 3].map(d => Math.max(0, Math.sin((xa + d) * Math.PI * 2) * .65 + .35)); // NoteParticle: цвет — вместо скорости
@@ -157,7 +158,7 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'flash') { xd = yd = zd = 0; life = 4; phys = false; if (color) c = color; // OverlayParticle
   } else if (k === 'sweep') { xd = yd = zd = 0; q = 1; life = 4; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; } // AttackSweepParticle
   const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
-  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : k === 'spark' ? .99 : k === 'flash' || k === 'link' ? .6 : k === 'shriek' || k === 'gas' ? 1 : undefined, o: k === 'plume' ? gushed(y, xa, q) : k === 'fizz' ? [y, q] : k === 'portal' || k === 'rune' || k === 'link' || k === 'hang' ? [x, y, z] : k === 'ripple' ? color ?? [ya] : undefined, frames: fr, ...(k === 'rune' || k === 'link' || k === 'hang' ? { x: x + xd, y: y + yd, z: z + zd } : { x, y, z }), xd, yd, zd, life, q, grav, fric, phys, speedUp });
+  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : k === 'spark' ? .99 : k === 'flash' ? .6 : k === 'shriek' || k === 'gas' ? 1 : undefined, o: k === 'plume' ? gushed(y, xa, q) : k === 'fizz' ? [y, q] : k === 'portal' || k === 'rune' ? [x, y, z] : k === 'ripple' ? color ?? [ya] : undefined, frames: fr, ...(k === 'rune' ? { x: x + xd, y: y + yd, z: z + zd } : { x, y, z }), xd, yd, zd, life, q, grav, fric, phys, speedUp });
 }
 // ─── ВЗРЫВ, ШИПЕНИЕ, ДЫМОК (события ядра) ────────────────────────────────
 /** координаты игры → сцены */
@@ -424,9 +425,9 @@ function tick() {
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i], drip = p.k.startsWith('drip_'); p.xo = p.x; p.yo = p.y; p.zo = p.z;
     if (p.age++ >= p.life) { kill(i); if (drip) particle(p.k === 'drip_water' ? 'fall_water' : p.k === 'drip_honey' ? 'fall_honey' : 'fall_lava', p.x, p.y, p.z, p.xd, p.yd, p.zd); continue; }
+    if (p.k === 'link' || p.k === 'hang') { const t = p.age / p.life, w = 1 - t, h = p.k === 'hang'; p.x = p.o![0] + p.xd * w; p.y = p.o![1] + p.yd * w - (h ? 0 : t ** 4 * 1.2); p.z = p.o![2] + p.zd * w; if (h) p.c = [.27, .69, 1].map((v, i) => { const a = [69, 175, 254][i] / 255; return (a + (1 - a) * t) ** 2.2; }); else p.op = .6 * Math.min(1, Math.max(0, (t - .25) / .75)); continue; }
     if (p.k === 'ripple') { const to = p.o!, m = to.length > 1 ? { x: to[0], y: to[1], z: to[2], h: 0 } : mobSpot(to[0]), left = p.life - p.age; if (!m) { kill(i); continue; } p.tex = p.frames![p.age % p.frames!.length]; const a = left > 0 ? 1 / left : 1; p.x += (m.x - p.x) * a; p.y += (m.y + m.h * .85 - p.y) * a; p.z += (m.z - p.z) * a; continue; }
     if (p.k === 'portal') { const t = p.age / p.life, w = 1 - (-t + t * t * 2); p.x = p.o![0] + p.xd * w; p.y = p.o![1] + p.yd * w + (1 - t); p.z = p.o![2] + p.zd * w; continue; }
-    if (p.k === 'link' || p.k === 'hang') { const t = p.age / p.life, w = 1 - t, h = p.k === 'hang'; p.x = p.o![0] + p.xd * w; p.y = p.o![1] + p.yd * w - (h ? 0 : t ** 4 * 1.2); p.z = p.o![2] + p.zd * w; if (h) p.c = [.27, .69, 1].map((v, i) => { const a = [69, 175, 254][i] / 255; return (a + (1 - a) * t) ** 2.2; }); else p.op = .6 * Math.min(1, Math.max(0, (t - .25) / .75)); continue; }
     if (p.k === 'rune') { const t = p.age / p.life, w = 1 - t; p.x = p.o![0] + p.xd * w; p.y = p.o![1] + p.yd * w - t ** 4 * 1.2; p.z = p.o![2] + p.zd * w; continue; }
     if (p.k === 'current_down') { const a = (p.age - 1) * .08; p.xd = (p.xd + .6 * Math.cos(a)) * .07; p.zd = (p.zd + .6 * Math.sin(a)) * .07; }
     else if (p.k === 'campfire' || p.k === 'signal') { p.xd += r() / 5000 * (r() < .5 ? 1 : -1); p.zd += r() / 5000 * (r() < .5 ? 1 : -1); if (p.age >= p.life - 60 && p.op! > .01) { p.op! -= .015; if (p.op! <= 0) { kill(i); continue; } } }
