@@ -167,7 +167,7 @@ export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what }
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, item?: any, charms?: Record<string, number>, free?: boolean }) => send({ t: 'throw', ...a });
 export const sendThorns = (dmg: number[]) => send({ t: 'thorns', dmg });
-export const sendXp = (pos: number[], n: number) => send({ t: 'xp', pos, n });
+export const sendXp = (pos: number[], n: number, dead?: boolean) => send({ t: 'xp', pos, n, dead });
 export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
 export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }) => send({ t: 'stab', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру

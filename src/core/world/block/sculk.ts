@@ -17,3 +17,5 @@ export const sensor: Block = {
 /** сигнал — со всех сторон, кроме той, куда смотрит; сзади у него вход */
 export const calibrated: Block = { ...sensor, signal: (_r, i, _k, dir) => dir === i.p.facing ? 0 : power(i) };
 export const shrieker: Block = { tick: (r, x, y, z, i) => { if (i.p.shrieking !== 'true') return; r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, shrieking: 'false' })); r.onShriek?.(x, y, z); } };
+/** вспышка гаснет через 8 тиков */
+export const catalyst: Block = { tick: (r, x, y, z, i) => { if (i.p.bloom === 'true') r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, bloom: 'false' })); } };
