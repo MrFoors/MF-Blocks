@@ -38,7 +38,7 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
 };
 /** данные блока постройки → что лежит в мире: сундук — вещи по таблице и числу, странный песок — одна вещь, остальное — как в схемах */
 export function contents(d: Data, table?: any, treasure?: Treasure, slots = 27) {
-  if (!table) return beOf(d); const l = chest(table, BigInt(d.LootTableSeed!), treasure, slots, d.biome); return d.id === 'minecraft:brushable_block' ? beOf({ item: l[0] }) : { Items: l };
+  if (!table) return beOf(d); const l = chest(table, BigInt(d.LootTableSeed!), treasure, slots, d.biome); return d.id === 'minecraft:brushable_block' || d.id === 'minecraft:decorated_pot' ? beOf({ item: l[0] }) : { Items: l };
 }
 export function chest(table: any, seed: bigint, treasure?: Treasure, slots = 27, biome?: string): Stack[] {
   const r = new GameRandom(seed), range = (a: number, b: number) => a >= b ? a : r.int(b - a + 1) + a;
