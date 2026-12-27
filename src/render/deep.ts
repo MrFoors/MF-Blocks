@@ -9,10 +9,11 @@ import { ckXZ } from '../core/world/world.ts';
 import { landLeft, made } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
 import { MAXR, even, shown, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
-import { built, chunkMeshes, matOf } from './chunks.ts';
+import { built, chunkMeshes, matOf, slabCache } from './chunks.ts';
 import { compose, order } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
-import { flush, sent as ground } from './ground.ts';
+import { flush, regions, sent as ground, type Slot } from './ground.ts';
+import { vram } from './vram.ts';
 import { animAgain } from './texarr.ts';
 import { lit } from './lit.ts';
 import { jobStats } from './meshJobs.ts';
@@ -48,9 +49,17 @@ function parts(): [string, THREE.Object3D[]][] {
 }
 function gpuName() { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 60); }
 
+/** сколько памяти держит сама игра: видеокарта — всё, что мы у неё попросили (сама она может держать больше), страница — вершины кусков и копия мира. Потоки отсюда не видны */
+function memory() {
+  const M = (b: number) => Math.round(b / 1048576), l = [...vram()].sort((a, b) => b[1].b - a[1].b), full = [...regions.values()].reduce((s, q) => { for (const m of q.pieces) s += (m.userData.slot as Slot).n * 104; return s; }, 0);
+  const sum = (it: Iterable<ArrayBufferView | undefined>) => { const seen = new Set<ArrayBufferLike>(); let b = 0; for (const a of it) if (a && !seen.has(a.buffer)) { seen.add(a.buffer); b += a.buffer.byteLength; } return b; };
+  const cells = [...slabCache.values()].flatMap(c => [...c.values()].flatMap(s => [s.groups, ...s.twigs, s.deco].flatMap(m => [...m.values()].flatMap(g => [g.p, g.u, g.c, g.n])))), own = [...chunkMeshes.values()].flat().filter(m => m.userData.slot).flatMap(m => Object.values(m.geometry.attributes).map(a => (a as THREE.BufferAttribute).array as Uint8Array));
+  return `память игры: видеокарта ${M(l.reduce((s, e) => s + e[1].b, 0))} МБ (${l.filter(e => e[1].b > 1048576).map(([k, o]) => `${k} ${M(o.b)}`).join(', ')}; из буферов земли занято ${M(full)}); страница: вершины ${M(sum([...cells, ...own]))} МБ, мир ${M(sum([...world.chunks.values()].flatMap(c => [...c.layers.values()])))} МБ`;
+}
+
 /** обычная игра len мс: кадры и из чего они; move — что делает игрок в долю пути k */
 const footer = (at: number[]) => { const heap = (performance as any).memory?.usedJSHeapSize;
-  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`]; };
+  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
 async function measure(out: string[], name: string, len: number, move?: (k: number) => void) {
   const sent = meter(), g0 = { ...ground }; try {
   await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, t0 = performance.now(); let n = 0, ticks = 0, last = await frame(), worst = 0, seen = shown.n; const full0 = shown.full, lag0 = shown.lag, lags0 = shown.lags; const start = last, gaps: number[] = [];

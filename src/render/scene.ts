@@ -1,5 +1,6 @@
 import '../client/text.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
+import { watchVram } from './vram.ts';
 import { Even } from './even.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from '../client/text.ts';
@@ -18,6 +19,7 @@ import { cull } from './cull.ts';
 export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, stencil: true /* контур свечения */, powerPreference: 'high-performance' }); // две видеокарты — просим мощную (Chrome на Linux не слушает: там её выбирают при запуске)
+watchVram(renderer.getContext() as WebGL2RenderingContext);
 litFor(renderer);
 export const MAXR = Math.min(devicePixelRatio, 3), /** ниже «Авто» не опускает: на 53 % мир был размазан, и играть не хотелось (решено пользователем 2026-12-26) */ PRMIN = Math.max(Math.min(MAXR, 1.5), MAXR * .85); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
 export const bench = { on: false, /** картинки воды, лавы, огня замерли */ still: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
