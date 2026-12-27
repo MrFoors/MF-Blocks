@@ -82,6 +82,8 @@ export function dirtyAll() { st.allDirty = true; dirty(); } // всё занов
 const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
+/** эта клетка мира изменилась, а картинка ещё прежняя */
+export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)); };
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || edged(c)) n++; return n; };
 /** клетки, что собрал поток, а в кадре их ещё нет: лягут заплаткой */ const made = new Map<number, Set<number>>(); const NEAR_EDIT = 16;
 const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cellDist(k, q) < NEAR_EDIT) return true; return false; };
