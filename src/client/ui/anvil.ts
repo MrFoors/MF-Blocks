@@ -29,7 +29,7 @@ export function openAnvil(k: string) {
   if (!cont.hidden) return; key = k; was = ''; mc.loadTips(); document.exitPointerLock?.();
   av = new Anvil(pinv, it => own.drop(it), { free: () => !own.survival, level: () => walker?.life?.lvl ?? 0, label }, made);
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/anvil')}')"></div><div class="ct" style="left:60px;top:6px">${L('container.repair', 'Repair & Name')}</div><div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div>`
-    + `<div id="avBox"></div><input id="avName" maxlength="${NAME_MAX}" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${L('container.repair', 'Repair & Name')}"><div id="avCost" class="ct" hidden></div>`
+    + `<div id="avBox"></div><input type="search" id="avName" maxlength="${NAME_MAX}" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${L('container.repair', 'Repair & Name')}"><div id="avCost" class="ct" hidden></div>`
     + `<img id="avErr" class="px" alt="" hidden src="${G('sprites/container/anvil/error')}" style="position:absolute;left:99px;top:45px;width:28px;height:21px">` + slotHtml(0, 27, 47) + slotHtml(1, 76, 47) + slotHtml(2, 134, 47) + Array.from({ length: 36 }, (_, i) => slotHtml(3 + i, 8 + i % 9 * 18, i < 27 ? 84 + Math.floor(i / 9) * 18 : 142)).join('');
   const f = field()!; f.addEventListener('pointerdown', e => e.stopPropagation()); // не касание слота: клавиатура и курсор — свои
   f.addEventListener('input', () => { if (!av) return; const v = cleanName(f.value); if (v !== f.value) f.value = v; av.name = v; draw(); });

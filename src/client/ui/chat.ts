@@ -11,7 +11,7 @@ import { $, t } from '../text.ts';
 
 const LIFE = 10000, KEEP = 100, log = document.createElement('div'); log.id = 'chatLog'; $('walkUI').append(log);
 export const chatEl = document.createElement('div'); chatEl.id = 'chat'; chatEl.hidden = true;
-chatEl.innerHTML = '<div class="all"></div><div class="hints"></div><input maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">'; document.body.append(chatEl);
+chatEl.innerHTML = '<div class="all"></div><div class="hints"></div><input type="search" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">'; document.body.append(chatEl);
 const line = chatEl.querySelector('input')!, all = chatEl.querySelector('.all')!, hints = chatEl.querySelector<HTMLElement>('.hints')!, N = (k: string, d: string, ...v: unknown[]) => { let i = 0; return String((mc.NAMES as Record<string, string>)[k] || d).replace(/%(?:(\d)\$)?s/g, (_, n) => String(v[n ? n - 1 : i++] ?? '')); };
 
 /** масштаб интерфейса — как у хотбара */

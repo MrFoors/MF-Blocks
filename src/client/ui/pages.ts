@@ -32,7 +32,7 @@ export const handBook = () => { const it = pinv.items[st.slot]; if (it) openPage
 function draw() {
   const o = open!, n = o.pages.length, edits = o.slot >= 0, bg = `<img class="px" src="${G('book')}" alt="" style="position:absolute;left:${X}px;top:0;width:192px;height:192px;object-fit:none;object-position:0 0">`;
   if (o.signs) {
-    cbox.innerHTML = bg + label(32, L('book.editTitle', 'Enter Book Title:'), 36, 114, 'text-align:center') + `<input class="bookL" id="bookN" maxlength="${TITLE}" autocomplete="off" autocapitalize="off" spellcheck="false" style="left:${X + 36}px;top:46px;width:114px;height:11px;text-align:center" value="${esc(o.title)}">`
+    cbox.innerHTML = bg + label(32, L('book.editTitle', 'Enter Book Title:'), 36, 114, 'text-align:center') + `<input type="search" class="bookL" id="bookN" maxlength="${TITLE}" autocomplete="off" autocapitalize="off" spellcheck="false" style="left:${X + 36}px;top:46px;width:114px;height:11px;text-align:center" value="${esc(o.title)}">`
       + label(58, esc(L('book.byAuthor', 'by %1$s').replace(/%(1\$)?s/, author())), 36, 114, 'text-align:center;color:#555') + label(80, L('book.finalizeWarning', '')) + btn('bookSign', 0, 98, L('book.finalizeButton', 'Sign and Close')) + btn('bookBack', 102, 98, L('gui.cancel', 'Cancel'));
     const e = cbox.querySelector<HTMLInputElement>('#bookN')!, ok = cbox.querySelector<HTMLButtonElement>('#bookSign')!, say = () => { o.title = e.value; ok.disabled = !e.value.trim(); }; e.addEventListener('input', say); say(); e.focus({ preventScroll: true }); return;
   }
