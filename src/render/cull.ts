@@ -10,7 +10,7 @@ import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
 import { live } from './texarr.ts';
-import { onLost, regions, strip, type Slot } from './ground.ts';
+import { flush, laden, onLost, regions, strip, type Slot } from './ground.ts';
 import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
@@ -76,7 +76,9 @@ function fill() {
   if (x0 > x1 || y0 > y1) { a = null; return false; } a = [x0 * 4 - 5, y0 - 1, z0 * 4 - 5]; b = [x1 * 4 + 8, y1 + 2, z1 * 4 + 8]; if (!sight.size(a, b)) { a = null; return false; }
   for (const k of views.keys()) put(k, false); fresh.clear(); return true;
 }
-function apply(k: number, on: Uint8Array | null) { const v = views.get(k); if (!v) return; v.on = on; v.raw = false; v.box = boxOf(v.x, v.z, v.cells, on); for (const m of chunkMeshes.get(k) ?? []) order(m, on); cullStats.moved++; }
+/** в этой сетке видно то же, что и было: порядок граней прежний, отправлять нечего */
+function same(m: THREE.Mesh, on: Uint8Array | null) { const p = m.userData.part as Part, was = p.on; if (m.userData.raw || !on !== !was) return false; if (on) for (const c of p.s) if (on[c] !== was![c]) return false; p.on = on; return true; }
+function apply(k: number, on: Uint8Array | null, all = false) { const v = views.get(k); if (!v) return; v.on = on; v.raw = false; v.box = boxOf(v.x, v.z, v.cells, on); for (const m of chunkMeshes.get(k) ?? []) if (all || !same(m, on)) order(m, on); cullStats.moved++; }
 // ─── РАСТЕНИЯ ВДАЛИ (thin.ts) ───
 let thinKey = ''; /** куски, где ещё не пересчитали, и сетки, где ещё не переложили */ const thins = new Set<number>(), thinM = new Map<THREE.Mesh, number>();
 /** сколько растений нужно в клетках: по расстоянию от клетки камеры с запасом 8 блоков — пока камера в ней, растаявшее не понадобится. Поэтому не спешим: считаем по куску, перекладываем по сетке, пока есть время.
@@ -91,7 +93,7 @@ function thin(cx: number, cy: number, cz: number, all: boolean, whole: boolean) 
       bald[i] = r >= bush ? 1 : 0; cut[i] = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.bald && v.bald[i] !== bald[i]) moult = true; if (v.cut && v.cut[i] !== cut[i]) deco = true; }
     if (deco) v.cut = cut; if (moult) v.bald = bald; if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
     if (performance.now() > end) break; }
-  for (const [m, c] of thinM) { thinM.delete(m); const v = views.get(c); if (!v || !chunkMeshes.get(c)?.includes(m)) continue; /* кусок собран заново */ m.userData.part.cut = m.userData.deco ? v.cut : v.bald; if (!m.userData.raw) order(m, v.on); if (performance.now() > end) break; }
+  for (const [m, c] of thinM) { thinM.delete(m); const v = views.get(c); if (!v || !chunkMeshes.get(c)?.includes(m)) continue; /* кусок собран заново */ m.userData.part.cut = m.userData.deco ? v.cut : v.bald; if (!m.userData.raw) order(m, v.on); if (performance.now() > end || laden()) break; }
 }
 // ─── ЧТО РИСОВАТЬ В ЭТОМ КАДРЕ ───
 // Кусок 64×64 попадает в кадр и одним углом: в лесу треть граней — мимо экрана (замер на телефоне 2026-12-26). Рисуем полосами номеров вершин — по клеткам, со всех кусков участка одной командой (ground.ts)
@@ -116,6 +118,7 @@ export function compose() {
   for (let i = 0; i < near.length; i++) run(near[i][1], false); for (let i = near.length - 1; i >= 0; i--) run(near[i][1], true);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
     if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - .5 - p.x, 0, p.x - r.x - 255.5), Math.max(r.z - .5 - p.z, 0, p.z - r.z - 255.5))); } // чуть меньше нуля: вода — раньше частиц, как в игре
+  flush();
 }
 export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 /** для замера: рисовать всё */ export const cullOff = { on: false };
@@ -130,7 +133,7 @@ const ONES = Uint8Array.from({ length: 128 }, (_, i) => { let n = 0; for (; i; i
 const sides = (dx: number, dy: number, dz: number, near: number) => 64 | (dx >= -near ? 1 : 0) | (dx <= near ? 2 : 0) | (dy >= -near ? 4 : 0) | (dy <= near ? 8 : 0) | (dz >= -near ? 16 : 0) | (dz <= near ? 32 : 0);
 const fr = new THREE.Frustum(), pv = new THREE.Matrix4();
 /** тени включили: в сетках не хватает спрятанных клеток */
-export function reorder() { for (const [k, v] of views) if (!v.raw) apply(k, v.on); }
+export function reorder() { for (const [k, v] of views) if (!v.raw) apply(k, v.on, true); }
 onLost.f = reorder;
 /** перед кадром; whole — показать всё (снимок постройки с другого места) */
 export function cull(whole = false) {
@@ -145,7 +148,7 @@ export function cull(whole = false) {
   cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   for (const [c, m] of must) if (sunOn() || fr.intersectsBox(m.box) || performance.now() - t0 < 3) { must.delete(c); apply(c, m.on); } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
   thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot);
-  for (const [c, on] of later) { later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
+  for (const [c, on] of later) { if (laden()) break; later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   frame(whole); const shade = renderer.shadowMap.needsUpdate; // тень бросает и то, что за краем
   for (const [c, v] of views) for (const m of chunkMeshes.get(c) ?? []) if (whole) m.visible = m.userData.on ?? m.visible; else if (!v.vis && !shade && !m.userData.slot) m.visible = false; // копии моделей — сами по себе, общим сеткам хватит v.vis
   const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
