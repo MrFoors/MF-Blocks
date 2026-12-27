@@ -67,7 +67,7 @@ export const M4 = new THREE.Matrix4();
 // цвет по биому (трава, листва, сухая листва, вода) в блоке: среднее 5×5, как в игре; кэш — пока биомы не меняли
 const bcol = new Map<number, Map<number, number[] | null>>(), flats = new Map<Tint, number[]>(), tcol = new THREE.Color(), TINT: Record<Tint, number> = { grass: 0, foliage: 1, dry: 2, water: 3 }; let bcolVer = -1;
 function biomeRGB(kind: Tint, x: number, y: number, z: number) {
-  if (bcolVer !== world.bioVer) { if (!world.endless) bcol.clear(); flats.clear(); bcolVer = world.bioVer; } // бесконечный мир: биомы не меняют, а новый кусок на готовые цвета не влияет — свои соседи уже были (edged). Раньше память стиралась с каждым куском, и вода у правки красилась заново
+  if (bcolVer !== world.bioVer) { if (!world.endless) bcol.clear(); flats.clear(); bcolVer = world.bioVer; } // бесконечный мир: биомы не меняют, а новый кусок на готовые цвета не влияет: страница собирает только куски, у которых все соседи есть (edged). Раньше память стиралась с каждым куском, и вода у правки красилась заново
   const make = (hex: number) => { tcol.setHex(hex); return [tcol.r, tcol.g, tcol.b, srgb(tcol.r), srgb(tcol.g), srgb(tcol.b)]; };
   if (!world.bio.size && !world.areas.size && !BIOMES.get(world.bioDef)?.mod) { let c = flats.get(kind); if (!c) flats.set(kind, c = make(biomeColor(kind, world.bioDef, x, z))); return c; } // весь мир — один биом без пятен: один цвет
   const k = ck(x >> 6, z >> 6); let q = (((y >> 2) + 512) * 4 + TINT[kind]) * 4096 + (z & 63) * 64 + (x & 63);
@@ -78,13 +78,26 @@ function biomeRGB(kind: Tint, x: number, y: number, z: number) {
 export function dirty() { wake(); if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
 // куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
-/** бесконечный мир: кусок рисуется, когда загружены восемь соседей (угловые — для цвета травы на стыке биомов), — иначе по его краям встали бы стены до самого дна */
+/** все восемь соседей на месте. Рисовать кусок можно и раньше: поток считает край без соседа закрытым (meshJobs.ts, snap) — стен до дна нет, — а сосед пришёл — край собирается заново (rims).
+ *  Раньше кусок ждал всех восьмерых, и земля вокруг появлялась втрое позже, чем была готова (просил пользователь 2026-12-27). Страница сама собирает только куски с соседями */
 const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
 /** эта клетка мира изменилась, а картинка ещё прежняя */
 export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)); };
-const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || edged(c)) n++; return n; };
+const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || jobs.canSend(c) || edged(c)) n++; return n; };
+/** пришёл сосед: у готовых кусков вокруг собрать заново клетки у этого края (угловому — один столбец клеток: там цвет травы и высота воды). Где по обе стороны всё сплошное или пусто — ничего не изменится */
+function rims() {
+  if (!world.came.size) return; tables(); const O = tab.O, open = (l: Uint16Array | undefined, x: number, z: number) => !l || !O[l[z * 64 + x]];
+  for (const k of world.came) { const [cx, cz] = ckXZ(k), b = world.chunks.get(k); if (!b) continue;
+    for (let i = 0; i < 9; i++) { const dx = i % 3 - 1, dz = Math.floor(i / 3) - 1, n = ck(cx + dx, cz + dz), a = i === 4 ? undefined : world.chunks.get(n); if (!a || world.touched.has(n) && !world.touchedY.get(n) || !chunkMeshes.has(n) && !slabCache.has(n) && !jobs.inWork(n)) continue;
+      const ys = world.touchedY.get(n) ?? new Set<number>(), span = (d: number) => d ? [d > 0 ? 0 : 3] : [0, 1, 2, 3];
+      for (const qx of span(dx)) for (const qz of span(dz)) for (const y of a.layers.keys()) { const q = cellId(Math.floor(y / SLAB), qx, qz); if (y > st.cutY || ys.has(q)) continue; const la = a.layers.get(y), lb = b.layers.get(y);
+        for (let j = 0; j < (dx && dz ? 4 : 16); j++) { const ax = dx ? dx > 0 ? (dz ? j & 1 : 0) : 63 - (dz ? j & 1 : 0) : qx * 16 + j, az = dz ? dz > 0 ? (dx ? j >> 1 : 0) : 63 - (dx ? j >> 1 : 0) : qz * 16 + j;
+          if (open(la, ax, az) || open(lb, dx ? 63 - ax : ax, dz ? 63 - az : az)) { ys.add(q); break; } } }
+      if (ys.size) { world.touched.add(n); world.touchedY.set(n, ys); } } }
+  world.came.clear();
+}
 /** клетки, что собрал поток, а в кадре их ещё нет: лягут заплаткой */ const made = new Map<number, Set<number>>(); const NEAR_EDIT = 16;
 const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cellDist(k, q) < NEAR_EDIT) return true; return false; };
 // поток собрал клетки: в память и показать в ближайшем кадре; без клеток — собрать заново (на странице или другим потоком)
@@ -96,18 +109,18 @@ jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
-function toWorker(k: number, ys: Set<number> | null | undefined): boolean | 'busy' {
+function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
   const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k), all = [...cellsOf(c)];
-  if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
-  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || need.length < 17 && close(k, need)) return false;
+  if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return !alone && close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
+  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || !alone && need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE)) || 'busy';
 }
 /** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
 const tab = { T: [] as any[], O: new Uint8Array(0), C: new Uint8Array(0), Lv: new Uint8Array(0), first: new Map<string, number>() };
 const more = (a: Uint8Array, n: number, from: number, f: (i: number) => unknown) => { const b = new Uint8Array(n); b.set(a.subarray(0, from)); for (let i = from; i < n; i++) b[i] = Number(f(i) || 0); return b; };
-function tables() { if (world.endless) world.id(WATER); // вода — и для залитых блоков: потоку она нужна в таблице
+function tables() { if (world.endless) { world.id(WATER); world.id(STONE); } // вода — и для залитых блоков: потоку она нужна в таблице; камень — край, за которым земли ещё нет
   const pal = world.pal, n = pal.length, T = pal.map(s => mc.READY.get(s)), old = tab.T; let from = old.length; if (from > n) from = 0; for (let i = 0; i < from; i++) if (T[i] !== old[i]) { from = 0; break; }
   tab.T = T; if (from === n) return; if (!from) { jobs.forget(); tab.first.clear(); Nm = []; Pp = []; Lk = []; }
   tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => T[i]?.cube || /^minecraft:(dirt_path|farmland)\b/.test(pal[i])); /* тропинка и грядка ниже блока, но бока между соседними — закрыты, как в игре: раньше они просвечивали линиями по стыкам (заметил пользователь 2026-12-26) */ tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
@@ -118,11 +131,11 @@ function tables() { if (world.endless) world.id(WATER); // вода — и дл�
 export function rebuild() {
   queued = false;
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
-    const miss = [...world.states(), WATER].filter(s => !mc.READY.has(s)); // вода — и для залитых блоков
+    const miss = [...world.states(), WATER, STONE].filter(s => !mc.READY.has(s)); // вода — и для залитых блоков
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
   if (st.allDirty) { bcol.clear(); flats.clear(); for (const c of world.chunks.keys()) addPending(c, null); for (const c of chunkMeshes.keys()) addPending(c, null); st.allDirty = false; }
-  if (world.endless) { for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
+  if (world.endless) { rims(); for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
       if (!chunkMeshes.has(c)) { for (const q of ys) slabCache.get(c)?.delete(q); jobs.cancel(c, false, ys); world.touched.delete(c); world.touchedY.delete(c); continue; } // за дальностью: соберётся, когда подойдёшь (lod)
       let far = false; for (const q of ys) { const no = unseen(c, [q]); if (!no && cellDist(c, q) < 48) continue; ys.delete(q); far ||= !no; const h = asleep.get(c); if (h) h.add(q); else asleep.set(c, new Set([q])); }
       if (far && !later) later = setTimeout(() => { later = 0; wakeCells(); }, 250); // видно, но далеко (течёт вода) — не чаще 4 раз в секунду
@@ -131,11 +144,13 @@ export function rebuild() {
   // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
   let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) && (!world.endless || [...world.touched].reduce((n, c) => n + world.touchedY.get(c)!.size, 0) <= 8 && [...world.touched].some(c => close(c, world.touchedY.get(c)!))) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями. Один блок задевает до 8 клеток; больше — это не рука, а природа (опала листва, растаял снег): 13 клеток листвы за кадр — рывок (2026-12-27)
-  for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
+  for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole && world.endless && ![...world.touched].every(edged)) whole = 0; if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
   tables(); const t0 = performance.now(); let cut = false;
   st.rebuilt = true;
   // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
-  for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; if (show.delete(c) || made.has(c) && chunkMeshes.has(c) && pendingY.get(c)?.size) try { buildChunk(c, new Set()); } catch (e) { mc.noteErr(e); } /* готовое — сразу: вода течёт без остановки, и очередь правок может не кончаться */ const ys = pendingY.get(c), t1 = performance.now(), gone = !first && toWorker(c, ys); if (gone === 'busy') continue; pending.delete(c); pendingY.delete(c); if (gone) { took('сборка', t1); if (performance.now() - t0 > budget) { cut = true; break; } continue; } try { const left = buildChunk(c, ys, first ? Infinity : t0 + budget); if (left) { addPending(c, left); cut = true; } } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) { cut = true; break; } }
+  // бесконечный мир: сперва куски, которых ещё не видно, от ближних к дальним, потом правки по очереди. Иначе края, что ждут пересборки после каждого соседа, стояли в потоках перед новой землёй
+  const line = [...pending], head = world.endless ? line.slice(whole).filter(c => !chunkMeshes.has(c)).sort((a, b) => chunkDist(a) - chunkDist(b)) : [], first1 = new Set(head);
+  for (const c of head.length ? [...line.slice(0, whole), ...head, ...line.slice(whole).filter(c => !first1.has(c))] : line) { const first = whole-- > 0; const alone = world.endless && world.chunks.has(c) && !edged(c); if (world.endless && !chunkMeshes.has(c) && world.chunks.has(c) && far(c, 32)) { pending.delete(c); pendingY.delete(c); show.delete(c); continue; } /* за дальностью: подойдёшь — соберётся (lod) */ if (show.delete(c) || made.has(c) && chunkMeshes.has(c) && pendingY.get(c)?.size) try { buildChunk(c, new Set()); } catch (e) { mc.noteErr(e); } /* готовое — сразу: вода течёт без остановки, и очередь правок может не кончаться */ const ys = pendingY.get(c), t1 = performance.now(), gone = !first && toWorker(c, ys, alone); if (gone === 'busy' || alone && !gone && (!ys || ys.size) && !far(c, 48)) continue; pending.delete(c); pendingY.delete(c); if (gone) { took('сборка', t1); if (performance.now() - t0 > budget) { cut = true; break; } continue; } try { const left = buildChunk(c, ys, first ? Infinity : t0 + budget); if (left) { addPending(c, left); cut = true; } } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) { cut = true; break; } }
   if (world.endless && world.unsaved.size) saveWorld(); // не ждём, пока достроится картинка: в пути она достраивается всегда
   if (undone()) { if (cut || !jobs.working()) dirty(); return; } // остальное считают потоки: ответят — позовут
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m as any).isInstancedMesh ? (m.geometry.index?.count ?? 0) / 3 * m.userData.part.n : m.userData.part.n * 2;
@@ -174,7 +189,7 @@ export async function warmUp() {
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 // жидкости по номеру палитры: Lq — блок воды (1) / лавы (2); Ft — жидкость в клетке (и залитые водой блоки); Fa — количество (падающая — 8); Sd — твёрдое
-const WATER = 'minecraft:water[level=0]';
+const WATER = 'minecraft:water[level=0]', STONE = 'minecraft:stone';
 let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0), Fall = new Uint8Array(0), By = new Uint8Array(0); // By — занимает сторону листвы: ветки туда не растут; Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
 function fluidTables(from: number) {
   const pal = world.pal, n = pal.length, f = pal.map((s, i) => i < from ? null : fluidOf(s)); Ft = more(Ft, n, from, i => f[i] && (f[i]!.t === 'water' ? 1 : 2)); Fa = more(Fa, n, from, i => f[i]?.a); Lq = more(Lq, n, from, i => f[i] && !f[i]!.box && Ft[i]); Sd = more(Sd, n, from, i => fSolid(pal[i]));
@@ -349,7 +364,7 @@ export const far = (k: number, pad: number) => dist() > 0 && chunkDist(k) > dist
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
 export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; }; // замер скорости: без травы и цветов
 export function lod() {
-  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16) && (!world.endless || edged(k))) { pending.add(k); dirty(); }
+  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
     const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR);

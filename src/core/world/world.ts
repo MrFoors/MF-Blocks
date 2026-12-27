@@ -182,8 +182,9 @@ export class World {
     }
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
-  private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
-  putChunk(pal: string[], c: Dump['c'][number], area?: Area) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); if (area) { this.areas.set(k, area); this.bioVer++; } this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; this.bulk++; }
+  /** бесконечный мир: пришедшие куски — у соседей пересобрать только край (render/chunks.ts), а не весь кусок */ came = new Set<number>();
+  private around(k: number) { if (this.endless) return this.touch(k); const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
+  putChunk(pal: string[], c: Dump['c'][number], area?: Area) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); if (area) { this.areas.set(k, area); this.bioVer++; } this.decode(pal.map(s => this.id(s)), c); this.around(k); if (this.endless) this.came.add(k); this.ver++; this.bulk++; }
   dropChunk(k: number) {
     const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; if (this.rtCols && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), -1); }
