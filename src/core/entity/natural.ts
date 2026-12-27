@@ -23,7 +23,7 @@ export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] 
 /** из одной стаи: первый и сколько уже есть */
 export type Pack = { n: number, first?: unknown, gang?: { baby?: boolean, camel?: boolean } };
 export type Wild = {
-  get: Get, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
+  get: Get, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
   /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,
   /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice };
 
@@ -81,7 +81,7 @@ const count = (e: Entry, r: Dice) => e[2] === e[3] ? e[2] : e[2] + r.int(e[3] - 
 
 /** spawnCategoryForPosition: от клетки start — до трёх стай рядом; test — не тесно ли (Незер), done — появился */
 export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (type: string, x: number, y: number, z: number) => boolean, done?: (type: string, x: number, y: number, z: number) => void) {
-  const r = w.dice; if (flags(w.get(sx, y, sz)) & FLAG.conductor) return; let all = 0;
+  const r = w.dice; if (w.wall ? w.wall(sx, y, sz) : flags(w.get(sx, y, sz)) & FLAG.conductor) return; let all = 0;
   for (let g = 0; g < 3; g++) {
     let x = sx, z = sz, who: Entry | null = null, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
     for (let i = 0; i < max; i++) {
