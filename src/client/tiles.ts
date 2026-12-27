@@ -22,7 +22,7 @@ import { walker } from './walk.ts';
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
 let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], full = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
-/** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0 };
+/** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0, /** потоков толщи */ lines: 0, /** работа в потоках земли → мс (core/tally.ts) */ by: {} as Record<string, number> };
 const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
 const tileOf = (key: string) => { const i = key.indexOf(','); return ck(+key.slice(0, i) >> 6, +key.slice(key.lastIndexOf(',') + 1) >> 6); };
 const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k), a = cx * CH, b = cz * CH; return Math.hypot(Math.max(a - x, 0, x - a - CH), Math.max(b - z, 0, z - b - CH)); };
@@ -73,14 +73,14 @@ export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
   const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   try { kept = JSON.parse(store.get('mfb-gen') || '[]'); } catch { kept = []; } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
-  const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
+  const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; let near9 = 0; waiting = () => { const n = settled(); if (n === 9) near9 ||= Date.now(); step(Math.min(.99, asked.size ? world.chunks.size / wanted() : 0)); if (n === 9 && (full || world.chunks.size >= wanted() || Date.now() - near9 > 15000)) { waiting = null; ok(); } }; }); // вокруг игрока всё — потом вся видимая земля, но не дольше 15 с
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {
     if (giveFile(worker!, m, file)) return;
     if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     const was = opened.get(m.k); if (was) { opened.delete(m.k); if (m.error) was[1](Error(m.error)); else was[0](m.t); return; }
-    busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
+    busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; for (const [q, v] of Object.entries(m.cost as Record<string, number>)) made.by[q] = (made.by[q] ?? 0) + v; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
