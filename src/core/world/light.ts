@@ -84,7 +84,8 @@ export class Light {
     const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) return; const ys = [...b.layers.keys()].map(y => y - this.min), open = new Uint8Array(N).fill(1), top = Math.max(-1, ...ys); let left = N, above: Uint16Array = NONE;
     for (let y = top; y >= 0; y--) {
       const l = b.layers.get(y + this.min) ?? NONE;
-      if (l !== NONE || above !== NONE) for (let i = 0; i < N; i++) { const id = l[i]; if (E[id]) blk.push(c, y << 12 | i, E[id]);
+      if (!left) { if (l !== NONE) for (let i = 0; i < N; i++) { const v = E[l[i]]; if (v) blk.push(c, y << 12 | i, v); } } // глубже неба нет нигде — только источники
+      else if (l !== NONE || above !== NONE) for (let i = 0; i < N; i++) { const id = l[i]; if (E[id]) blk.push(c, y << 12 | i, E[id]);
         if (open[i] && (D[id] || (S[id] || S[above[i]]) && this.shut(above[i], id, 5))) { open[i] = 0; c.low[i] = y + 1; left--; } }
       above = l;
       if (left === N) c.L[y] = FULL; else if (!left) c.L[y] = DARK; else { const o = c.L[y] = new Uint8Array(N); for (let i = 0; i < N; i++) if (open[i]) o[i] = 240; }
