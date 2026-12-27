@@ -1284,15 +1284,15 @@ export class Core {
   }
   /** сущность в спящем куске ждёт его, а не падает в пустоту */
   private rest(e: SimEnt) { if (e.kind !== 'hook') this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); }
-  /** чем занято состояние, по номеру палитры: 1 — лава, 2 — растёт или земля, 4 — тикает само. Палитра только растёт — дописываем */
+  /** чем занято состояние, по номеру палитры: 1 — лава, 2 — растёт или земля, 4 — тикает само, 8 — плотный блок (isRedstoneConductor). Палитра только растёт — дописываем */
   private sorts = new Uint8Array(0); private sortN = 0;
   private kinds() { const { pal } = this.world; if (this.sorts.length < pal.length) { const n = new Uint8Array(pal.length * 2); n.set(this.sorts); this.sorts = n; }
-    for (; this.sortN < pal.length; this.sortN++) { const s = pal[this.sortN]; this.sorts[this.sortN] = !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0); } return this.sorts; }
+    for (; this.sortN < pal.length; this.sortN++) { const s = pal[this.sortN]; this.sorts[this.sortN] = !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0) | ((info(s)?.flags ?? 0) & FLAG.conductor ? 8 : 0); } return this.sorts; }
   private rouse(k: number) {
     this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, first = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
     if (!n) this.herds.push(k); // впервые — со стадами
     const kinds = this.kinds(), lava: string[] = [], grow: number[] = [], hk: [string, string][] = [];
-    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]]; if (!f) continue; const x = c.x * 64 + (i & 63), z = c.z * 64 + (i >> 6); if (f & 1) lava.push(K(x, y, z)); if (f & 2) grow.push(x, y, z); if (f & 4) hk.push([K(x, y, z), this.world.pal[l[i]]!]); }
+    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]] & 7; if (!f) continue; const x = c.x * 64 + (i & 63), z = c.z * 64 + (i >> 6); if (f & 1) lava.push(K(x, y, z)); if (f & 2) grow.push(x, y, z); if (f & 4) hk.push([K(x, y, z), this.world.pal[l[i]]!]); }
     this.fluids.seed(lava); this.grow.seed(grow);
     if (n?.hop) this.hop.paste(n.hop); for (const [key, s] of hk.sort((p, q) => { const a = P3(p[0]), b = P3(q[0]); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; })) if (!this.hop.has(key)) this.hop.sync(key, s);
     for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of first?.flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1); } settle(this.mobs, this.carts, first?.mobs ?? []); }
@@ -1306,7 +1306,7 @@ export class Core {
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
     const w = this.world, R = Math.random, get = (x: number, y: number, z: number) => w.at(x, y, z), biome = (x: number, y: number, z: number) => w.biomeAt(x, y, z).replace('minecraft:', ''), clash = (a: number[]) => boxesNear(get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7));
-    return { get, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => { const f = BIOMES.get(biome(x, y, z))?.mobs; return f && w.zones.size ? lodged(f, w.zones.values(), x, y, z) : f; }, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => MOON[moonPhase(this.day.t)],
+    return { get, wall: (x, y, z) => { const id = w.idAt(x, y, z); return this.kinds()[id] >> 3 === 1; }, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => { const f = BIOMES.get(biome(x, y, z))?.mobs; return f && w.zones.size ? lodged(f, w.zones.values(), x, y, z) : f; }, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => MOON[moonPhase(this.day.t)],
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at, BORN[t])),
       make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
   }
@@ -1342,10 +1342,10 @@ export class Core {
       born: (type, at, yaw, o) => { const e = m.hatch(type, at, yaw, type !== 'pillager'); if (o?.keep) e.keep = true; if (type === 'pillager') { e.patrol = { on: true, ...(o?.chief ? { to: aim(m.brain(e)) } : {}) }; if (o?.chief) crown(e); } } };
   }
   /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
-  private tops = new Map<number, Int16Array>();
+  private tops = new Map<number, { y: Int16Array, n: number }>();
   private topOf(x: number, z: number) {
-    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); if (!c) { if (!w.chunks.has(k)) return w.min - 1; this.tops.set(k, c = w.topsOf(k)); }
-    const i = (z & 63) << 6 | x & 63, y = c[i]; return !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c[i] = w.top(x, z);
+    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); const at = w.chunks.get(k); if (!c) { if (!at) return w.min - 1; this.tops.set(k, c = { y: w.topsOf(k), n: at.n }); }
+    const i = (z & 63) << 6 | x & 63, y = c.y[i]; if (at?.n === c.n) return y; /* в куске ничего не меняли */ return !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c.y[i] = w.top(x, z);
   }
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
