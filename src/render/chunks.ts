@@ -15,7 +15,7 @@ import { ui } from '../editor/tools.ts';
 import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
-import { lay, lift, type Slot } from './ground.ts';
+import { lay, lift, onLost, type Slot } from './ground.ts';
 import { built1, compose, fade, patched1, gone1, partOf, raw, reorder, room, unseen } from './cull.ts';
 import { lushMat } from './lush.ts';
 import * as jobs from './meshJobs.ts';
@@ -293,14 +293,15 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   for (let gi = 0; gi < 6; gi++) for (const [mat, gl] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) {
     if (nth++ < from) continue; if (nth - 1 > from && !hot && performance.now() > glue) { half.set(k, { slabs, at: nth - 1, list }); return new Set(); }
     const deco = gi === 5, tw = gi && !deco;
-    const n = gl.reduce((a, g) => a + g[1].v, 0), f = gl[0][1]; let at = f.p.byteOffset; const whole = gl.length > 1 && gl.every(([, g]) => { const ok = g.p.buffer === f.p.buffer && g.p.byteOffset === at; at += g.v * 8; return ok; }); // из потока — уже подряд (meshPort.ts, pack): без копий
-    const P = whole ? new Uint16Array(f.p.buffer, f.p.byteOffset, n * 4) : new Uint16Array(n * 4), U = whole ? new Uint16Array(f.u.buffer, f.u.byteOffset, n * 2) : new Uint16Array(n * 2), Cc = whole ? new Uint8Array(f.c.buffer, f.c.byteOffset, n * 4) : new Uint8Array(n * 4), N = whole ? new Int8Array(f.n.buffer, f.n.byteOffset, n * 4) : new Int8Array(n * 4);
-    let o = 0; if (!whole) for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
-    const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); // эта геометрия — только на процессоре; в видеокарту вершины кладёт lay (ground.ts), порядок граней — order()
-    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; const live = mat.userData.live as Map<number, THREE.Texture>; if (live?.size) for (const [i, g] of gl) { let was = -1; for (let q = 3; q < g.v * 4; q += 16) { const l = g.p[q] & 4095; if (l === was) continue; was = l; const t = live.get(l); if (t) { const a: Map<number, Set<THREE.Texture>> = m.userData.part.a ??= new Map(); let s = a.get(i); if (!s) a.set(i, s = new Set()); s.add(t); } } } raw(m);
+    const n = gl.reduce((a, g) => a + g[1].v, 0), f = gl[0][1], far0 = gl.some(g => g[1].at), geo = new THREE.BufferGeometry(); // far0 — часть клеток уже только в видеокарте: их скопирует lay
+    if (!far0) { let at = f.p.byteOffset; const whole = gl.length > 1 && gl.every(([, g]) => { const ok = g.p.buffer === f.p.buffer && g.p.byteOffset === at; at += g.v * 8; return ok; }); // из потока — уже подряд (meshPort.ts, pack): без копий
+      const P = whole ? new Uint16Array(f.p.buffer, f.p.byteOffset, n * 4) : new Uint16Array(n * 4), U = whole ? new Uint16Array(f.u.buffer, f.u.byteOffset, n * 2) : new Uint16Array(n * 2), Cc = whole ? new Uint8Array(f.c.buffer, f.c.byteOffset, n * 4) : new Uint8Array(n * 4), N = whole ? new Int8Array(f.n.buffer, f.n.byteOffset, n * 4) : new Int8Array(n * 4);
+      let o = 0; if (!whole) for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
+      packed(geo, P, U, Cc, N); } // эта геометрия — только на процессоре; в видеокарту вершины кладёт lay (ground.ts), порядок граней — order()
+    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; for (const [i, g] of gl) { const an = g.an === undefined ? g.an = animsOf(g, mat.userData.live) : g.an; if (an) (m.userData.part.a ??= new Map()).set(i, an); } raw(m);
     if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
-    if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
-    m.castShadow = casts(m); lay(m, c.x, c.z); list.push(m);
+    if ((mat as THREE.Material).transparent) prepSort(m, gl.map(g => g[1]), c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
+    m.castShadow = casts(m); m.userData.from = gl.map(g => g[1]); lay(m, c.x, c.z, far0 ? m.userData.from : undefined); list.push(m);
   }
   half.delete(k); if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
   for (const [id, ps] of inst) for (const part of (id < BARE ? tab.T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
@@ -313,6 +314,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
     m.computeBoundingSphere(); raw(m); m.castShadow = casts(m); m.receiveShadow = true;
     m.userData.still = true; scene.add(m); list.push(m);
   }
+  settle(list);
   if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { scene.remove(m); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
     const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
   chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys);
@@ -327,12 +329,26 @@ function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const 
 // (растёкшаяся вода внизу) могла лечь поверх ближней (стенки столба) — сквозь воду чётко видно, как она растекается.
 // Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани куска — от дальних к ближним по центру грани;
 // пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1,5 мс за кадр, не меньше 4)
-function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
-  const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0], by = new Int8Array(q); let any = false;
+function centers(g: G, X: number, Z: number) {
+  const p = g.p, t = g.c, h = g.n, q = g.v / 4, c = new Float32Array(q * 3), o = [0, 0, 0], by = new Int8Array(q); let any = false;
   for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1;
     if (s & 32) { const k = h[i * 16] ? 0 : h[i * 16 + 1] ? 1 : 2; by[i] = h[i * 16 + k] > 0 ? k + 1 : -k - 1; any = true; } }
-  m.userData.tc = c; m.userData.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3)
+  g.tc = c; g.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3)
 }
+/** середины граней — у клетки: её вершин на странице уже может не быть */
+function prepSort(m: THREE.Mesh, l: G[], X: number, Z: number) {
+  let n = 0, any = false; for (const g of l) { if (!g.tc) centers(g, X, Z); n += g.v / 4; any ||= !!g.by; } const c = new Float32Array(n * 3), by = any ? new Int8Array(n) : null; let o = 0;
+  for (const g of l) { c.set(g.tc!, o * 3); if (g.by) by!.set(g.by, o); o += g.v / 4; } m.userData.tc = c; m.userData.by = by;
+}
+/** какие анимированные картинки в клетке */
+function animsOf(g: G, live?: Map<number, THREE.Texture>) { if (!live?.size) return null; let s: Set<THREE.Texture> | null = null, was = -1; for (let q = 3; q < g.v * 4; q += 16) { const l = g.p[q] & 4095; if (l === was) continue; was = l; const t = live.get(l); if (t) (s ??= new Set()).add(t); } return s; }
+/** БЕСКОНЕЧНЫЙ МИР: вершины собранного живут только в видеокарте. Копии на странице занимали больше половины её данных (236 из 420 МБ, лес, дальность 128, 2026-12-27). Клетка помнит, в чьей сетке лежит, и переезжает
+ *  в другую копированием внутри видеокарты (ground.ts, mix). Видеокарта всё забыла (телефон долго был в фоне) — земля собирается заново. В редакторе копии остаются: там собирает страница, и заново — долго */
+const NO16 = new Uint16Array(0), NO8 = new Uint8Array(0), NOI = new Int8Array(0);
+function settle(list: THREE.Mesh[]) {
+  for (const m of list) { const l = m.userData.from as G[] | undefined; if (!l) continue; m.userData.from = null; if (!world.endless) continue; let q = 0; for (const g of l) { g.at = { m, q }; q += g.v / 4; g.p = g.u = NO16; g.c = NO8; g.n = NOI; } for (const a of ['vp', 'vt', 'vc', 'vn']) m.geometry.deleteAttribute(a); }
+}
+onLost.redo = () => { if (!world.endless) return false; for (const k of new Set([...chunkMeshes.keys(), ...half.keys()])) { drop(k); addPending(k, null); } dirty(); return true; };
 let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20, STEP = FARQ * SLOTQ;
 /** порядок полупрозрачного куска — один на все его сетки: у заплаток после правок своя вода, и порядок между двумя сетками ничего не решит. Они в одном буфере участка, поэтому общий список номеров
  *  просто раскладываем по их местам подряд — рисуются они тоже подряд (cull.ts, compose) */
@@ -359,7 +375,7 @@ export function sortTranslucent() {
   compose(); // порядок воды готов — собрать, что рисовать
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
-export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { scene.remove(m); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
+export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { scene.remove(m); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ if (gone && world.endless) slabCache.delete(k); /* вершины были в видеокарте, а место там отдано */ } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position; x0 -= .5; z0 -= .5; // блок стоит серединой на целом числе

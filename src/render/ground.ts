@@ -4,6 +4,7 @@
 // Номер куска в участке — старшие 4 бита vp.w (mesh.ts, texarr.ts): сдвиг добавляет шейдер, поэтому матрица у участка одна
 import * as THREE from 'three';
 import { renderer, scene } from './scene.ts';
+import type { G } from './mesh.ts';
 
 const S = 4, SIDE = 256; // кусков по стороне участка; блоков
 const KIND: [name: string, items: number, size: number, type: 'UNSIGNED_SHORT' | 'UNSIGNED_BYTE' | 'BYTE'][] = [['vp', 4, 2, 'UNSIGNED_SHORT'], ['vt', 2, 2, 'UNSIGNED_SHORT'], ['vc', 4, 1, 'UNSIGNED_BYTE'], ['vn', 4, 1, 'BYTE']];
@@ -35,6 +36,14 @@ export class Region {
     this.ib = fresh(cap * 24, true, this.ib ?? undefined, old * 24); g.setIndex(new THREE.GLBufferAttribute(this.ib, gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
   }
   fill(m: THREE.Mesh, q: number) { const a = m.geometry.attributes; KIND.forEach(([name, items, size], i) => send(this.bufs[i], false, q * 4 * items * size, (a[name] as THREE.BufferAttribute).array as Uint16Array)); }
+  /** клетки детали подряд с грани q: что на странице — отправить, что уже в видеокарте — скопировать там же (соседнее — одним разом) */
+  mix(l: G[], q: number) {
+    const gl = renderer.getContext() as WebGL2RenderingContext; let from = -1, to = 0, n = 0;
+    const move = () => { if (n) KIND.forEach(([, items, size], i) => { const b = 4 * items * size; gl.bindBuffer(gl.COPY_READ_BUFFER, this.bufs[i]); gl.bindBuffer(gl.COPY_WRITE_BUFFER, this.bufs[i]); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from * b, to * b, n * b); }); if (n) { gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); } n = 0; };
+    for (const g of l) { const c = g.v / 4; if (g.at) { const s = (g.at.m.userData.slot as Slot).q + g.at.q; if (n && s === from + n) n += c; else { move(); from = s; to = q; n = c; } }
+      else { move(); [g.p, g.u, g.c, g.n].forEach((a, i) => send(this.bufs[i], false, q * 4 * KIND[i][1] * KIND[i][2], a as Uint16Array)); } q += c; }
+    move();
+  }
   /** номера вершин детали: с at-го */
   index(q: number, at: number, a: Uint32Array) { send(this.ib, true, (q * 6 + at) * 4, a); }
   /** видеокарта забыла всё (телефон был в фоне): прежние буферы мертвы */
@@ -55,9 +64,9 @@ function send(to: WebGLBuffer, elem: boolean, at: number, a: Uint16Array | Uint3
 
 export const regions = new Map<string, Region>();
 /** положить деталь куска x, z в общий буфер */
-export function lay(m: THREE.Mesh, x: number, z: number) {
+export function lay(m: THREE.Mesh, x: number, z: number, /** из чего собрать, если часть клеток уже в видеокарте */ l?: G[]) {
   hook(); const mat = m.material as THREE.Material, rx = Math.floor(x / S), rz = Math.floor(z / S), key = mat.uuid + rx + ',' + rz; let r = regions.get(key); if (!r) regions.set(key, r = new Region(key, mat, rx, rz));
-  const n = m.geometry.getAttribute('vp').count / 4, q = r.take(n); m.userData.slot = { r, q, n } as Slot; r.pieces.add(m); r.fill(m, q);
+  const n = l ? l.reduce((a, g) => a + g.v / 4, 0) : m.geometry.getAttribute('vp').count / 4, q = r.take(n); m.userData.slot = { r, q, n } as Slot; r.pieces.add(m); if (l) r.mix(l, q); else r.fill(m, q);
 }
 export function lift(m: THREE.Mesh) { const s = m.userData.slot as Slot; if (!s) return; m.userData.slot = null; s.r.give(s.q, s.n); s.r.pieces.delete(m); if (!s.r.pieces.size) { regions.delete(s.r.key); s.r.end(); } }
 export function strip(s: Strips, count: number, first: number) { // first — номер в списке номеров вершин участка
@@ -65,7 +74,7 @@ export function strip(s: Strips, count: number, first: number) { // first — н
   if (s.n === s.c.length) { const c = new Int32Array(s.n * 2), o = new Int32Array(s.n * 2); c.set(s.c); o.set(s.o); s.c = c; s.o = o; } s.c[s.n] = count; s.o[s.n++] = at;
 }
 
-let hooked = false, multi: any = null, next: Strips | null = null; /** картинку надо разложить заново: видеокарта всё забыла */ export const onLost: { f?: () => void } = {};
+let hooked = false, multi: any = null, next: Strips | null = null; /** картинку надо разложить заново: видеокарта всё забыла */ export const onLost: { f?: () => void, /** вершин на странице нет — собрать землю заново; true — так и сделано */ redo?: () => boolean } = {};
 /** three.js умеет multi draw только в BatchedMesh со своим шейдером, поэтому подменяем саму команду. Расширения нет — те же полосы по одной */
 function hook() {
   if (hooked) return; hooked = true; const gl = renderer.getContext() as WebGL2RenderingContext, draw = gl.drawElements; multi = gl.getExtension('WEBGL_multi_draw');
@@ -73,5 +82,5 @@ function hook() {
     const s = next; next = null; if (!s) return draw.call(gl, mode, n, type, at); if (!s.n) return;
     if (multi) multi.multiDrawElementsWEBGL(mode, s.c, 0, type, s.o, 0, s.n); else for (let i = 0; i < s.n; i++) draw.call(gl, mode, s.c[i], type, s.o[i]);
   };
-  renderer.domElement.addEventListener('webglcontextrestored', () => { multi = gl.getExtension('WEBGL_multi_draw'); stage = null; for (const r of regions.values()) r.lost(); onLost.f?.(); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { multi = gl.getExtension('WEBGL_multi_draw'); stage = null; if (!onLost.redo?.()) for (const r of regions.values()) r.lost(); onLost.f?.(); });
 }

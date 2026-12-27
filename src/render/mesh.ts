@@ -9,7 +9,7 @@ import { hardy } from './thin.ts';
 
 /** материал массива текстур (на странице — сам материал, в потоке — его номер), слой, тон */
 export type Info = { mat: any, layer: number, r: number, g: number, b: number, kind: Tint | null, two: boolean, /** полупрозрачное с одной стороны (лёд, цветное стекло): лежит в одной сетке с водой, изнанку прячет шейдер (texarr.ts) */ one?: boolean };
-export type G = { p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array, v: number, /** видны с двух сторон */ two: boolean, /** граней по сторонам (DIRV, последняя — в любую), после trim */ d?: Uint32Array }; // v — вершин записано; массивы растут вдвое
+export type G = { p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array, v: number, /** видны с двух сторон */ two: boolean, /** граней по сторонам (DIRV, последняя — в любую), после trim */ d?: Uint32Array, /** бесконечный мир: вершины уже в видеокарте, на странице их нет — в чьей сетке и с какой грани (chunks.ts, settle) */ at?: { m: any, q: number }, /** прозрачное: середины граней и сторона воды у льда */ tc?: Float32Array, by?: Int8Array | null, /** анимированные картинки */ an?: Set<any> | null }; // v — вершин записано; массивы растут вдвое
 export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * U1); return n < 0 ? 0 : n > 65535 ? 65535 : n; };
 /** заготовка растения (модель без объёма): грани в числах вершин, место — от угла клетки; по материалам */
 export type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
