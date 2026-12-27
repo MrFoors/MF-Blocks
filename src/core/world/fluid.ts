@@ -123,9 +123,9 @@ export class Fluids {
   get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
-  lava = new Set<string>(); // клетки лавы, которые видел движок, — им случайные тики
+  lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
-  seed(keys: Iterable<string>) { for (const k of keys) this.lava.add(k); }
+  seed(keys: Iterable<string>) { for (const k of keys) this.lava.set(k, k.split(',').map(Number)); }
   enabled = true; // выключено течение (настройка) — жидкость стоит, губка всё равно впитывает
   /** что запланировано: [клетка, через сколько тиков] — по порядку; сохраняется с постройкой, чтобы течение не замирало после перезагрузки */
   dump(): [string, number][] { if (this.ext) return this.ext.list(); const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
@@ -232,7 +232,7 @@ export class Fluids {
     return this.fireSurvives(x, y, z) ? this.fireState(x, y, z, 0) : null;
   }
   private fireUpdate(x: number, y: number, z: number, s: string | undefined) {
-    if (s && /^minecraft:lava\[/.test(s)) this.lava.add(K(x, y, z));
+    if (s && /^minecraft:lava\[/.test(s)) this.lava.set(K(x, y, z), [x, y, z]);
     const n0 = s ? nm(s) : '';
     if (n0 === 'fire') { if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; } if (this.fireOn) this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); } // onPlace
     if (n0 === 'soul_fire' && !this.soulBase(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
@@ -275,15 +275,15 @@ export class Fluids {
   }
   // случайные тики: в игре — 3 на секцию 16³ за тик, то есть каждой клетке лавы шанс 3/4096 за тик
   /** кусок засыпает: его лаву больше не трогать */
-  forget(mine: (k: string) => boolean) { for (const k of this.lava) if (mine(k)) this.lava.delete(k); this.pool = []; }
+  forget(mine: (k: string) => boolean) { for (const k of this.lava.keys()) if (mine(k)) this.lava.delete(k); this.pool = []; }
   private pool: string[] = []; private poolT = 0;
   private lavaTicks() {
     if (this.lava.size > 4000) { // озёра лавы под землёй — десятки тысяч клеток: не бросать жребий каждой, а взять столько случайных, скольким выпало бы
-      if (!this.pool.length || this.time - this.poolT > 200) { this.pool = [...this.lava]; this.poolT = this.time; } const m = this.pool.length * 3 / 4096;
+      if (!this.pool.length || this.time - this.poolT > 200) { this.pool = [...this.lava.keys()]; this.poolT = this.time; } const m = this.pool.length * 3 / 4096;
       for (let n = Math.floor(m) + (this.rnd() < m % 1 ? 1 : 0); n > 0; n--) { const k = this.pool[Math.floor(this.rnd() * this.pool.length)], [x, y, z] = k.split(',').map(Number); if (/^minecraft:lava\[/.test(this.get(x, y, z) ?? '')) this.lavaTick(x, y, z); else this.lava.delete(k); } return; }
-    for (const k of this.lava) {
-      const [x, y, z] = k.split(',').map(Number), s = this.get(x, y, z);
-      if (!s || !/^minecraft:lava\[/.test(s)) { this.lava.delete(k); continue; }
+    for (const [k, [x, y, z]] of this.lava) {
+      const s = this.get(x, y, z);
+      if (!s || !s.startsWith('minecraft:lava[')) { this.lava.delete(k); continue; }
       if (this.rnd() < 3 / 4096) this.lavaTick(x, y, z);
     }
   }

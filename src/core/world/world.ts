@@ -41,8 +41,9 @@ export class World {
   // пропускаются. Столбец 16×16 → счётчики по y/16 + 64. Включает Level (ядро), в главном потоке не ведётся
   rtCols: Map<number, Uint16Array> | null = null; private rtIs: (id: number) => boolean = () => false; private rtC: number[] = [];
   private rt(id: number) { let v = this.rtC[id]; if (v === undefined) v = this.rtC[id] = id && this.rtIs(id) ? 1 : 0; return v; }
+  private col(x: number, z: number) { return ((x >> 4) + 65536) * 131072 + ((z >> 4) + 65536); }
   private rtAdd(x: number, y: number, z: number, d: number) {
-    const k = ((x >> 4) + 65536) * 131072 + ((z >> 4) + 65536); let c = this.rtCols!.get(k);
+    const k = this.col(x, z); let c = this.rtCols!.get(k);
     if (!c) this.rtCols!.set(k, c = new Uint16Array(128)); c[(y >> 4) + 64] += d;
   }
   /** вести счётчики тикающих блоков (is — тикает ли состояние); пересчитать весь мир */
@@ -187,7 +188,8 @@ export class World {
   putChunk(pal: string[], c: Dump['c'][number], area?: Area) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); if (area) { this.areas.set(k, area); this.bioVer++; } this.decode(pal.map(s => this.id(s)), c); this.around(k); if (this.endless) this.came.add(k); this.ver++; this.bulk++; }
   dropChunk(k: number) {
     const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
-    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; if (this.rtCols && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), -1); }
+    const { cnt } = this; for (const l of c.layers.values()) for (let i = 0; i < l.length;) { const v = l[i], from = i; while (++i < l.length && l[i] === v); if (v) { cnt[v] -= i - from; this.size -= i - from; } } // подряд чаще всего одно и то же
+    if (this.rtCols) for (let q = 0; q < 16; q++) this.rtCols.delete(this.col(c.x * CH + (q & 3) * 16, c.z * CH + (q >> 2) * 16)); // столбцы 16×16 — целиком этого куска
     this.chunks.delete(k); this.hot = null; this.areas.delete(k); this.around(k); this.ver++; this.bulk++;
   }
 }
