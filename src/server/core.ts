@@ -173,7 +173,7 @@ export class Core {
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
   // одни часы ядра (Э3, шаг 3): тик мира Level 20 раз в секунду, как ServerLevel.tick; старые части — в своих местах тика
   /** острова Края и бои с драконом */ readonly ends: Ends;
-  readonly level: Level; private clock: any = 0; private clockLast = 0; private idleSince = 0;
+  readonly level: Level; private clock: any = 0; private clockLast = 0; private idleSince = 0; /** пауза; idle — и до неё делать было нечего */ private halted = false; private idle = false;
 
   /** свет: считается, только когда его спросят или присылают картинке */ light!: Light;
   private env: Env; private send: (e: Event) => void;
@@ -523,6 +523,7 @@ export class Core {
       case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = { n: 0, ms: 0, max: 0, by: {} }; break;
       case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 8; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
+      case 'pause': if (this.halted === a.on) break; this.halted = a.on; if (a.on) { this.idle = !this.clock; this.stop(); } else { if (this.idle) this.idleSince = Date.now(); this.tellDay = true; this.wake(); } break; // простой до паузы уже засчитан (catchUp), сама пауза — нет
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
       case 'beacon': { const o = this.hop.entry(a.k)?.own as Own | undefined, was = this.bes.get(a.k), [x, y, z] = P3(a.k); if (!isLamp(this.world.get(a.k)) || !fair(a.first, a.second, o?.levels ?? 0)) break; const to = lampData(a.first, a.second);
@@ -1368,7 +1369,7 @@ export class Core {
     if (Math.abs(ms - this.paceTold) >= 10 || ms === TICK && this.paceTold !== TICK) { this.paceTold = ms; this.send({ t: 'pace', ms }); }
   }
   private wake() {
-    if (this.clock || !this.busyAny()) return;
+    if (this.halted || this.clock || !this.busyAny()) return;
     this.clockLast = Date.now();
     this.paceAt = 0;
     // следующий тик — ровно к своему времени. Отстали — догоняем по одному: между тиками ядро успевает принять нажатия, а на экран уходит каждый шаг. Раньше догоняло пачкой до 20 тиков: пока считало

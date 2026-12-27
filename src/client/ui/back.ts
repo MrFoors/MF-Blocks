@@ -9,7 +9,8 @@ import { chatEl, closeChat } from './chat.ts';
 import { closeTools, menu, toolsEl } from '../../editor/tools.ts';
 import { closePick, editImg, imgEdit, pick } from '../../editor/images.ts';
 import { endHolo, holo, showSel } from '../../editor/selection.ts';
-import { exitWalk, leave, walker } from '../walk.ts';
+import { leave, walker } from '../walk.ts';
+import { closePause, openPause, pauseEl, setBack } from './pause.ts';
 import { DESK } from '../../render/scene.ts';
 
 // ─── КНОПКА «НАЗАД» (Android, браузер) ───────────────────────────────────
@@ -27,7 +28,8 @@ function closeTop(): boolean {
   if (!cont.hidden) { closeContainer(); return true; } // сундук, печь…
   if (!inv.hidden) { closeInv(); return true; }
   if (shown('set')) { // раздел — к списку разделов; список (или ресурспаки верхнего уровня) — закрыть
-    const box = $('setBox'), b = box.querySelector<HTMLElement>(box.querySelector('.cats') ? '[data-x]' : '[data-back]'); b?.click(); return true; }
+    setBack(); return true; }
+  if (!pauseEl.hidden) { closePause(); return true; }
   if (shown('solo')) { if (!SOLO) $('solo').hidden = true; return !SOLO; } // в одиночном мире под этим окном ничего нет — «Назад» закрывает приложение
   for (const id of ['tpl', 'proj']) if (shown(id)) { $(id).hidden = true; return true; }
   if (shown('gen')) return true; // мир строится — назад некуда, ждём
@@ -39,7 +41,7 @@ function closeTop(): boolean {
   if (imgEdit) { editImg(null); return true; }
   if (holo) { endHolo(); return true; }
   if (st.sel) { st.sel = null; showSel(); return true; }
-  if (walker && DESK.matches) { exitWalk(); return true; } // на телефоне прогулку закрывает ✕, а «Назад» дважды — выход (решено пользователем 2026-12-22)
+  if (walker && DESK.matches) { openPause(); return true; } // на телефоне меню открывает своя кнопка, а «Назад» дважды — выход (решено пользователем 2026-12-22)
   return false;
 }
 const MAX = 5; // окон друг над другом без касаний между «Назад» больше не бывает

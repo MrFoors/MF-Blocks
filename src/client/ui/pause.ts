@@ -1,0 +1,47 @@
+// Меню паузы, как в Java (PauseScreen, 26.3): Esc на ПК, кнопка с полосками на телефоне. Мир стоит: ядро не тикает, страница не рисует кадры и молчит.
+// Чего у нас нет — серые кнопки, как в игре выключенные. Места — в точках интерфейса игры
+import * as mc from '../../core/assets/mc.ts';
+import { exitWalk, guiS, hold, walker } from '../walk.ts';
+import { flushWorld } from '../save.ts';
+import { sound } from '../sound.ts';
+import { st } from '../state.ts';
+import { $ } from '../text.ts';
+import { G } from './hotbar.ts';
+
+export const pauseEl = document.createElement('div'); pauseEl.id = 'pauseW'; pauseEl.hidden = true; document.body.append(pauseEl);
+const N = (k: string, d: string) => (mc.NAMES as Record<string, string>)[k] || d, esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+let since = 0;
+/** GridLayout: две колонки по 98, сверху 50, строка — 24; вся сетка — на четверти свободной высоты */
+function draw() {
+  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(guiS(), innerWidth / 212, innerHeight / 172) * D)) / D, /* точка интерфейса — целое число точек экрана: иначе на кнопках видны швы */ H = innerHeight / S, y0 = Math.max(18, (H - 166) / 4 + 50), row = (n: number) => y0 + n * 24;
+  const btn = (id: string, x: number, n: number, w: number, text: string) => `<button ${id ? `data-p="${id}"` : 'disabled'} style="left:${x}px;top:${row(n)}px;width:${w}px">${esc(text)}</button>`;
+  const icon = (i: number, pic: string, text: string) => `<button disabled title="${esc(text)}" aria-label="${esc(text)}" style="left:${56 + i * 24}px;top:${row(2)}px;width:20px"><img src="${G('sprites/' + pic)}" alt=""></button>`;
+  for (const n of ['', '_highlighted', '_disabled']) pauseEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
+  pauseEl.style.setProperty('--s', String(S)); pauseEl.style.setProperty('--bg', `url("${G('inworld_menu_background')}")`);
+  pauseEl.innerHTML = `<div class="ps"><h1 style="top:${Math.min(40, y0 - 14)}px">${esc(N('menu.game', 'Game Menu'))}</h1>`
+    + btn('back', 0, 0, 204, N('menu.returnToGame', 'Back to Game')) + btn('', 0, 1, 98, N('gui.advancements', 'Advancements')) + btn('', 106, 1, 98, N('gui.stats', 'Statistics'))
+    + icon(0, 'pause_menu/bug', N('menu.reportBugs', 'Report Bugs')) + icon(1, 'pause_menu/social_interactions', N('menu.sendFeedback', 'Give Feedback')) + icon(2, 'friends/friends', N('gui.friends.open', 'Friends')) + icon(3, 'pause_menu/player_reporting', N('menu.playerReporting', 'Player Reporting'))
+    + btn('set', 0, 3, 98, N('menu.options', 'Options...')) + btn('', 106, 3, 98, N('options.worldOptions.button', 'World Options...')) + btn('quit', 0, 4, 204, N('menu.returnToMenu', 'Save and Quit to Title')) + '</div>';
+}
+export function openPause() {
+  if (!walker || walker.life?.dead || !pauseEl.hidden) return;
+  pauseEl.hidden = false; since = performance.now(); hold(true); draw(); flushWorld(); if (document.pointerLockElement) document.exitPointerLock(); // сохранить — тем, на чём встали
+}
+export function closePause() { if (pauseEl.hidden) return; $('set').hidden = true; pauseEl.hidden = true; hold(false); }
+pauseEl.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-p]'); if (!b) return; sound('ui.button.click', .25);
+  if (b.dataset.p === 'back') closePause(); else if (b.dataset.p === 'set') $('setB').click(); else { closePause(); exitWalk(); flushWorld(); }
+});
+pauseEl.addEventListener('contextmenu', e => e.preventDefault());
+/** клавиша при паузе. Esc ещё раз — в игру; то же самое нажатие, что открыло меню, — не в счёт (браузер сначала снимает захват мыши, потом отдаёт клавишу) */
+export function pauseKey(e: KeyboardEvent) {
+  if (/^(Tab|Enter|Space)$/.test(e.code) || !$('set').hidden && e.code !== 'Escape') return void e.stopPropagation();
+  e.stopImmediatePropagation(); if (e.code !== 'F12') e.preventDefault(); if (e.code !== 'Escape' || e.repeat || performance.now() - since < 250) return;
+  if ($('set').hidden) closePause(); else setBack();
+}
+/** в настройках: раздел — к списку разделов, список — закрыть */
+export function setBack() { const box = $('setBox'); box.querySelector<HTMLElement>(box.querySelector('.cats') ? '[data-x]' : '[data-back]')?.click(); }
+/** кадры ненадолго идут: поменяли настройку или размер окна (холст при этом становится пустым) */
+const peek = () => { if (st.paused) st.redraw = performance.now() + 1500; };
+addEventListener('resize', () => { if (!pauseEl.hidden) { draw(); peek(); } });
+for (const t of ['pointerup', 'input', 'keyup']) $('set').addEventListener(t, peek);
