@@ -7,7 +7,7 @@ import { me } from '../client/item/item.ts';
 import { corePerf, world } from '../editor/edit.ts';
 import { landLeft, made } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
-import { bench, cam, dist, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
+import { bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf } from './chunks.ts';
 import { compose } from './cull.ts';
 import { lit } from './lit.ts';
@@ -17,7 +17,7 @@ import { mobs } from './mobs.ts';
 import { prof, sums } from './prof.ts';
 
 const frame = () => new Promise<number>(r => requestAnimationFrame(r)), ms = (v: number) => (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' мс', gl = renderer.getContext(), px = new Uint8Array(4);
-const count = { calls: 0, tris: 0 }, draw = () => { compose(); /* что прячет проверка — в общих сетках */ renderer.render(scene, cam); count.calls = renderer.info.render.calls; count.tris = renderer.info.render.triangles; if (hand.on) { renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } };
+const count = { calls: 0, tris: 0 }, draw = () => { compose(); /* что прячет проверка — в общих сетках */ renderer.render(scene, cam); count.calls = renderer.info.render.calls; count.tris = renderer.info.render.triangles; if (hand.on) drawHand();  };
 const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1];
 /** время кадра: всего и из него — работа процессора; before — перед каждым кадром */
 function time(before?: () => void) {
@@ -40,7 +40,7 @@ export async function runDeep() {
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, back = () => { w.place(at[0], at[1], at[2]); w.yaw = at[3]; w.pitch = at[4]; w.flying = fly; };
   /** обычная игра len мс: кадры и из чего они; move — что делает игрок в долю пути k */
   const play = async (name: string, len: number, move?: (k: number) => void) => {
-    await say(name); prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, t0 = performance.now(); let n = 0, last = await frame(), worst = 0; const start = last, gaps: number[] = [];
+    await say(name); await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, t0 = performance.now(); let n = 0, last = await frame(), worst = 0; const start = last, gaps: number[] = [];
     /** работа страницы по кадрам: чем занят каждый долгий */ const all = () => new Map([...[...sums.on!].map(([k, v]): [string, number] => [k, v.ms]), ['приём земли', made.put], ['приём сеток', jobStats.ms]]), long: [number, string][] = []; let was = all();
     for (;;) { move?.(Math.min(1, (performance.now() - t0) / len)); const now = await frame(); n++; gaps.push(now - last); { const a = all(), gap = now - last; if (gap > 34) { const l = [...a].map(([k, v]): [string, number] => [k, v - (was.get(k) ?? 0)]).filter(e => e[1] >= 1).sort((p, q) => q[1] - p[1]), own = l.reduce((s, e) => s + e[1], 0); long.push([gap, [...l.slice(0, 4).map(([k, v]) => `${k} ${Math.round(v)}`), `ждала ${Math.round(Math.max(0, gap - own))}`].join(', ')]); } was = a; } worst = Math.max(worst, now - last); last = now; if (now - start >= len) break; }
     const s = sums.on, sec = (last - start) / 1000, js = [...s.values()].reduce((a, v) => a + v.ms, 0) / n, sh = sun.castShadow ? s.get('тени+кадр')?.n ?? 0 : 0; sums.on = null;

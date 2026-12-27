@@ -57,6 +57,9 @@ export function animLayer(t: THREE.Texture, levels: { data: Uint8Array }[]) {
     for (let k = 2; w * k <= a.size; k *= 2) lv = [{ data: enlarge(levels[0].data, w, k) }, ...lv];
     const px = a.size * a.size * 4; a.data.set(lv[0].data.subarray(0, px), l * px); a.anim.set(l, lv); }
 }
+/** картинка вдвое меньше — как generateMipmap у sRGB: среднее четырёх точек по яркости света, а не по числам */
+const LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), srgb = (v: number) => Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
+function half(d: Uint8Array, s: number) { const o = new Uint8Array(s * s * 4), w = s * 2; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = (y * 2 * w + x * 2) * 4, j = i + w * 4, k = (y * s + x) * 4; for (let c = 0; c < 3; c++) o[k + c] = srgb((LIN[d[i + c]] + LIN[d[i + 4 + c]] + LIN[d[j + c]] + LIN[d[j + 4 + c]]) / 4); o[k + 3] = Math.round((d[i + 3] + d[i + 7] + d[j + 3] + d[j + 7]) / 4); } return o; }
 // перед кадром: новые слои — только их (texSubImage3D), а не весь массив заново (раньше каждый новый блок в кадре
 // перезаливал все текстуры и пересчитывал мип-карты — на телефоне это рывок). Массив ещё не в видеокарте — целиком
 /** анимированные картинки, что сейчас на экране в кусках мира (cull.ts): остальные не пишем */ export const live = new Set<THREE.Texture>();
@@ -70,8 +73,9 @@ export function flushArr(r: THREE.WebGLRenderer) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     const px = a.size * a.size * 4;
     if (a.todo.length) {
-      for (const l of a.todo) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, a.size, a.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, a.data.subarray(l * px, (l + 1) * px));
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY); a.todo.length = 0;
+      // уменьшенные копии — только новым слоям и сами: generateMipmap пересчитывает весь массив, это до 1024 слоёв по 5 уровней ради одной картинки, и в пути по новой земле так было на каждый новый блок (10–16 мс кадра на компьютере, 2026-12-27)
+      for (const l of a.todo) { let d = a.data.subarray(l * px, (l + 1) * px); for (let m = 0, s = a.size; s >= 1; m++, s >>= 1) { if (m) d = half(d, s); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); } }
+      a.todo.length = 0;
     }
     // кадры анимации: слой и его мип-карты — только этот слой, без пересчёта всего массива
     for (const [l, lv] of a.anim) for (let m = 0, s = a.size; m < lv.length && s >= 1; m++, s >>= 1)
