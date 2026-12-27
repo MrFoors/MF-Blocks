@@ -7,7 +7,7 @@ import { serveMesh } from '../render/meshPort.ts';
 import { pack, unpack } from './tileText.ts';
 import { giveFile, workerFiles } from './workerFiles.ts';
 
-/** земля одним потоком: просьбы — по одной, остальные ждут. Для замера (deep.ts): быстрых ядер на телефоне два, и земля отнимает их у картинки */
+/** земля одним потоком: просьбы — по одной, остальные ждут (когда — решает tiles.ts, lanes) */
 const one = { on: false, out: 0, held: [] as (() => void)[], next() { while (this.held.length && !(this.on && this.out)) this.held.shift()!(); } };
 let world: Promise<Endless>; const files = workerFiles(m => postMessage(m));
 function pool(seed: string, gen: number, n: number, blocks: any, mesh?: MessagePort[]) {

@@ -13,7 +13,7 @@ import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { around, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
-import { bench, applyGfx, cam, controls, dist, view, DESK } from '../render/scene.ts';
+import { applyGfx, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
@@ -57,11 +57,17 @@ async function ask(k: number) {
 /** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => around(home[0], home[1]);
 /** камеру — туда, где стоит игрок: рисуется то, что рядом с ней, а в новом мире она ещё в начале координат */
 export const lookHome = () => { cam.position.set(home[0], 100, home[1]); controls.target.set(home[0], 90, home[1] - 10); };
-let slow = false;
+/** ЗЕМЛЯ ОДНИМ ПОТОКОМ — на телефоне: быстрых ядер там два, и два потока земли отнимали их у картинки. Redmi, по очереди на одном пути: два — 27,2 FPS и 17 % кадров дольше 40 мс, один — 29,7 и 2 % (2026-12-27).
+ *  Второй — пока мир открывается и когда земли нет уже в пределах видимости: игрок быстрее, чем она готовится */
+let one = false, twoAt = 0; export const pair = { /** сколько мс работали оба */ ms: 0 };
+function lanes(at: number[]) {
+  if (DESK.matches || made.lines < 2) return; let d = Infinity; const R = dist() + CH; for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (!world.chunks.has(k)) d = Math.min(d, near(k, at[0], at[1])); }
+  const want = !waiting && d > (one ? dist() : dist() + CH / 2), t = performance.now(); if (!one && twoAt) pair.ms += t - twoAt; twoAt = t; if (want !== one) worker!.postMessage({ slow: one = want });
+}
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
-  if (!worker || Date.now() < rest) return; if (bench.slow !== slow) worker.postMessage({ slow: slow = bench.slow }); const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
-  const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
+  if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
+  lanes(at); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
   if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
