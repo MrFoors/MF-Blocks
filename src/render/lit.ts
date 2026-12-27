@@ -1,11 +1,11 @@
 // Свет в шейдере: одно место для всех освещаемых материалов — блоки, ступеньки, мобы, предметы, рука.
 // Свет лежит объёмной картинкой (lightGrid.ts): небо, блоки и «открыта ли клетка». Точка читает её один раз — в полублоке перед собой, видеокарта
-// усредняет четыре клетки. Глухие в среднее не входят (делим на долю открытых), а доля глухих затеняет угол — то же, что плавный свет игры.
+// усредняет четыре клетки. Глухие в среднее не входят (делим на долю открытых), а доля глухих и прочих полных кубов (листва, лёд) затеняет угол — то же, что плавный свет игры (BlockModelLighter).
 // Солнце и тени — только в свете неба и только днём: у факела и ночью их нет.
 import * as THREE from 'three';
 import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
-const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 0]), 1, 1, 1); none.needsUpdate = true;
+const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, 1); none.needsUpdate = true;
 /** сколько подвижных источников разом (glow.ts) */ export const SOURCES = 8;
 export const lit = {
   none,
@@ -38,10 +38,10 @@ const UNI = `uniform highp vec4 litSrc[${SOURCES}]; uniform int litN; uniform hi
 const LIGHT = (corners: boolean) => `
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
   if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); float lt0 = lh.r + lh.g * 256. + litMin, ld = max(0., lt0 + lh.b - float(lq.y));
-    lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 0.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
+    lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 1.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
   vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
   for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
-  vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
+  vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
 const HAZE = `
   vec4 haze = vec4(fogColor, smoothstep(fogNear, fogFar, vFogDepth));
