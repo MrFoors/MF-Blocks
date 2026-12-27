@@ -13,7 +13,7 @@ import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { around, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
-import { applyGfx, cam, controls, dist, view, DESK } from '../render/scene.ts';
+import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
@@ -64,6 +64,7 @@ function lanes(at: number[]) {
   if (DESK.matches || made.lines < 2) return; let d = Infinity; const R = dist() + CH; for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (!world.chunks.has(k)) d = Math.min(d, near(k, at[0], at[1])); }
   const want = !waiting && d > (one ? dist() : dist() + CH / 2), t = performance.now(); if (!one && twoAt) pair.ms += t - twoAt; twoAt = t; if (want !== one) worker!.postMessage({ slow: one = want });
 }
+/** сколько кусков сейчас создаётся */ export const making = () => busy;
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
   if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
@@ -71,7 +72,7 @@ function pump() {
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
   if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
-    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
+    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.includes(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
       const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
     if (best < 0) return; asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
 }

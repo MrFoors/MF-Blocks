@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import { $ } from '../client/text.ts';
 import { me } from '../client/item/item.ts';
-import { corePerf, world } from '../editor/edit.ts';
+import { corePerf, sendPause, world } from '../editor/edit.ts';
 import { ckXZ } from '../core/world/world.ts';
-import { landLeft, made, pair } from '../client/tiles.ts';
+import { landLeft, made, making, pair } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
 import { MAXR, even, shown, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf, slabCache } from './chunks.ts';
@@ -62,12 +62,12 @@ const footer = (at: number[]) => { const heap = (performance as any).memory?.use
   return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
 async function measure(out: string[], name: string, len: number, move?: (k: number) => void) {
   const sent = meter(), g0 = { ...ground }; try {
-  await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, pair0 = pair.ms, t0 = performance.now(); let n = 0, ticks = 0, last = await frame(), worst = 0, seen = shown.n; const full0 = shown.full, lag0 = shown.lag, lags0 = shown.lags; const start = last, gaps: number[] = [];
+  await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, pair0 = pair.ms, read0 = made.read, t0 = performance.now(); let n = 0, ticks = 0, last = await frame(), worst = 0, seen = shown.n; const full0 = shown.full, lag0 = shown.lag, lags0 = shown.lags; const start = last, gaps: number[] = [];
   /** работа страницы по кадрам: чем занят каждый долгий */ const all = () => new Map([...[...sums.on!].map(([k, v]): [string, number] => [k, v.ms]), ['приём земли', made.put], ['приём сеток', jobStats.ms]]), long: [number, string][] = []; let was = all();
   /** что ушло видеокарте и чего она ждала: сколько тактов занята, КБ, программ */ const load0 = () => [ticks, shown.full, [...sent.by.values()].reduce((a, o) => a + o.kb, 0), ground.grow / 1024, renderer.info.programs?.length ?? 0]; let had = load0();
   for (;;) { move?.(Math.min(1, (performance.now() - t0) / len)); const now = await frame(); ticks++; if (shown.n === seen) { if (now - start >= len) break; continue; } seen = shown.n; n++; gaps.push(now - last); { const a = all(), gap = now - last, h = load0(), [tk, full, kb, grow, prog] = h.map((v, i) => v - had[i]); had = h; if (gap > 34) { const l = [...a].map(([k, v]): [string, number] => [k, v - (was.get(k) ?? 0)]).filter(e => e[1] >= 1).sort((p, q) => q[1] - p[1]), own = l.reduce((s, e) => s + e[1], 0); long.push([gap, [...l.slice(0, 4).map(([k, v]) => `${k} ${Math.round(v)}`), `ждала ${Math.round(Math.max(0, gap - own))} (тактов ${tk}, видеокарта занята ${full}; ушло ${Math.round(kb)} КБ${grow > 1 ? `, рост буферов ${Math.round(grow)} КБ` : ''}${prog > 0 ? `, новых программ ${prog}` : ''})`].join(', ')]); } was = a; } worst = Math.max(worst, now - last); last = now; if (now - start >= len) break; }
   const s = sums.on, sec = (last - start) / 1000, js = [...s.values()].reduce((a, v) => a + v.ms, 0) / n, sh = sun.castShadow ? s.get('тени+кадр')?.n ?? 0 : 0; sums.on = null;
-  out.push(`■ ${name}: ${(n / sec).toFixed(1)} FPS, кадр ${ms(mid(gaps))}, худший ${ms(worst)}`, `  тактов экрана ${(ticks / sec).toFixed(0)} в секунду, из них пропущено, потому что видеокарта занята, ${Math.round((shown.full - full0) / ticks * 100)}%; кадр готов через ${ms((shown.lag - lag0) / Math.max(1, shown.lags - lags0))}${even.step && !bench.on ? `; ровный шаг ${Math.round(1000 / even.step)} FPS` : ''}`, `  страница считает ${ms(js)} на кадр; тени перерисованы ${sh} из ${n} кадров; новых кусков земли ${made.n - made0}`,
+  out.push(`■ ${name}: ${(n / sec).toFixed(1)} FPS, кадр ${ms(mid(gaps))}, худший ${ms(worst)}`, `  тактов экрана ${(ticks / sec).toFixed(0)} в секунду, из них пропущено, потому что видеокарта занята, ${Math.round((shown.full - full0) / ticks * 100)}%; кадр готов через ${ms((shown.lag - lag0) / Math.max(1, shown.lags - lags0))}${even.step && !bench.on && !bench.fed ? `; ровный шаг ${Math.round(1000 / even.step)} FPS` : ''}`, `  страница считает ${ms(js)} на кадр; тени перерисованы ${sh} из ${n} кадров; новых кусков земли ${made.n - made0}, готовых ${made.read - read0}`,
     '  ' + [...s].sort((a, b) => b[1].ms - a[1].ms).filter(e => e[1].max >= 2).slice(0, 6).map(([k, v]) => `${k} ${ms(v.ms / n)} (до ${Math.round(v.max)})`).join(', '));
   { const tact = 1000 / (ticks / sec), l = new Map<number, number>(); for (const g of gaps) { const k = Math.min(6, Math.max(1, Math.round(g / tact))); l.set(k, (l.get(k) ?? 0) + 1); } out.push('  кадр держится на экране: ' + [...l].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k === 6 ? '6 тактов и больше' : k + (k === 1 ? ' такт' : k < 5 ? ' такта' : ' тактов')} — ${Math.round(v / n * 100)}%`).join(', ')); }
   out.push('  видеокарте за кадр: ' + [...sent.by].map(([k, o]) => `${k} ${(o.n / n).toFixed(1)} раза, ${Math.round(o.kb / n)} КБ, ${ms(o.ms / n)} (до ${Math.round(o.max)})`).join('; '), `  земля за кадр: вершины ${Math.round((ground.land - g0.land) / 1024 / n)} КБ, порядок граней ${Math.round((ground.order - g0.order) / 1024 / n)} КБ, рост буферов ${Math.round((ground.grow - g0.grow) / 1024 / n)} КБ`);
@@ -88,14 +88,16 @@ function report(out: string[]) {
 /** тап по счётчику FPS: какую проверку */
 export function askCheck() {
   if (bench.on || roaming || !me.w) return; const box = $('bench'); box.onclick = null; box.classList.remove('deep', 'walk'); box.textContent = 'Проверка скорости\n'; box.hidden = false;
-  for (const [name, f] of [['Поиграть самому, 30 секунд', runWalk], ['Полная, 1–2 минуты, сама', runDeep], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
+  for (const [name, f] of [['Поиграть самому, 30 секунд', () => runWalk()], ['Как на сервере, 30 секунд', () => runWalk(true)], ['Полная, 1–2 минуты, сама', runDeep], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
 }
 let roaming = false;
 /** игрок играет как обычно, проверка только записывает (просил пользователь 2026-12-27: в полной управление отключено, а без касаний телефон снижает частоту экрана) */
-async function runWalk() {
+/** fed — телефон только рисует: ядро стоит (мобы, вода, механизмы), земля — готовая, с устройства, как если бы её прислал сервер. Вопрос пользователя 2026-12-27: пойдёт ли на сервере быстрее */
+async function runWalk(fed = false) {
   const w = me.w; if (bench.on || roaming || !w) return; roaming = true; const box = $('bench'), out: string[] = [], LEN = 30000; let way = 0, x = w.x, z = w.z, sec = -1; box.classList.add('walk');
-  try { await measure(out, 'Играешь сам', LEN, k => { way += Math.hypot(w.x - x, w.z - z); x = w.x; z = w.z; const s = Math.ceil(LEN / 1000 * (1 - k)); if (s !== sec) box.textContent = `Играй как обычно: ходи, смотри вокруг, ломай. Ещё ${sec = s} с`; }); out.push(`  пройдено ${Math.round(way)} блоков, чёткость ${Math.round(renderer.getPixelRatio() / MAXR * 100)}%`, ...footer([w.x, w.y, w.z])); }
-  catch (e) { out.push('Ошибка: ' + ((e as Error)?.message ?? e)); } finally { sums.on = null; void corePerf(); roaming = false; }
+  try { if (fed) { bench.fed = true; sendPause(true); for (let i = 0; making() && i < 40; i++) { box.textContent = 'Подожди, доделывается земля…'; await new Promise(r => setTimeout(r, 250)); } }
+    await measure(out, fed ? 'Как на сервере' : 'Играешь сам', LEN, k => { way += Math.hypot(w.x - x, w.z - z); x = w.x; z = w.z; const s = Math.ceil(LEN / 1000 * (1 - k)); if (s !== sec) box.textContent = `${fed ? 'Лети назад, где уже был. Блоки не трогай: мир стоит' : 'Играй как обычно: ходи, смотри вокруг, ломай'}. Ещё ${sec = s} с`; }); out.push(`  пройдено ${Math.round(way)} блоков, чёткость ${Math.round(renderer.getPixelRatio() / MAXR * 100)}%`, ...footer([w.x, w.y, w.z])); }
+  catch (e) { out.push('Ошибка: ' + ((e as Error)?.message ?? e)); } finally { sums.on = null; void corePerf(); if (fed) { bench.fed = false; sendPause(false); } roaming = false; }
   report(out);
 }
 let stop = false;
