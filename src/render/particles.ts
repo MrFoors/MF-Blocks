@@ -20,7 +20,7 @@ import { fluidOf } from '../core/world/fluid.ts';
 import { above, hangs } from '../core/world/drip.ts';
 import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
-import { scene, frameHooks, cam, wake } from './scene.ts';
+import { scene, renderer, frameHooks, cam, wake } from './scene.ts';
 import { RING, powers } from '../core/world/shelves.ts';
 import { openLid } from './lids.ts';
 import { corner, foodOn } from './roast.ts';
@@ -32,8 +32,8 @@ import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts'
 
 type Kind = 'terrain' | /** испытание: рассадник увидел игрока (обычный, зловещий), нить от хранилища, под висящим предметом, знак */ 'detect' | 'detect_omen' | 'link' | 'hang' | 'omen' | /** гейзер: струя, пар у воды, клуб; газ и пузырьки активной серы */ 'plume' | 'steam' | 'puff' | 'gas' | 'fizz' | /** скалк растёт: заряд, кончился, душа над катализатором */ 'charge' | 'charge_pop' | 'soul' | /** крик крикуна */ 'shriek' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
   | /** светлячок */ 'firefly' | /** ракета: искра, вспышка */ 'spark' | 'flash' | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | /** буква от книжной полки */ 'rune' | /** ракушка к морскому источнику */ 'nautilus' | 'wake' | 'crit' | /** искры чар при ударе */ 'magic' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'wax' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'totem' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
-/** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
-type P = { /** цвет за жизнь меняется: с какого на какой */ turn?: [number[], number[]], /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
+/** картинка tex (cut — только её четверть с этого места: крошки), цвет c, прозрачность op (дым костра) */
+type P = { /** цвет за жизнь меняется: с какого на какой */ turn?: [number[], number[]], /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, tex: THREE.Texture, cut?: number[], c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
 /** render/conduit.ts */ export const conduitHook = { set: (_: number[]) => { } };
 const list: P[] = [], MAX = 3000; // ponytail: в игре до 16384 частиц
@@ -67,38 +67,47 @@ function baseVel(xa: number, ya: number, za: number) {
   let xd = xa + (r() * 2 - 1) * .4, yd = ya + (r() * 2 - 1) * .4, zd = za + (r() * 2 - 1) * .4; const sp = (r() + r() + 1) * .15, dd = Math.hypot(xd, yd, zd) || 1;
   return [xd / dd * sp * .4, yd / dd * sp * .4 + .1, zd / dd * sp * .4];
 }
-function add(p: Omit<P, 's' | 'xo' | 'yo' | 'zo' | 'age' | 'stopped' | 'onGround'>, mat?: THREE.SpriteMaterial) {
-  if (list.length >= MAX) return;
-  const s = mat ? new THREE.Sprite(mat) : null; list.push({ ...p, s, xo: p.x, yo: p.y, zo: p.z, age: 0, stopped: false, onGround: false });
-  if (s) { s.userData.c = s.material.color.clone(); s.position.set(p.x - .5, p.y - .5, p.z - .5); s.scale.setScalar(0); group.add(s); }
+function add(p: Omit<P, 'xo' | 'yo' | 'zo' | 'age' | 'stopped' | 'onGround'>) {
+  if (list.length < MAX) list.push({ ...p, xo: p.x, yo: p.y, zo: p.z, age: 0, stopped: false, onGround: false });
 }
-// ─── ПАЧКАМИ: одна картинка — один вызов отрисовки (взрыв — сотни частиц, спрайтами телефон бы не потянул) ───
-const CAP = 1024, quad = new THREE.PlaneGeometry(1, 1), packs = new Map<THREE.Texture, THREE.InstancedMesh>(); // ponytail: больше 1024 с одной картинкой — лишние не видны
-function pack(t: THREE.Texture, fade: boolean) { // картинки прозрачных (big_smoke) — только у них: ключ — картинка
-  let m = packs.get(t); if (m) return m;
-  const mat = new THREE.MeshBasicMaterial({ map: t, alphaTest: .1, side: THREE.DoubleSide }); let geo = quad;
-  if (fade) { // прозрачность — у каждой своя (атрибут op)
-    geo = quad.clone(); geo.setAttribute('op', new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1)); mat.transparent = true; mat.depthWrite = false; mat.alphaTest = .005;
-    mat.onBeforeCompile = h => { h.vertexShader = 'attribute float op; varying float vOp;\n' + h.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp = op;');
-      h.fragmentShader = 'varying float vOp;\n' + h.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= vOp;\n#include <alphatest_fragment>'); };
-  }
-  m = new THREE.InstancedMesh(geo, mat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
-  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; group.add(m); packs.set(t, m); return m;
+// ─── ОДНИМ ЛИСТОМ: все картинки частиц — на общем листе, поэтому хватает двух команд видеокарте: сплошные и прозрачные. Раньше — по команде на картинку, а крошка сломанного блока — каждая своей ───
+const SHEET = 1024, sheet = new THREE.DataTexture(new Uint8Array(SHEET * SHEET * 4), SHEET, SHEET); sheet.colorSpace = THREE.SRGBColorSpace; sheet.needsUpdate = true;
+/** где на листе картинка: u, v, ширина, высота (доли листа) */ const cells = new Map<object, number[]>(); let sx = 0, sy = 0, row = 0;
+/** место картинки; новая кладётся рядами. null — лист полон */
+function cellOf(t: THREE.Texture): number[] | null {
+  const im = (t as any).image as { data: Uint8Array, width: number, height: number }; let c = cells.get(im); if (c) return c;
+  let k = 1; while (Math.max(im.width, im.height) / k > SHEET / 2) k *= 2; const w = Math.max(1, im.width / k | 0), h = Math.max(1, im.height / k | 0); // у крупного ресурспака лента кадров выше листа — берём каждую k-ю точку
+  if (sx + w > SHEET) { sx = 0; sy += row; row = 0; } if (sy + h > SHEET) return null;
+  const src = new Uint32Array(im.data.buffer, im.data.byteOffset, im.width * im.height), all = new Uint32Array(sheet.image.data.buffer as ArrayBuffer), part = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) all[(sy + y) * SHEET + sx + x] = part[y * w + x] = src[y * k * im.width + x * k];
+  const one = new THREE.DataTexture(new Uint8Array(part.buffer), w, h); renderer.copyTextureToTexture(new THREE.Vector2(sx, sy), one, sheet); // только эта картинка, а не весь лист
+  cells.set(im, c = [sx / SHEET, sy / SHEET, w / SHEET, h / SHEET]); sx += w; row = Math.max(row, h); return c;
 }
+function pack(soft: boolean) {
+  const geo = new THREE.PlaneGeometry(1, 1), mat = new THREE.MeshBasicMaterial({ map: sheet, side: THREE.DoubleSide, alphaTest: soft ? .005 : .1, transparent: soft, depthWrite: !soft });
+  geo.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)); geo.setAttribute('op', new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1));
+  mat.onBeforeCompile = h => { h.vertexShader = 'attribute vec4 cell; attribute float op; varying float vOp;\n' + h.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = cell.xy + uv * cell.zw; vOp = op;');
+    h.fragmentShader = 'varying float vOp;\n' + h.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= vOp;\n#include <alphatest_fragment>'); };
+  const m = new THREE.InstancedMesh(geo, mat, MAX); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); m.frustumCulled = false; m.count = 0; group.add(m);
+  const bufs: [THREE.InstancedBufferAttribute, number][] = [[m.instanceMatrix, 16], [m.instanceColor, 3], [geo.attributes.cell as THREE.InstancedBufferAttribute, 4], [geo.attributes.op as THREE.InstancedBufferAttribute, 1]]; for (const [b] of bufs) b.setUsage(THREE.DynamicDrawUsage); return { m, bufs };
+}
+const packs = [pack(false), pack(true)];
 const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
 // сколько частица светит сама (getLightCoords): эти — всегда в полную силу; огонь и искры — всё ярче с возрастом, портал — под конец; остальные темнеют вместе с местом
 /** FireflyParticle.getFadeAmount: разгорается и гаснет */ const fade = (t: number, up: number, down: number) => t >= 1 - up ? (1 - t) / up : t <= down ? t / down : 1;
 const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple', 'shriek', 'charge', 'charge_pop', 'soul']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; if (p.k === 'firefly') return 15 * fade(Math.min(1, s), .1, .3); return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' || (p.k === 'rune' || p.k === 'nautilus') ? s ** 4 * 15 : 0; };
-function drawPacks(a: number) {
-  for (const m of packs.values()) m.count = 0;
+function drawPacks(a: number, again = false) {
+  for (const { m } of packs) m.count = 0; const EPS = .01 / SHEET; // чуть внутрь края: соседняя картинка не заденет
   BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
-  for (const p of list) { if (!p.tex || p.sp?.twinkle && p.age >= p.life / 3 && Math.floor((p.age + p.life) / 3) % 2) continue; const m = pack(p.tex, p.op !== undefined), i = m.count; if (i >= CAP) continue; m.count++; if (p.op !== undefined) (m.geometry.attributes.op.array as Float32Array)[i] = p.op;
+  for (const p of list) { if (p.sp?.twinkle && p.age >= p.life / 3 && Math.floor((p.age + p.life) / 3) % 2) continue;
+    const at = cellOf(p.tex); if (!at) { if (again) continue; cells.clear(); sx = sy = row = 0; return drawPacks(a, true); } // лист полон — кладём заново только то, что нужно сейчас
+    const { m, bufs } = packs[p.op === undefined ? 0 : 1], i = m.count++, uv = bufs[2][0].array, o = p.cut ?? [p.tex.offset.x, p.tex.offset.y], w = p.cut ? .25 : p.tex.repeat.x, h = p.cut ? .25 : p.tex.repeat.y; bufs[3][0].array[i] = p.op ?? 1;
+    uv[i * 4] = at[0] + o[0] * at[2] + EPS; uv[i * 4 + 1] = at[1] + o[1] * at[3] + EPS; uv[i * 4 + 2] = w * at[2] - 2 * EPS; uv[i * 4 + 3] = h * at[3] - 2 * EPS;
     const e = m.instanceMatrix.array, c = m.instanceColor!.array, j = i * 16, q = size(p, a) * 2;
     e[j] = BX.x * q; e[j + 1] = BX.y * q; e[j + 2] = BX.z * q; e[j + 4] = BY.x * q; e[j + 5] = BY.y * q; e[j + 6] = BY.z * q; e[j + 8] = BZ.x * q; e[j + 9] = BZ.y * q; e[j + 10] = BZ.z * q; if (p.k === 'shriek') { e[j] = q; e[j + 1] = e[j + 2] = e[j + 4] = e[j + 8] = 0; e[j + 5] = q * .5; e[j + 6] = q * -.866; e[j + 9] = q * .866; e[j + 10] = q * .5; } // кольцо лежит наклонно (ShriekParticle)
     e[j + 12] = p.xo + (p.x - p.xo) * a - .5; e[j + 13] = p.yo + (p.y - p.yo) * a - .5; e[j + 14] = p.zo + (p.z - p.zo) * a - .5; e[j + 15] = 1;
     const l = shineAt(e[j + 12], e[j + 13], e[j + 14], own(p, a)); c[i * 3] = p.c[0] * l[0]; c[i * 3 + 1] = p.c[1] * l[1]; c[i * 3 + 2] = p.c[2] * l[2]; }
-  for (const m of packs.values()) { m.visible = m.count > 0; if (!m.count) continue; // на видеокарту — только занятая часть
-    for (const [b, n] of [[m.instanceMatrix, 16], [m.instanceColor!, 3], ...(m.geometry.attributes.op ? [[m.geometry.attributes.op, 1]] : [])] as [THREE.InstancedBufferAttribute, number][]) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } }
+  for (const { m, bufs } of packs) { m.visible = m.count > 0; if (m.count) for (const [b, n] of bufs) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } } // на видеокарту — только занятая часть
 }
 for (const k of ['detect', 'detect_omen', 'link', 'hang'] as Kind[]) FULL.add(k);
 /** частица вида k в точке (координаты игры) со скоростью xa, ya, za (как level.addParticle) */
@@ -267,10 +276,9 @@ export function sprintDust(x: number, y: number, z: number, v: number[], w = .6)
 // сила 0.2, размер ×0.6). Текстура — #particle модели, кусочек ¼ в случайном месте, цвет × 0.6 (листва — своей окраски), тяжесть 1
 async function crumb(state: string, x: number, y: number, z: number, xa: number, ya: number, za: number, power = 1, scale = 1) {
   const t = mc.READY.get(state) || await mc.template(state).catch(() => null); if (!t?.particle || list.length >= MAX) return;
-  const tx = (await tex(t.particle)).clone(); const uo = r() * 3, vo = r() * 3; tx.repeat.set(.25, .25); tx.offset.set(uo / 4, 1 - (vo + 1) / 4); tx.needsUpdate = true;
+  const tx = await tex(t.particle), tint = new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6);
   let [xd, yd, zd] = baseVel(xa, ya, za); xd *= power; yd = (yd - .1) * power + .1; zd *= power; // setPower
-  add({ k: 'terrain', tex: null, c: [], frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
-    new THREE.SpriteMaterial({ map: tx, color: new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6), alphaTest: .1 }));
+  add({ k: 'terrain', tex: tx, cut: [r() * .75, .75 - r() * .75], op: tx.userData.alpha === 2 ? 1 : undefined, c: tint.toArray(), frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false });
 }
 /** цветная искра взрыва ракеты */
 export function spark(x: number, y: number, z: number, xa: number, ya: number, za: number, color: number, fade?: number, trail = false, twinkle = false) { const n = list.length; particle('spark', x, y, z, xa, ya, za, rgb(color)); if (list.length > n) list[n].sp = { trail, twinkle, fade: fade === undefined ? undefined : rgb(fade) }; }
@@ -283,8 +291,8 @@ export async function eatParticles(item: string, x: number, y: number, z: number
   const base = await foodTex(item).catch(() => null); if (!base) return; const P = -pitch * Math.PI / 180, Y = -yaw * Math.PI / 180;
   const turn = (v: number[]) => { const c = Math.cos(P), s = Math.sin(P), a = [v[0], v[1] * c + v[2] * s, v[2] * c - v[1] * s], c2 = Math.cos(Y), s2 = Math.sin(Y); return [a[0] * c2 + a[2] * s2, a[1], a[2] * c2 - a[0] * s2]; };
   for (let i = 0; i < n && list.length < MAX; i++) {
-    const d = turn([(r() - .5) * .1, r() * .1 + .1, 0]), p = turn([(r() - .5) * .3, -r() * .6 - .3, .6]), b = baseVel(0, 0, 0), tx = base.clone(); tx.repeat.set(.25, .25); tx.offset.set(r() * 3 / 4, r() * 3 / 4); tx.needsUpdate = true;
-    add({ k: 'terrain', tex: null, c: [], frames: null, x: x + p[0], y: y + p[1], z: z + p[2], xd: b[0] * .1 + d[0], yd: b[1] * .1 + d[1] + .05, zd: b[2] * .1 + d[2], life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5), grav: 1, fric: .98, phys: true, speedUp: false }, new THREE.SpriteMaterial({ map: tx, alphaTest: .1 })); // BreakingItemParticle
+    const d = turn([(r() - .5) * .1, r() * .1 + .1, 0]), p = turn([(r() - .5) * .3, -r() * .6 - .3, .6]), b = baseVel(0, 0, 0);
+    add({ k: 'terrain', tex: base, cut: [r() * .75, r() * .75], op: base.userData.alpha === 2 ? 1 : undefined, c: [1, 1, 1], frames: null, x: x + p[0], y: y + p[1], z: z + p[2], xd: b[0] * .1 + d[0], yd: b[1] * .1 + d[1] + .05, zd: b[2] * .1 + d[2], life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5), grav: 1, fric: .98, phys: true, speedUp: false }); // BreakingItemParticle
   }
 }
 const shapeOf = (state: string) => info(state)?.outline?.length ? info(state)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
@@ -437,7 +445,7 @@ function collide(x: number, y: number, z: number, xa: number, ya: number, za: nu
 const wetAt = (x: number, y: number, z: number, t = 'water') => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = fluidOf(at(X, Y, Z)); if (f?.t !== t) return 0; return fluidOf(at(X, Y + 1, Z))?.t === t ? 1 : f.a / 9; };
 let eyeInWater = false;
 function tick() {
-  const kill = (i: number) => { const p = list[i]; if (p.s) { group.remove(p.s); p.s.material.map?.dispose(); p.s.material.dispose(); } const z = list.pop()!; if (z !== p) list[i] = z; };
+  const kill = (i: number) => { const p = list[i], z = list.pop()!; if (z !== p) list[i] = z; };
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i], drip = p.k.startsWith('drip_'); p.xo = p.x; p.yo = p.y; p.zo = p.z;
     if (p.age++ >= p.life) { kill(i); if (drip) particle(p.k === 'drip_water' ? 'fall_water' : p.k === 'drip_honey' ? 'fall_honey' : 'fall_lava', p.x, p.y, p.z, p.xd, p.yd, p.zd); continue; }
@@ -497,7 +505,7 @@ const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
 let acc = 0, last = performance.now();
 frameHooks.push(Object.assign(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }
-  const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); const q = p.s.position, l = shineAt(q.x, q.y, q.z), c = p.s.userData.c; p.s.material.color.setRGB(c.r * l[0], c.g * l[1], c.b * l[2]); }
+  const a = acc / 50;
   drawPacks(a);
   return list.length > 0 || showing() || shrieks.length > 0 || booms.length > 0 || gusts.length > 0 || totems.length > 0;
 }, { tag: 'частицы' }));
