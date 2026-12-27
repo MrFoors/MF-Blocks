@@ -6,9 +6,12 @@ import { cam, controls, gfx } from '../render/scene.ts';
 
 let ctx: AudioContext | null = null;
 // звук браузер разрешает только после касания или клавиши; свернул — молчим
-const wakeAudio = () => { if (!ctx) { const A = globalThis.AudioContext; if (!A) return; ctx = new A({ latencyHint: 'interactive' }); } if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
+let still = false; /** звуки меню на паузе — отдельно: остальные замерли */ let menuCtx: AudioContext | null = null;
+/** пауза: звуки и пластинки замирают на месте, потом идут дальше */
+export function hushed(on: boolean) { still = on; if (document.hidden) return; for (const d of discs.values()) if (d) on ? d.el.pause() : d.el.play().catch(() => {}); if (on) ctx?.suspend().catch(() => {}); else { menuCtx?.suspend().catch(() => {}); ctx?.resume().catch(() => {}); } }
+const wakeAudio = () => { if (still) return; if (!ctx) { const A = globalThis.AudioContext; if (!A) return; ctx = new A({ latencyHint: 'interactive' }); } if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wakeAudio, true); // pointerup: на телефоне касание считается жестом, когда палец отпущен
-document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend().catch(() => {}); else if (ctx) ctx.resume().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend().catch(() => {}); else if (ctx && !still) ctx.resume().catch(() => {}); });
 
 const bufs = new Map<string, Promise<AudioBuffer | null>>(), ready = new Set<string>();
 const load = (n: string) => { let b = bufs.get(n); if (!b) { bufs.set(n, b = mc.soundFile(n).then(a => a && ctx ? ctx.decodeAudioData(a) : null).catch(() => null)); b.then(v => { if (v) ready.add(n); else bufs.delete(n); }); } return b; }; // не вышло — в следующий раз ещё раз
@@ -33,7 +36,7 @@ let voices = 0; const VOICES = 48; // ponytail: одновременно не б
 export const tri = () => Math.random() - Math.random();
 /** звук: событие, громкость, высота, где (координаты сцены; нет — у самого игрока, без затухания) */
 export async function sound(ev: string, volume = 1, pitch = 1, at?: number[]) {
-  const master = gfx.vol ?? 1; if (!ctx || !master || document.hidden || voices >= VOICES || ev === 'intentionally_empty' || at && !hear(at, Math.max(volume, 1) * 16)[0]) return; // далеко — и не качаем
+  const master = gfx.vol ?? 1; if (!ctx || still && at || !master || document.hidden || voices >= VOICES || ev === 'intentionally_empty' || at && !hear(at, Math.max(volume, 1) * 16)[0]) return; // далеко — и не качаем
   const t0 = performance.now();
   try {
     const l = await sounds(ev); if (!l.length) return;
@@ -41,10 +44,11 @@ export async function sound(ev: string, volume = 1, pitch = 1, at?: number[]) {
     let s = pick(l); if (!ready.has(s.name)) { load(s.name); const have = l.filter(e => ready.has(e[0].name)); if (have.length) s = pick(have); } // этот ещё качается — пока другой вариант того же звука
     const b = await load(s.name);
     if (!b || !ctx || performance.now() - t0 > 400) return; // впервые качается дольше 0,4 с — уже не к месту; в следующий раз прозвучит
-    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = b; src.playbackRate.value = Math.max(.5, Math.min(2, pitch * s.pitch));
+    if (still) { menuCtx ??= new AudioContext(); menuCtx.resume().catch(() => {}); }
+    const out = still ? menuCtx! : ctx, src = out.createBufferSource(), g = out.createGain(); src.buffer = b; src.playbackRate.value = Math.max(.5, Math.min(2, pitch * s.pitch));
     const v = volume * s.volume; g.gain.value = Math.max(0, Math.min(1, v)) * master; src.connect(g);
-    if (at) { const p = ctx.createStereoPanner(), [k, side] = hear(at, Math.max(v, 1) * s.far); if (!k) return; g.gain.value *= k; p.pan.value = side; g.connect(p); p.connect(ctx.destination); }
-    else g.connect(ctx.destination);
+    if (at) { const p = out.createStereoPanner(), [k, side] = hear(at, Math.max(v, 1) * s.far); if (!k) return; g.gain.value *= k; p.pan.value = side; g.connect(p); p.connect(out.destination); }
+    else g.connect(out.destination);
     voices++; src.onended = () => { voices--; };
     src.start();
   } catch { /* звук — не повод что-то ломать */ }
@@ -75,7 +79,7 @@ export async function playDisc(k: string, ev: string, at: number[]) {
   } catch { if (turn.get(k) === mine) stopDisc(k); }
 }
 const turn = new Map<string, object>(); // какая пластинка вставлена последней — пока качалась, могли сменить
-document.addEventListener('visibilitychange', () => { for (const d of discs.values()) if (d) document.hidden ? d.el.pause() : d.el.play().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { for (const d of discs.values()) if (d) document.hidden || still ? d.el.pause() : d.el.play().catch(() => {}); });
 /** другой мир — тишина */
 export function hush() { for (const k of [...discs.keys()]) stopDisc(k); for (const k of [...loops.keys()]) stopLoop(k); }
 

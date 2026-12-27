@@ -163,6 +163,7 @@ export type Action =
   | { t: 'bonemeal', k: string }
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
   | { t: 'apply', changes: Change[], hand?: boolean } // hand — игрок положил/забрал в окне (Container.setItem), а не загрузка данных (/data, вставка)
+  | /** меню паузы: мир стоит */ { t: 'pause', on: boolean }
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }

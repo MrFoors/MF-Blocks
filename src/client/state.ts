@@ -20,6 +20,7 @@ OWN.add('mfb-bed'); // точка возрождения (bed.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 export const st = {
+  /** пауза: с какого мига (performance.now); 0 — игра идёт */ paused: 0, /** сколько мс всего простояли */ stood: 0, /** при паузе рисовать кадры до этого мига */ redraw: 0,
   stream: null as null | { name: string, y0: number, edited: number[] }, // открыт весь мир Minecraft (editor/stream.ts)
   rebuilt: false, // была пересборка в эту секунду (для авто-чёткости)
   lang: store.get('mfb-lang') || (nav === 'uk' ? 'uk' : nav === 'ru' ? 'ru' : 'en'),
@@ -39,3 +40,5 @@ export const st = {
   brush: (() => { try { return fixBrush(JSON.parse(store.get('mfb-brush'))); } catch { return fixBrush(null); } })() as Brush, // текущая кисть (копия, её крутят в настройках кисти)
 };
 st.cur = st.hotbar[0];
+/** часы игры на странице: на паузе стоят, после неё не прыгают */
+export const gameNow = () => (st.paused || performance.now()) - st.stood;

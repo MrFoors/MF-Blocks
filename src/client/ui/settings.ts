@@ -1,5 +1,6 @@
 import '../../editor/hold.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
+import { closePause } from './pause.ts';
 import { st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
 import { Gfx, applyGfx, gfx } from '../../render/scene.ts';
@@ -140,7 +141,7 @@ $('set').onclick = async e => {
   if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; view = 'set'; return; }
   if (b?.hasAttribute('data-back')) { if (view === 'set') { $('set').hidden = true; menu.hidden = false; } else { view = view === 'conf' ? 'packs' : 'set'; showSet(); } return; } // назад — на уровень выше
   if (!b) return;
-  if (b.hasAttribute('data-bench')) { $('set').hidden = true; view = 'set'; (await import('../../render/bench.ts')).runBench(); return; }
+  if (b.hasAttribute('data-bench')) { $('set').hidden = true; closePause(); view = 'set'; (await import('../../render/bench.ts')).runBench(); return; }
   if (b.dataset.cat) { view = b.dataset.cat === 'pkTitle' ? 'packs' : 'cat:' + b.dataset.cat; return showSet(); } // раздел (ресурспаки — сразу их список)
   const pk = b.dataset.pk;
   if (pk) {

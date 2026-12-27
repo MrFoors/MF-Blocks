@@ -104,6 +104,7 @@ export const coreHooks: { // по одному в строке — чаты до
   hook?: (id: number | null, wear: number) => void,
   fx?: (list: Fx[]) => void,
 } = {};
+/** остановить мир: ядро не тикает, пока не отпустят; время паузы не навёрстывается */ export const sendPause = (on: boolean) => send({ t: 'pause', on });
 export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
@@ -198,7 +199,7 @@ function disc(k: string, d: any) {
   const id: string | undefined = typeof d?.ticks_since_song_started === 'number' ? d.RecordItem?.id : undefined, was = spinning.get(k); if (id === was) return; if (id) { spinning.set(k, id); playDisc(k, discSound(id), P(k)); } else { spinning.delete(k); stopDisc(k); }
 }
 /** над играющим проигрывателем раз в секунду — нота случайного цвета (JukeboxSongPlayer.spawnMusicParticles) */
-setInterval(() => { if (!document.hidden) for (const k of spinning.keys()) { const [x, y, z] = P(k); sparks.note?.(x + .5, y + 1.2, z + .5, Math.floor(Math.random() * 4) / 24); } }, 1000);
+setInterval(() => { if (!document.hidden && !st.paused) for (const k of spinning.keys()) { const [x, y, z] = P(k); sparks.note?.(x + .5, y + 1.2, z + .5, Math.floor(Math.random() * 4) / 24); } }, 1000);
 /** попугай танцует, пока играет пластинка рядом (setRecordPlayingNearby): доиграла — остановится */
 sparks.disco = (x, y, z) => [...spinning.keys()].some(k => { const [X, Y, Z] = k.split(',').map(Number); return (X + .5 - x) ** 2 + (Y + .5 - y) ** 2 + (Z + .5 - z) ** 2 < 11.9716; });
 // ответы ядра
