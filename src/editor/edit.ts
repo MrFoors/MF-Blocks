@@ -28,7 +28,7 @@ import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
 import type { Banner } from '../core/world/banner.ts';
 import type { Chart } from '../core/world/charts.ts';
-import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
+import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live, Perf } from '../server/protocol.ts';
 import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
 import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from '../client/sound.ts';
 import { discSound, stateSound } from '../client/stateSound.ts';
@@ -190,8 +190,8 @@ let liveWait: ((d: Live) => void)[] = [];
 /** сущности (вагонетки, предметы на земле…) появились, сдвинулись, пропали — сохранить (client/save.ts) */
 export const simHooks = { change: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
-const perfWait: ((p: { n: number, ms: number, max: number, by: Record<string, number> }) => void)[] = [];
-/** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = () => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf' }); });
+const perfWait: ((p: Perf) => void)[] = [];
+/** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = (on = false) => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf', on }); });
 export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
 /** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
 const spinning = new Map<string, string>();

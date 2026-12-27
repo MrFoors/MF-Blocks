@@ -1,6 +1,7 @@
 // Бесконечный мир: любой кусок 64×64 по числу мира, в любом порядке — один и тот же. Без браузера: файлы игры и толщу даёт хозяин.
 // В игре два соседних чанка украшаются по очереди, и стык зависит от того, кто успел первым. Здесь каждый чанк украшает чистую толщу вокруг себя,
 // его правки запоминаются отдельно; готовый чанк — толща плюс правки девяти соседей, в порядке украшений (сначала жеоды, потом породы, руды…)
+import { DECOR, spend, spent } from '../tally.ts';
 import type { Area, Dump } from '../world/world.ts';
 import { runs } from '../world/mend.ts';
 import type { Data, Mob } from '../structure/site.ts';
@@ -50,9 +51,10 @@ export class Lands implements LandSource {
     if (this.climate) { const [x, z] = Climate.spawn(this.t.density, this.t.settings.spawn_target); return [(x >> 4) * 16 + 8, (z >> 4) * 16 + 8]; }
     for (let r = 0; r < 64; r++) for (let a = -r; a <= r; a++) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) if (this.t.surface(x * 16 + 8, z * 16 + 8) >= 64) return [x * 16 + 8, z * 16 + 8]; return [8, 8];
   }
-  chunk(cx: number, cz: number, beard?: Beard, step?: (name: string, c: Chunk) => void) {
-    const c = new Chunk(cx, cz, this.pal), { t, climate: k } = this; if (k) c.zones = { ids: k.chunk(t.density, cx, cz, c.min >> 2, c.height >> 2), names: k.biomes, zoom: this.zoom }; step?.('biomes', c);
-    const water = t.fill(c, beard); step?.('fill', c); const top = this.s.build(c, t.stone); step?.('surface', c); t.carve(c, this.k.mask(this.seed, cx, cz, () => PLAIN), water, k ? top : undefined); step?.('carve', c); c.freeze(); return c; // ponytail: туннели во всех биомах обычного мира одни и те же
+  chunk(cx: number, cz: number, beard?: Beard, look?: (name: string, c: Chunk) => void) {
+    let at = performance.now(); const step = (name: string, what: string, c: Chunk) => { const t = performance.now(); spend(what, t - at); look?.(name, c); at = performance.now(); };
+    const c = new Chunk(cx, cz, this.pal), { t, climate: k } = this; if (k) c.zones = { ids: k.chunk(t.density, cx, cz, c.min >> 2, c.height >> 2), names: k.biomes, zoom: this.zoom }; step('biomes', 'биомы', c);
+    const water = t.fill(c, beard); step('fill', 'камень, пещеры, вода', c); const top = this.s.build(c, t.stone); step('surface', 'поверхность', c); t.carve(c, this.k.mask(this.seed, cx, cz, () => PLAIN), water, k ? top : undefined); step('carve', 'туннели', c); c.freeze(); return c; // ponytail: туннели во всех биомах обычного мира одни и те же
   }
 }
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
@@ -86,12 +88,12 @@ export class Endless {
   private lean = new Map<number, boolean>(); /** нужна ли опора */ private leans(id: number) { if (id < 2) return false; let v = this.lean.get(id); if (v === undefined) this.lean.set(id, v = needsSupport(this.pal.list[id]) || this.caves && DRIP.test(this.pal.list[id])); return v; }
   /** украсить чанк на чистой толще: запомнить правки и убрать их */
   private decorate(cx: number, cz: number, near: Chunk[], put: Built[], live: Start[]): Deco {
-    const cut: number[][] = near.map(() => []), order: number[] = [], mobs: Mob[] = [], own = near[4], marks = near.map(c => c.marks.length); for (const c of near) c.log = [];
+    const t0 = performance.now(), cut: number[][] = near.map(() => []), order: number[] = [], mobs: Mob[] = [], own = near[4], marks = near.map(c => c.marks.length); for (const c of near) c.log = [];
     const keep = (l: Iterable<[string, Data]>) => { for (const [k, d] of l) own.data.set(k, d); }, todo = [...put.map(b => ({ step: b.step, index: b.index, go: () => { for (const [x, y, z, s] of b.cells) { own.set(x, y, z, s); if (b.kind === 'stronghold' && s === SEA_WATER) own.marks.push([x, y, z]); /* фонтан потечёт */ } keep(b.data); } })),
       ...live.map(s => ({ step: KINDS[s.kind].step, index: KINDS[s.kind].index, go: () => { const w = lay(s, r, this.decor.extra); keep(w.data); mobs.push(...w.mobs); } }))].sort((a, b) => a.step - b.step || a.index - b.index);
     const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.log!.length)); };
     this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } });
-    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = c.undo(), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log: log.slice(a, b), ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; return out;
+    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = c.undo(), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log: log.slice(a, b), ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }
   /** кусок (x, z) — номера 64×64, как у World.chunks */
   async tile(x: number, z: number): Promise<Tile> {
@@ -102,7 +104,7 @@ export class Endless {
     await Promise.all(here.filter(s => !s.fit).flatMap(s => { const l: Promise<void>[] = [], name = `${s.kind}:${s.cx},${s.cz}`, [bx, bz, ex, ez] = s.area;
       for (let cz = Math.max(z0, bz); cz <= Math.min(z1, ez); cz++) for (let cx = Math.max(x0, bx); cx <= Math.min(x1, ex); cx++) l.push(this.shafts.get(name + ':' + key(cx, cz), () => built(p!, s, cx, cz, this.ground, this.seed, make => this.whole.get(name, make))).then(b => { if (b) { const k = key(cx, cz), q = put.get(k); if (q) q.push(b); else put.set(k, [b]); } })); return l; }));
     const deco = (cx: number, cz: number) => this.decos.get(key(cx, cz), () => this.decorate(cx, cz, around(cx, cz), put.get(key(cx, cz)) ?? [], live(cx, cz))), mobs: Mob[] = [];
-    const layers: (Uint16Array | undefined)[] = Array(HEIGHT), bes: Tile['bes'] = [], flow: string[] = [], /** лианы на границах чанков */ rim: [number, number, number][] = [], pal = [''], num = new Map<number, number>([[0, 0], [1, 0]]); let area: Area | undefined;
+    const layers: (Uint16Array | undefined)[] = Array(HEIGHT), bes: Tile['bes'] = [], flow: string[] = [], /** лианы на границах чанков */ rim: [number, number, number][] = [], pal = [''], num = new Map<number, number>([[0, 0], [1, 0]]); let area: Area | undefined; const t0 = performance.now(), d0 = spent(DECOR + 'деревья, руды, постройки');
     for (let cz = z * TILE; cz < (z + 1) * TILE; cz++) for (let cx = x * TILE; cx < (x + 1) * TILE; cx++) {
       const c = at(cx, cz), ids = c.ids.slice(), all = Array.from({ length: 9 }, (_, i) => deco(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))[8 - i]); // сосед i пишет в нас своей клеткой 8 − i
       const parts = all.flatMap((d, i) => d.parts.map(p => ({ ...p, from: i }))).sort((a, b) => a.order - b.order || a.from - b.from);
@@ -124,6 +126,7 @@ export class Endless {
       for (const [a, y, b] of rim.sort((p, q) => q[1] - p[1])) { const s = cell(a, y, b); if (s && a % 63 && b % 63 && (SIDEWAYS.test(s) || this.caves && WALLS.test(s)) && !survives(s, (i, j, k) => cell(a + i, y + j, b + k), y - MIN_Y + 1)) layers[y - MIN_Y]![b << 6 | a] = WET.test(s) ? Math.max(0, pal.indexOf(SEA_WATER)) : 0; } }
     const zones = [...new Map([...put.values()].flat().filter(b => KINDS[b.kind].zone && b.at[0] >> 2 === x && b.at[1] >> 2 === z).map((b): [string, Zone] => [`${b.kind}:${b.at}`, { id: b.kind, seed: String(this.seed), boxes: b.boxes, ...KINDS[b.kind].zone === 'full' && { full: true } }]))];
     for (const s of here) if (s.fit && KINDS[s.kind].zone && s.cx >> 2 === x && s.cz >> 2 === z) zones.push([`${s.kind}:${s.cx},${s.cz}`, { id: s.kind, seed: String(this.seed), boxes: [s.box], full: true }]);
+    spend(DECOR + 'сведение участка', performance.now() - t0 - spent(DECOR + 'деревья, руды, постройки') + d0);
     return { pal, data: [x, z, layers.flatMap((l, h) => l ? [[h + MIN_Y, runs(l)]] : [])] as unknown as Tile['data'], bes, flow, ...area && { area }, ...mobs.length && { mobs }, ...zones.length && { zones } };
   }
 }

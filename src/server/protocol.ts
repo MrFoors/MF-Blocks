@@ -175,7 +175,7 @@ export type Action =
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
   | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area, /** жильцы построек: родятся, когда игрок придёт сюда впервые */ mobs?: Mob[], /** зоны построек, что здесь начинаются */ zones?: [string, Zone][] } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
-  /** замер: сколько занимали тики с прошлого раза */ | { t: 'perf' }
+  /** замер: сколько занимали тики с прошлого раза */ | { t: 'perf', /** дальше — ещё и по видам мобов */ on?: boolean }
   | { t: 'liveDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
@@ -261,7 +261,7 @@ export type Event =
   | { t: 'sky', sky: Sky, now?: boolean }
   | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
-  | { t: 'perf', n: number, ms: number, max: number, by: Record<string, number> }
+  | { t: 'perf' } & Perf
   /** карта: поменялись точки at (новые номера — v) и флаги */
   | { t: 'chart', id: number, at: number[], v: number[], flags?: Flag[] }
   | { t: 'live', live: Live };
@@ -274,3 +274,5 @@ export function plain(v: unknown): boolean {
   if (typeof v === 'object') return Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(x => x === undefined || plain(x));
   return false;
 }
+/** замер ядра: тики и из чего они; land — приход и уход земли между тиками; kinds — вид моба → [сколько раз, мс] */
+export type Perf = { n: number, ms: number, max: number, by: Record<string, number>, land: { n: number, ms: number, max: number }, kinds?: Record<string, [number, number]> };
