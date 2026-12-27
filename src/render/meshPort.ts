@@ -12,7 +12,7 @@ export type More = { from: number, tabs: Record<Exclude<keyof Tables, 'T' | 'Lk'
 export type Job = { id: number, x: number, z: number, y0: number, min: number, cutY: number, /** y0…: есть ли слой */ has: Uint8Array, buf: Uint16Array, cells: number[], areas: (Area | undefined)[], bare: [number, number, number, number][] };
 /** часть — один материал одного вида (0 — земля, 1…4 — веточки по четвертям, 5 — растения): клетки и сколько в каждой вершин; d — грани по сторонам, подряд */
 export type Part = { kind: number, mat: number, two: boolean, cells: number[], v: number[], d: number };
-export type Done = { id: number, buf: Uint16Array, /** есть то, что умеет только страница */ odd?: boolean, cells?: [cell: number, see: number, inst: Map<number, number[]>][], parts?: Part[], p?: Uint16Array, u?: Uint16Array, c?: Uint8Array, n?: Int8Array, d?: Uint32Array };
+export type Done = { id: number, buf: Uint16Array, /** сколько собирал поток */ ms?: number, /** есть то, что умеет только страница */ odd?: boolean, cells?: [cell: number, see: number, inst: Map<number, number[]>][], parts?: Part[], p?: Uint16Array, u?: Uint16Array, c?: Uint8Array, n?: Int8Array, d?: Uint32Array };
 
 /** собранные клетки — в общие массивы: по виду, материалу (в порядке появления, как в chunks.ts) и клетке */
 export function pack(list: [number, Slab][]) {
@@ -49,4 +49,4 @@ export function meshServer() {
   return (m: { more?: More, job?: Job }): [Done, ArrayBuffer[]] | null => { if (m.more) learn(m.more); if (!m.job) return null; const r = build(m.job); return [r, [r.buf, r.p, r.u, r.c, r.n, r.d].flatMap(a => a ? [a.buffer as ArrayBuffer] : [])]; };
 }
 /** слушать порт страницы */
-export function serveMesh(port: MessagePort) { const work = meshServer(); port.onmessage = ({ data }) => { try { const r = work(data); if (r) port.postMessage(r[0], r[1]); } catch (e) { port.postMessage({ id: data.job?.id, error: String((e as Error)?.stack ?? e) }); } }; }
+export function serveMesh(port: MessagePort) { const work = meshServer(); port.onmessage = ({ data }) => { try { const t = performance.now(), r = work(data); if (r) { r[0].ms = performance.now() - t; port.postMessage(r[0], r[1]); } } catch (e) { port.postMessage({ id: data.job?.id, error: String((e as Error)?.stack ?? e) }); } }; }

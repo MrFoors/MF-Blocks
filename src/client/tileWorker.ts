@@ -1,6 +1,7 @@
 // Создание кусков бесконечного мира в своём потоке: украшает сам, толщу раздаёт потокам landWorker (один поток — считает и её)
 import { setBlocks } from '../core/world/blocks.ts';
 import { Endless, type Tile } from '../core/worldgen/endless.ts';
+import { DECOR, drain, spend } from '../core/tally.ts';
 import { Pool } from '../core/worldgen/pool.ts';
 import { serveMesh } from '../render/meshPort.ts';
 import { pack, unpack } from './tileText.ts';
@@ -16,6 +17,6 @@ onmessage = async ({ data: m }: MessageEvent) => {
   if (files.took(m)) return;
   if (m.seed) { setBlocks(m.blocks, [], 0); const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, m.gen, n > 1 ? pool(m.seed, m.gen, n, m.blocks, m.mesh) : undefined); if (n < 2) m.mesh?.forEach(serveMesh); world.catch(() => { }); return; }
   if (m.s) { try { const t = unpack(m.s); send({ k: m.k, t }, t); } catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); } return; }
-  try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), ms = performance.now() - t0, s = pack(t); send({ k: m.k, t, s, ms }, t); }
+  try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), ms = performance.now() - t0, t1 = performance.now(), s = pack(t); spend(DECOR + 'упаковка', performance.now() - t1); send({ k: m.k, t, s, ms, cost: drain() }, t); }
   catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); }
 };

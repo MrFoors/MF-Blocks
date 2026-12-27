@@ -4,6 +4,7 @@
 import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
 import { md5 } from './md5.ts';
+import { addFast, alloc, ours, release, start, W } from './fast.ts';
 
 const f = Math.fround, WRAP = 33554432, HALF = 16777216;
 const wrap = (v: number) => v >= -HALF && v < HALF ? v : v - Math.floor(v / WRAP + .5) * WRAP;
@@ -19,8 +20,8 @@ const size = (v: Volume) => v.nx * v.ny * v.nz, mod = (a: number, b: number) => 
 /** место под числа: буферы живут, пока считается один чанк, потом идут в дело снова */
 export class Arena {
   private free = new Map<number, Float32Array[]>(); private used: Float32Array[] = []; /** посчитанное: узел → объём → числа */ done = new Map<Node, [Volume, Float32Array][]>();
-  take(n: number) { // большие объёмы разной высоты — на одних и тех же полных буферах, иначе у каждой высоты был бы свой запас
-    const all = n > 16384 && n < FULL ? FULL : n, a = this.free.get(all)?.pop() ?? new Float32Array(all); this.used.push(a); return all === n ? a : a.subarray(0, n);
+  take(n: number) { // размеры — с запасом: большие — полный чанк, прочие — вверх до четверти степени двойки. Иначе у каждой высоты был бы свой запас и память росла бы всю игру
+    const step = 1 << Math.max(0, 29 - Math.clz32(n)), all = n > 16384 ? Math.max(n, FULL) : Math.ceil(n / step) * step, a = this.free.get(all)?.pop() ?? alloc(all); this.used.push(a); return all === n ? a : a.subarray(0, n);
   }
   reset() { for (const a of this.used) { let l = this.free.get(a.length); if (!l) this.free.set(a.length, l = []); l.push(a); } this.used = []; this.done.clear(); }
 }
@@ -30,7 +31,7 @@ export class Rims<T extends Float32Array | Uint8Array = Float32Array> {
   /** чанк — side×side столбиков по ny чисел (z, x, y), с соседом общие lap рядов; part считает столбики nx×nz от (x, z) */
   fill(cx: number, cz: number, by: string, side: number, lap: number, ny: number, make: () => T, part: (x: number, z: number, nx: number, nz: number) => T): T {
     const { m } = this, key = by + cx + ',' + cz; let out = m.get(key); if (out) return out;
-    if (m.size >= 64) { const old = m.keys().next().value!; out = m.get(old)!; m.delete(old); if (out.length !== side * side * ny) out = undefined; } out ??= make(); // буфер самого старого — до поиска соседей: он мог быть соседом
+    if (m.size >= 64) { const old = m.keys().next().value!; out = m.get(old)!; m.delete(old); if (out.length !== side * side * ny) { release(out); out = undefined; } } out ??= make(); // буфер самого старого — до поиска соседей: он мог быть соседом
     const near = (dx: number, dz: number) => m.get(by + (cx + dx) + ',' + (cz + dz)), w = near(-1, 0), e = near(1, 0), n = near(0, -1), s = near(0, 1), far = side - lap;
     const row = (from: ArrayLike<number> & T, fx: number, fz: number, sx: number, x: number, z: number, k: number) => { const a = (fz * sx + fx) * ny; out!.set(from.subarray(a, a + k * ny), (z * side + x) * ny); };
     for (let z = 0; z < side; z++) { if (w) row(w, far, z, side, 0, z, lap); if (e) row(e, 0, z, side, far, z, lap); } for (let z = 0; z < lap; z++) { if (n) row(n, 0, far + z, side, 0, z, side); if (s) row(s, 0, z, side, 0, far + z, side); }
@@ -59,6 +60,7 @@ type Layer = Octave & { /** ступеньками (SmearedPerlinNoise) */ smear
 /** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда.
  *  need — где число понадобится (не 0); в остальных клетках остаётся что было: у шума земли из двух наборов по 16 октав почти везде нужен один */
 function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, need?: Uint8Array) {
+  if (addFast(o, out, v, xz, yy, need)) return;
   const { p, amp, fudge, smear } = o, { nx, ny, nz, x: vx, z: vz, sx, sz } = v; xz *= o.freq; yy *= o.freq; let i = 0;
   if (ny > FY.length) { FY = new Int32Array(ny); KY = new Float32Array(ny); UY = new Float32Array(ny); } const fys = FY, kys = KY, us = UY;
   for (let h = 0; h < ny; h++) { const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy; fys[h] = fy; kys[h] = smooth(f(dy)); us[h] = smear ? dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge : dy; }
@@ -83,7 +85,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, nee
     }
   }
 }
-const ONE = new Float32Array(1), DOT = volume(1, 1, 1, 0, 0, 0);
+let ONE: Float32Array = new Float32Array(1); const DOT = volume(1, 1, 1, 0, 0, 0);
 /** шум в одной точке со своим сдвигом (Noise.get) */
 export function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
 
@@ -124,7 +126,7 @@ export type Files = (path: string) => Promise<Json>;
 export class Density {
   readonly random: ReturnType<XoroRandom['positional']>; readonly arena = new Arena();
   private json: Map<string, Json>; private nodes = new Map<string, Node>(); private noises = new Map<string, Layer[]>();
-  private constructor(seed: bigint, json: Map<string, Json>) { this.random = new XoroRandom(seed).positional(); this.json = json; }
+  private constructor(seed: bigint, json: Map<string, Json>) { start(); if (!ours(ONE)) ONE = alloc(1); this.random = new XoroRandom(seed).positional(); this.json = json; }
   /** прочитать файлы частей roots («overworld/final_density» или сам узел) и всего, на что они ссылаются */
   static async files(roots: Json[], files: Files, noises: string[] = []): Promise<Map<string, Json>> {
     const out = new Map<string, Json>(), wait: Promise<void>[] = [];
@@ -151,7 +153,7 @@ export class Density {
     if (typeof j === 'number') return new Node(() => { }, false, f(j));
     if (typeof j === 'string') { const o = this.json.get('density_function/' + bare(j)); if (o === undefined || o === null) throw new Error('нет части формулы ' + j); return this.node(o); }
     const type = bare(j.type), un = UNARY[type], bin = BINARY[type];
-    if (un) { const a = this.node(j.input); return new Node((v, m, out) => { un(get(a, v, m), out); }, a.tall); }
+    if (un) { const a = this.node(j.input); return new Node((v, m, out) => { const p = get(a, v, m), w = W?.['u_' + type]; if (w && ours(p, out)) w(p.byteOffset, out.byteOffset, out.length); else un(p, out); }, a.tall); }
     if (bin) { const a = this.node(j.left), b = this.node(j.right); const tall = a.tall || b.tall; return new Node((v, m, out) => pair(type, bin, a, b, v, m, out), tall); }
     switch (type) {
       case 'constant': return this.node(j.value ?? j.argument);
@@ -182,8 +184,8 @@ export class Density {
 }
 /** действие над двумя частями; с постоянным числом складываем и умножаем без второго буфера */
 function pair(type: string, act: (p: Float32Array, q: Float32Array, o: Float32Array) => void, a: Node, b: Node, v: Volume, m: Arena, out: Float32Array) {
-  const k = a.k ?? b.k; if (k !== undefined && (type === 'add' || type === 'mul')) { const p = get(a.k !== undefined ? b : a, v, m); if (type === 'add') for (let i = 0; i < out.length; i++) out[i] = p[i] + k; else for (let i = 0; i < out.length; i++) out[i] = p[i] * k; return; }
-  act(get(a, v, m), get(b, v, m), out);
+  const k = a.k ?? b.k; if (k !== undefined && (type === 'add' || type === 'mul')) { const p = get(a.k !== undefined ? b : a, v, m); if (ours(p, out)) (type === 'add' ? W.k_add : W.k_mul)(p.byteOffset, k, out.byteOffset, out.length); else if (type === 'add') for (let i = 0; i < out.length; i++) out[i] = p[i] + k; else for (let i = 0; i < out.length; i++) out[i] = p[i] * k; return; }
+  const p = get(a, v, m), q = get(b, v, m), w = W?.['b_' + type]; if (w && ours(p, q, out)) w(p.byteOffset, q.byteOffset, out.byteOffset, out.length); else act(p, q, out);
 }
 function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Array) { for (let i = 0; i < out.length; i++) { const q = k[i]; out[i] = q === 0 ? a[i] : q === 1 ? b[i] : f(a[i] + f(q * f(b[i] - a[i]))); } }
 /** выбор по числу: ветка, которая нигде не нужна, не считается. range — номер 1, если число от t[0] до t[1], иначе 0; без него — сколько порогов t пройдено */
@@ -200,7 +202,7 @@ function surface(d: Node, top: Float32Array, h: number, lo: number, v: Volume, m
 /** узлы сетки чанка (5×5 столбиков); крайние ряды — общие с соседями, их берём готовыми */
 function nodes(n: Node, v: Volume, m: Arena, rims: Rims): Float32Array {
   if (v.nx !== 5 || v.nz !== 5 || v.sx !== 4) return get(n, v, m); const { ny } = v, by = `${v.y},${ny}:`, cx = v.x / 16, cz = v.z / 16;
-  return rims.fill(cx, cz, by, 5, 1, ny, () => new Float32Array(25 * ny), (x, z, nx, nz) => get(n, { ...v, nx, nz, x: v.x + x * 4, z: v.z + z * 4 }, m));
+  return rims.fill(cx, cz, by, 5, 1, ny, () => alloc(25 * ny), (x, z, nx, nz) => get(n, { ...v, nx, nz, x: v.x + x * 4, z: v.z + z * 4 }, m));
 }
 /** interpolated: числа — в узлах сетки w×h×w, между ними плавно */
 function blend(n: Node, w: number, h: number, v: Volume, m: Arena, rims: Rims, out: Float32Array) {
@@ -209,6 +211,7 @@ function blend(n: Node, w: number, h: number, v: Volume, m: Arena, rims: Rims, o
     const b = volume(v.nx * v.sx, v.ny * v.sy, v.nz * v.sz, v.x, v.y, v.z), t = m.take(size(b)); blend(n, w, h, b, m, rims, t); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++) out[i++] = t[y * v.sy + (x * v.sx + z * v.sz * b.nx) * b.ny]; return; }
   const span = (a: number, c: number, s: number) => { const e = a + c - 1, lo = Math.floor(a / s), cells = Math.floor(e / s) - lo + 1; return [lo, cells, mod(e, s) ? cells + 1 : cells]; }, [cx, , nx] = span(v.x, v.nx, w), [cy, Y, ny] = span(v.y, v.ny, h), [cz, , nz] = span(v.z, v.nz, w);
   const p = nodes(n, volume(nx, ny, nz, cx * w, cy * h, cz * w, w, h, w), m, rims), kw = f(1 / w), kh = f(1 / h), L = m.take(ny * nx);
+  if (ours(p, L, out)) { W.blend(p.byteOffset, L.byteOffset, out.byteOffset, nx, ny, nz, Y, cx, cy, cz, w, h, v.x, v.y, v.z, v.nx, v.ny, v.nz); return; }
   for (let z = 0; z < v.nz; z++) { const wz = v.z + z, qz = Math.floor(wz / w) - cz, kz = f((wz - (qz + cz) * w) * kw), r0 = Math.min(qz, nz - 1) * nx * ny, r1 = Math.min(qz + 1, nz - 1) * nx * ny;
     for (let i = 0; i < L.length; i++) { const a = p[r0 + i], b = p[r1 + i]; L[i] = a + f(kz * f(b - a)); } // стенка узлов на этом z — одна на все x
     for (let x = 0; x < v.nx; x++) { const wx = v.x + x, qx = Math.floor(wx / w) - cx, kx = f((wx - (qx + cx) * w) * kw), c0 = Math.min(qx, nx - 1) * ny, c1 = Math.min(qx + 1, nx - 1) * ny, base = (x + z * v.nx) * v.ny; let g = L[c0], a = f(g + f(kx * f(L[c1] - g)));
