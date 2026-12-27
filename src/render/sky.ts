@@ -63,7 +63,7 @@ const starU = { a: { value: 0 } }; const stars = put((() => {
 const REACH = 640, CELL = 12, N = Math.ceil(REACH / CELL); // ponytail: в игре по умолчанию видно на 2048 — на телефоне втрое ближе, край тает в небе
 const cloudU = { color: { value: new THREE.Vector4() }, end: { value: REACH } }, cloudG = new THREE.BufferGeometry(), clouds = put(cloudG, new THREE.ShaderMaterial({ transparent: true, side: THREE.FrontSide, uniforms: cloudU,
   vertexShader: 'attribute vec4 cell; varying vec2 k; void main(){ vec4 p = modelMatrix * vec4(cell.xyz, 1.); k = vec2(cell.w, distance(p.xyz, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: 'varying vec2 k; uniform vec4 color; uniform float end; void main(){ float a = color.a * (1. - min(k.y / end, 1.)); if (a < .004) discard; gl_FragColor = vec4(color.rgb * k.x, a); }' }), 1e3, scene); clouds.visible = false;
+  fragmentShader: 'varying vec2 k; uniform vec4 color; uniform float end; void main(){ float a = color.a * (1. - min(k.y / end, 1.)); /* без discard: с ним видеокарта телефона не отбрасывает закрытые грани заранее, а облака — это грани в несколько слоёв. Прозрачное и так не видно */ gl_FragColor = vec4(color.rgb * k.x, a); }' }), 1e3, scene); clouds.visible = false;
 let map: Uint8Array | null = null, mapping = false, built = '';
 clouds.name = 'clouds';
 function loadClouds() { if (mapping) return; mapping = true; mc.picture('environment/clouds').then(i => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, 256, 256).data; map = new Uint8Array(65536).map((_, j) => d[j * 4 + 3] >= 10 ? 1 : 0); }).catch(e => console.error('облака', e)); }
