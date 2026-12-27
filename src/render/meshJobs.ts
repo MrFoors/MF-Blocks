@@ -36,11 +36,14 @@ function more(l: Line, s: Src): More | undefined {
 }
 // ─── СНИМОК КУСКА ───
 const spare: Uint16Array[] = [];
-function snap(w: World, k: number, cells: number[], cutY: number, bare: Job['bare']): Job {
+let wall = new Uint16Array(0);
+/** solid — номер сплошного блока: им считается край куска, которого ещё нет. Поэтому стен до дна не будет, а придёт сосед — край соберётся заново */
+function snap(w: World, k: number, cells: number[], cutY: number, bare: Job['bare'], solid: number): Job {
+  if (wall[0] !== solid) wall = new Uint16Array(CH * CH).fill(solid);
   const [cx, cz] = ckXZ(k), c = w.chunks.get(k)!; let lo = Infinity, hi = -Infinity; for (const q of cells) { const b = Math.floor(q / 16); if (b < lo) lo = b; if (b > hi) hi = b; }
   const y0 = lo * SLAB - 1, H = (hi - lo + 1) * SLAB + 2, size = H * LAYER, i = spare.findIndex(b => b.length >= size), buf = i < 0 ? new Uint16Array(size) : spare.splice(i, 1)[0], has = new Uint8Array(H);
   const near = [-1, 0, 1].flatMap(dz => [-1, 0, 1].map(dx => w.chunks.get(ck(cx + dx, cz + dz)))), areas = [-1, 0, 1].flatMap(dz => [-1, 0, 1].map(dx => w.areas.get(ck(cx + dx, cz + dz))));
-  for (let h = 0; h < H; h++) { const y = y0 + h, o = h * LAYER, own = c.layers.get(y), L = near.map(q => q?.layers.get(y)), e = o + CH * CH; if (own) { has[h] = 1; buf.set(own, o); } else buf.fill(0, o, e);
+  for (let h = 0; h < H; h++) { const y = y0 + h, o = h * LAYER, own = c.layers.get(y), L = near.map(q => q ? q.layers.get(y) : wall), e = o + CH * CH; if (own) { has[h] = 1; buf.set(own, o); } else buf.fill(0, o, e);
     const row = (at: number, z: number, a?: Uint16Array, b?: Uint16Array, d?: Uint16Array) => { buf[at] = a ? a[z * 64 + 63] : 0; if (b) buf.set(b.subarray(z * 64, z * 64 + 64), at + 1); else buf.fill(0, at + 1, at + 65); buf[at + 65] = d ? d[z * 64] : 0; };
     row(e, 63, L[0], L[1], L[2]); row(e + 66, 0, L[6], L[7], L[8]); const W = L[3], E = L[5]; for (let z = 0; z < 64; z++) { buf[e + 132 + z] = W ? W[z * 64 + 63] : 0; buf[e + 196 + z] = E ? E[z * 64] : 0; } }
   return { id: ++n, x: cx, z: cz, y0, min: w.min, cutY, has, buf, cells, areas, bare };
@@ -56,8 +59,8 @@ const free = () => lines.reduce<Line | null>((b, l) => l.dead || l.jobs.size > 1
 /** для сверки: всё собирать на странице */ export const pageOnly = { on: false };
 export const canSend = (k: number) => !pageOnly.on && !own.has(k) && lines.some(l => !l.dead);
 /** отдать клетки куска потоку; false — все заняты, спросить в другом кадре */
-export function send(w: World, k: number, cells: number[], s: Src, cutY: number, bare: Job['bare']) {
-  const l = free(); if (!l) return false; const t0 = performance.now(); learn(s); const job = snap(w, k, cells, cutY, bare); l.jobs.set(job.id, k); flying.set(k, { id: job.id, left: new Set(cells), line: l, t: t0 }); l.port.postMessage({ more: more(l, s), job }, [job.buf.buffer as ArrayBuffer]);
+export function send(w: World, k: number, cells: number[], s: Src, cutY: number, bare: Job['bare'], solid: number) {
+  const l = free(); if (!l) return false; const t0 = performance.now(); learn(s); const job = snap(w, k, cells, cutY, bare, solid); l.jobs.set(job.id, k); flying.set(k, { id: job.id, left: new Set(cells), line: l, t: t0 }); l.port.postMessage({ more: more(l, s), job }, [job.buf.buffer as ArrayBuffer]);
   wait ??= setInterval(() => { const t = performance.now(); for (const f of flying.values()) if (t - f.t > 15000) { fail(f.line, 'сборка: поток молчит'); break; } if (!flying.size) { clearInterval(wait); wait = undefined; } }, 5000);
   jobStats.ms += performance.now() - t0; return true;
 }
