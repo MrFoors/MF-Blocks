@@ -8,7 +8,7 @@ import { arrMat, flushArr, layerOf, leafLayer } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
 import { appear } from './lit.ts';
-import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
+import { DESK, bench, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
 import { ui } from '../editor/tools.ts';
@@ -111,7 +111,7 @@ jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
-  const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k), all = [...cellsOf(c)];
+  const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; if (bench.calm && !(ys && close(k, ys))) return 'busy'; const cache = slabCache.get(k), all = [...cellsOf(c)];
   if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return !alone && close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || !alone && need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
