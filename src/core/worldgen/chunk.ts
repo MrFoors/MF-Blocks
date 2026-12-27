@@ -40,6 +40,7 @@ export class Chunk {
   /** биом клетки, граница размыта (zoom.ts) */
   biome(x: number, y: number, z: number): string {
     const { zones: q, around } = this; if (!q) return 'plains'; if (around.size === 1) return q.names[q.ids[0]]; const n = this.height >> 2, X = this.cx * 4 - 1, Z = this.cz * 4 - 1, lo = this.min >> 2;
+    { const b = (y - 2 >> 2) - lo; if (b >= 0 && b < n - 1) { const { ids } = q, i = (((z - 2 >> 2) - Z) * 6 + (x - 2 >> 2) - X) * n + b, v = ids[i]; if (ids[i + 1] === v && ids[i + n] === v && ids[i + n + 1] === v && ids[i + 6 * n] === v && ids[i + 6 * n + 1] === v && ids[i + 7 * n] === v && ids[i + 7 * n + 1] === v) return q.names[v]; } } // все восемь узлов — один биом: ближайший искать незачем
     return q.zoom.biome(x, y, z, (a, b, c) => q.names[q.ids[((c - Z) * 6 + a - X) * n + Math.max(0, Math.min(n - 1, b - lo))]]);
   }
   constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT, ids = new Uint16Array(256 * height)) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = ids; }
