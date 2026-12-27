@@ -16,7 +16,7 @@ import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { laden, lay, lift, type Slot } from './ground.ts';
-import { built1, compose, fade, patched1, gone1, partOf, raw, reorder, room, unseen } from './cull.ts';
+import { built1, compose, seenNow, fade, patched1, gone1, partOf, raw, reorder, room, unseen } from './cull.ts';
 import { lushMat } from './lush.ts';
 import * as jobs from './meshJobs.ts';
 import { U0, U1, fix, mesher, type Env, type G, type Info, type Slab, type Stamp } from './mesh.ts';
@@ -291,9 +291,9 @@ const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, idAt: (x, y, z
   lushOf: t => { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; return m && lushMat(m); }, fall: id => !!Fall[id],
   bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
 /** КУСОК ПО ЧАСТЯМ: склеить и отправить видеокарте все сетки куска разом — до 27 мс на компьютере (2026-12-27). Кладём по сетке, пока в кадре есть время; прежняя картинка стоит, новая покажется целиком. Клетки за это время изменились — начинаем заново */
-const half = new Map<number, { slabs: Slab[], at: number, list: THREE.Mesh[] }>(), /** мс кадра на склейку */ JOIN = 4;
+const half = new Map<number, { slabs: Slab[], at: number, list: THREE.Mesh[], /** какие клетки видны (cull.ts, seenNow) — одно на все порции */ seen: ((cell: number) => boolean) | null }>(), /** мс кадра на склейку */ JOIN = 4;
 /** клетки одного материала — порциями примерно по 480 КБ: большая сетка — это 2 МБ видеокарте в одном кадре. Команд от этого не больше (ground.ts), а меняется видимое — переписываются номера вершин только задетой порции */
-function lots(l: [number, G][]) { const out: [number, G][][] = []; let n = Infinity; for (const e of l) { if (n + e[1].v > 24576) { out.push([]); n = 0; } out[out.length - 1].push(e); n += e[1].v; } return out; }
+function lots(l: [number, G][], most = 24576) { const out: [number, G][][] = []; let n = Infinity; for (const e of l) { if (n + e[1].v > most) { out.push([]); n = 0; } out[out.length - 1].push(e); n += e[1].v; } return out; }
 function unhalf(k: number) { const h = half.get(k); if (!h) return; half.delete(k); for (const m of h.list) lift(m); }
 export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity, /** до этого времени склеивать */ glue = Infinity, /** правка рукой: только эти клетки, прочее новое — следом */ now = false): Set<number> | void { // ys — какие слои пересобрать (нет — все); не успел до until — вернёт, что осталось, прежняя картинка пока на месте
   const c = world.chunks.get(k); if (!c || far(k, 48)) { drop(k); slabCache.delete(k); return; } // за дальностью — не собираем: соберётся, когда подлетишь
@@ -320,9 +320,9 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   // буфер потока, где половина клеток уже заменена новыми, целиком держать незачем: нужное переложим, он освободится
   const used = new Map<ArrayBufferLike, number>(); if (!hot) for (const s of slabs) for (const l of [s.groups, ...s.twigs, s.deco]) for (const g of l.values()) if (g.v) for (const a of [g.p, g.u, g.c, g.n]) used.set(a.buffer, (used.get(a.buffer) ?? 0) + a.byteLength);
   const thrifty = (b: ArrayBufferLike) => hot || used.get(b)! > b.byteLength * .9;
-  const list: THREE.Mesh[] = part?.list ?? []; let nth = 0, from = part?.at ?? 0;
-  for (let gi = 0; gi < 6; gi++) for (const [mat, all] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) for (const gl of (mat as THREE.Material).transparent ? [all] : lots(all)) {
-    if (nth++ < from) continue; if (nth - 1 > from && !hot && (performance.now() > glue || glue < Infinity && budget <= 8 && laden())) { half.set(k, { slabs, at: nth - 1, list }); return new Set(); }
+  const seen = hot ? null : part ? part.seen : seenNow(k, c.x, c.z, keys), list: THREE.Mesh[] = part?.list ?? []; let nth = 0, from = part?.at ?? 0;
+  for (let gi = 0; gi < 6; gi++) for (const [mat, all] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) for (const gl of (mat as THREE.Material).transparent ? [all] : !seen ? lots(all) : [...lots(all.filter(([i]) => seen(keys[i]))), ...lots(all.filter(([i]) => !seen(keys[i])), 8192)]) { // спрятанное — отдельно и мельче: видеокарте оно уйдёт, только когда покажется
+    if (nth++ < from) continue; if (nth - 1 > from && !hot && (performance.now() > glue || glue < Infinity && budget <= 8 && laden())) { half.set(k, { slabs, at: nth - 1, list, seen }); return new Set(); }
     const deco = gi === 5, tw = gi && !deco;
     const n = gl.reduce((a, g) => a + g[1].v, 0), f = gl[0][1]; let at = f.p.byteOffset; const whole = gl.length > 1 && thrifty(f.p.buffer) && gl.every(([, g]) => { const ok = g.p.buffer === f.p.buffer && g.p.byteOffset === at; at += g.v * 8; return ok; }); // из потока — уже подряд (meshPort.ts, pack): без копий
     const P = whole ? new Uint16Array(f.p.buffer, f.p.byteOffset, n * 4) : new Uint16Array(n * 4), U = whole ? new Uint16Array(f.u.buffer, f.u.byteOffset, n * 2) : new Uint16Array(n * 2), Cc = whole ? new Uint8Array(f.c.buffer, f.c.byteOffset, n * 4) : new Uint8Array(n * 4), N = whole ? new Int8Array(f.n.buffer, f.n.byteOffset, n * 4) : new Int8Array(n * 4);
@@ -332,7 +332,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
     const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; const live = mat.userData.live as Map<number, THREE.Texture>; if (live?.size) for (const [i, g] of gl) { let was = -1; for (let q = 3; q < g.v * 4; q += 16) { const l = g.p[q] & 4095; if (l === was) continue; was = l; const t = live.get(l); if (t) { const a: Map<number, Set<THREE.Texture>> = m.userData.part.a ??= new Map(); let s = a.get(i); if (!s) a.set(i, s = new Set()); s.add(t); } } } raw(m);
     if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
     if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
-    m.castShadow = casts(m); lay(m, c.x, c.z); list.push(m);
+    m.castShadow = casts(m); m.userData.home = [c.x, c.z]; if ((mat as THREE.Material).transparent || seen && seen(keys[gl[0][0]])) lay(m, c.x, c.z); list.push(m); // прочее — когда станет видно (cull.ts, shows)
   }
   half.delete(k); if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
   for (const [id, ps] of inst) for (const part of (id < BARE ? tab.T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
@@ -347,7 +347,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   }
   if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { scene.remove(m); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
     const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.over = was!.over.filter(o => o.cells.size); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
-  chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys);
+  chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys, !!had);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
 const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number, /** в памяти клетки уже новее, чем в сетках: склеить целиком (правка рукой всё же ляжет заплаткой) */ redo?: boolean }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
