@@ -25,7 +25,7 @@ import { sendSky, sendTime, turning } from '../../editor/edit.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
-export const PRESETS: Record<string, Partial<Gfx>> = { pFast: { dist: 128, res: .75, shadow: 'off', deco: 'near' }, pBal: { dist: 0, res: 0, shadow: 'auto', deco: 'near' }, pHi: { dist: 0, res: 1, shadow: 'on', deco: 'all' } };
+export const PRESETS: Record<string, Partial<Gfx>> = { pFast: { dist: 128, res: .75, shadow: 'off', deco: 'near', leaves: 'fast' }, pBal: { dist: 0, res: 0, shadow: 'auto', deco: 'near' }, pHi: { dist: 0, res: 1, shadow: 'on', deco: 'all' } };
 export const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
   ['sLang', 'lang', [['ru', 'Русский'], ['uk', 'Українська'], ['en', 'English']]],
   ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
@@ -35,7 +35,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
   ['sDyn', 'dyn', [[true, 'on'], [false, 'off']]],
-  ['sLeaves', 'leaves', [['own', 'lOwn'], ['pack', 'lPack'], ['fast', 'off']]],
+  ['sLeaves', 'leaves', [['fast', 'lFast'], ['own', 'lOwn'], ['pack', 'lPack']]],
   ['sGui', 'gui', [[0, 'auto'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]],
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
@@ -163,7 +163,7 @@ $('set').onclick = async e => {
     }
     return showSet();
   }
-  if (b.dataset.pre) Object.assign(gfx, PRESETS[b.dataset.pre]);
+  if (b.dataset.pre) { const was = gfx.leaves; Object.assign(gfx, was === 'fast' && { leaves: 'own' }, PRESETS[b.dataset.pre]); if (gfx.leaves !== was) dirtyAll(); } // «Быстро» — простая листва, остальные возвращают пышную; листву из пака не трогают
   else { const [, key, opts] = ROWS[+b.dataset.r], v = opts[+b.dataset.i][0];
     if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
