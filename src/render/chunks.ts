@@ -8,7 +8,7 @@ import { arrMat, flushArr, layerOf, leafLayer } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
 import { appear } from './lit.ts';
-import { DESK, bench, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
+import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
 import { ui } from '../editor/tools.ts';
@@ -111,7 +111,7 @@ jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
-  const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; if (bench.calm && !(ys && close(k, ys))) return 'busy'; const cache = slabCache.get(k), all = [...cellsOf(c)];
+  const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k), all = [...cellsOf(c)];
   if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return !alone && close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || !alone && need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
@@ -132,11 +132,15 @@ function tables() { if (world.endless) { world.id(WATER); world.id(STONE); } // 
 /** блоки, что игрок только что сломал или поставил сам, и когда. Их клетки собираем раньше всего и в том же кадре, сколько бы вокруг ни менялось: рядом опадала листва, текла вода, приходила земля — и сломанный блок ждал общей очереди, висел в кадре до 3 секунд (замер 2026-12-27; заметил пользователь) */
 const mine = new Map<string, number>(); export const byHand = (keys: Iterable<string>) => { for (const k of keys) mine.set(k, performance.now()); };
 function handFirst() {
-  if (!mine.size) return; const t = performance.now(), by = new Map<number, Set<number>>(); let ready = false;
+  if (!mine.size) return; const t = performance.now(), by = new Map<number, Set<number>>();
   for (const [key, at] of mine) { if (t - at > 2000) { mine.delete(key); continue; } const [x, y, z] = key.split(',').map(Number); if (!world.touchedY.get(ck(x >> 6, z >> 6))?.has(cellId(Math.floor(y / SLAB), (x & 63) >> 4, (z & 63) >> 4))) continue; // ядро ещё не ответило
     mine.delete(key); for (let i = 0; i < 27; i++) { const a = x - 1 + i % 3, b = y - 1 + Math.floor(i / 3) % 3, c = z - 1 + Math.floor(i / 9), k = ck(a >> 6, c >> 6), q = cellId(Math.floor(b / SLAB), (a & 63) >> 4, (c & 63) >> 4); if (world.touchedY.get(k)?.has(q)) { let s = by.get(k); if (!s) by.set(k, s = new Set()); s.add(q); } } }
-  for (const [k, ys] of by) { const c = world.chunks.get(k), cache = slabCache.get(k); if (!c || !cache || !chunkMeshes.has(k) || !edged(k) || [...cellsOf(c)].filter(q => !cache.has(q) && !ys.has(q)).length > 4) continue; // не готов — общим порядком
-    if (!ready) { tables(); ready = true; } jobs.cancel(k, false, ys); const t1 = performance.now(); try { buildChunk(k, ys, Infinity, Infinity, true); } catch (e) { mc.noteErr(e); continue; }
+  atOnce(by, Infinity);
+}
+/** собрать только эти клетки и сейчас же; прочее, что ждёт в этих кусках, — своим чередом. glue — сколько мс можно склеивать кусок, если заплаткой не вышло */
+function atOnce(by: Map<number, Set<number>>, glue: number) {
+  let ready = false; for (const [k, ys] of by) { const c = world.chunks.get(k), cache = slabCache.get(k); if (!c || !cache || !chunkMeshes.has(k) || !edged(k) || [...cellsOf(c)].filter(q => !cache.has(q) && !ys.has(q)).length > 4) continue; // не готов — общим порядком
+    if (!ready) { tables(); ready = true; } jobs.cancel(k, false, ys); const t1 = performance.now(); try { if (buildChunk(k, ys, Infinity, performance.now() + glue, true)) { show.add(k); addPending(k, new Set()); } } catch (e) { mc.noteErr(e); continue; }
     const p = pendingY.get(k), had = p?.size; for (const q of ys) { world.touchedY.get(k)!.delete(q); p?.delete(q); asleep.get(k)?.delete(q); } if (had && !p!.size && !made.has(k) && !show.has(k) && !joined.get(k)?.redo) { pending.delete(k); pendingY.delete(k); } /* ждать больше нечего: пустой список значит «склеить целиком» */ if (!world.touchedY.get(k)!.size) { world.touched.delete(k); world.touchedY.delete(k); } st.rebuilt = true; took('сборка', t1); }
 }
 /** каких моделей ещё нет. Палитра только растёт, поэтому смотрим лишь новое: раньше на каждую пересборку — все сотни состояний мира */
@@ -161,7 +165,9 @@ export function rebuild() {
   // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
   let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) && (!world.endless || [...world.touched].reduce((n, c) => n + world.touchedY.get(c)!.size, 0) <= 2 && [...world.touched].some(c => close(c, world.touchedY.get(c)!))) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями. Сломанное и поставленное рукой собрано раньше (handFirst), здесь — природа: течёт вода, опала листва. Она — порциями: 13 клеток за кадр — рывок, и 8 тоже (на Redmi до 68 мс, 2026-12-27)
-  for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole && world.endless && ![...world.touched].every(edged)) whole = 0; if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
+  // бесконечный мир: собираем только задетое. Раньше кусок шёл целиком, вместе со всем, что в нём уже ждало (края у новой земли, до сотни клеток), и без предела по времени: 106 мс за раз на компьютере, 89 на Redmi (2026-12-27)
+  if (whole && world.endless) { atOnce(new Map([...world.touchedY].map(([k, l]) => [k, new Set(l!)])), JOIN); whole = 0; }
+  for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
   // В ПУТИ. Новая земля и роняла кадры: на Redmi с ней 24 % кадров дольше 40 мс, без неё — 2 % (по очереди, 2026-12-27). Видеокарта занята — кадр не рисуется, а сборка шла дальше, и за один раз ей уходило до 3,5 МБ: теперь ждёт, пока не заберут уже собранное. И времени ей в кадре вдвое меньше
   const paced = world.endless && budget <= 8, most = paced ? 4 : budget; if (paced && !whole && laden()) { if (world.unsaved.size) saveWorld(); dirty(); return; }
   tables(); const t0 = performance.now(), glue = world.endless ? t0 + (budget > 8 ? budget : JOIN) : Infinity; let cut = false;

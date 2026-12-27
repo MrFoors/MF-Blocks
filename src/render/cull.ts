@@ -10,7 +10,7 @@ import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
 import { live } from './texarr.ts';
-import { flush, laden, onLost, regions, strip, type Slot } from './ground.ts';
+import { laden, onLost, regions, ship, strip, type Slot } from './ground.ts';
 import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
@@ -118,7 +118,7 @@ export function compose() {
   for (let i = 0; i < near.length; i++) run(near[i][1], false); for (let i = near.length - 1; i >= 0; i--) run(near[i][1], true);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
     if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - .5 - p.x, 0, p.x - r.x - 255.5), Math.max(r.z - .5 - p.z, 0, p.z - r.z - 255.5))); } // чуть меньше нуля: вода — раньше частиц, как в игре
-  flush();
+  ship();
 }
 export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 /** для замера: рисовать всё */ export const cullOff = { on: false };
