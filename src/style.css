@@ -1,5 +1,7 @@
 :root{--fh:calc(132px + env(safe-area-inset-bottom));--bg:#16181d;--panel:#22252c;--ink:#eef0f3;--dim:#9aa0aa;--acc:#7fd36a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* поля игры — type="search": у обычных Chrome на телефоне показывает над клавиатурой полоску «пароли, карты, адреса» и съедает 64 точки (замер на Redmi 2026-12-27) */
+input[type=search]{-webkit-appearance:none;appearance:none;box-sizing:border-box}input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{display:none}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 /* стоя на весь экран: полоска у камеры всегда тёмная (решено пользователем 2026-12-22), мир — под ней. Цвет — как у полосы Android: опустил шторку — на этом месте встаёт она, и вид не прыгает */

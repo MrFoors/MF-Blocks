@@ -79,7 +79,7 @@ export async function renderInv() {
   const tpl = document.createElement('div');
   tpl.innerHTML = Array.from({ length: SEARCH + 2 }, (_, i) => tabHtml(i)).join('') +
     `<div class="bgw"><img class="px" alt=""></div><div class="tab" id="tabSel"><img class="t px" alt=""><img class="i" alt=""></div>` +
-    `<input id="q" autocomplete="off" spellcheck="false" hidden><div id="invTitle"></div>` +
+    `<input type="search" id="q" autocomplete="off" spellcheck="false" hidden><div id="invTitle"></div>` +
     // 6 рядов ячеек (5 видно + 1 при прокрутке); рамка ячейки вырезана из той же текстуры окна — едет вместе с блоком
     `<div id="gclip"><div id="gin">` +
     Array.from({ length: 54 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${i % 9 * 18}px;top:${(i / 9 | 0) * 18}px"><img alt=""></div>`).join('') + '</div></div>' +
