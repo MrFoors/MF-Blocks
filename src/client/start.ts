@@ -16,6 +16,7 @@ import { preload } from './preload.ts';
 import { toast } from '../editor/tools.ts';
 import './ui/rotate.ts';
 import { soloStart } from './ui/solo.ts';
+import { drawn, lookHome } from './tiles.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 // не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
@@ -47,7 +48,7 @@ export async function start() {
   let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 60000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
-  stage = 'world'; try { await loadWorld(done => { clearTimeout(dog); $('loadT').textContent = `${t(store.get('mfb-made') ? 'soloLoad' : 'soloGen')} ${Math.round(done * 100)}%`; ($('prog').firstChild as HTMLElement).style.width = done * 100 + '%'; }); } catch (err) { console.error(err); if (SOLO) { clearTimeout(dog); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; } } loadCam();
+  stage = 'world'; try { await loadWorld(done => { clearTimeout(dog); $('loadT').textContent = `${t(store.get('mfb-made') ? 'soloLoad' : 'soloGen')} ${Math.round(done * 100)}%`; ($('prog').firstChild as HTMLElement).style.width = done * 100 + '%'; }); } catch (err) { console.error(err); if (SOLO) { clearTimeout(dog); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; } } loadCam(); if (world.endless) lookHome();
   stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && (mc.BLOCKS[mc.baseOf(n)] || mc.PALETTE.includes(mc.baseOf(n))) ? n : ''); loadInv(); st.cur = st.hotbar[st.slot]; // и рамки, картины
   // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
@@ -74,12 +75,14 @@ export async function start() {
   stage = 'warm'; $('loadT').textContent = t('icons') + '…';
   const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
   // не дольше 20 с: что не успело — догрузится при постройке (раньше здесь можно было зависнуть навсегда)
-  await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm'));
-  await mc.timed(preload(), 20000, () => mc.noteErr('preload')); // то, что видно не сразу: оружие в руках, трещины, частицы, броня…
+  await Promise.all([mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm')),
+    mc.timed(preload(), 20000, () => mc.noteErr('preload'))]); // то, что видно не сразу: оружие в руках, трещины, частицы, броня…
   await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
   stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
+  // бесконечный мир: ждём землю вокруг игрока и ещё чуть-чуть — вдруг успеет вся; остальное дорисуется в игре, от ближнего к дальнему
+  if (world.endless) for (let t0 = 0, on = 1, end = performance.now() + 60000; on;) { const n = drawn(); if (n === 9) t0 ||= performance.now(); $('loadT').textContent = `${t('bWorld')} ${n} / 9`; ($('prog').firstChild as HTMLElement).style.width = n / 9 * 100 + '%'; if (t0 && (!undone() || performance.now() - t0 > 700) || performance.now() > end) on = 0; else await new Promise(r => requestAnimationFrame(r)); }
   const total = Math.max(1, undone());
-  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - undone()} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - undone() / total) * 100 + '%'; undone() ? requestAnimationFrame(chk) : r(); }; chk(); });
+  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - undone()} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - undone() / total) * 100 + '%'; undone() && !world.endless ? requestAnimationFrame(chk) : r(); }; chk(); });
   setBudget(8);
   if (SOLO && gfx.light !== false) await mc.timed((async () => { while (lit.litOn.value < 1) await new Promise(r => setTimeout(r, 30)); })(), 8000); // сперва темнота, потом мир: раньше он показывался светлым и темнел на глазах
   clearTimeout(dog); $('load').hidden = true;

@@ -11,16 +11,16 @@ import { giveFile } from './workerFiles.ts';
 import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
-import { dirty } from '../render/chunks.ts';
+import { around, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
-import { applyGfx, cam, dist, view, DESK } from '../render/scene.ts';
+import { applyGfx, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
-let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], full = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
+let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
 /** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0, /** потоков толщи */ lines: 0, /** работа в потоках земли → мс (core/tally.ts) */ by: {} as Record<string, number> };
 const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
@@ -53,15 +53,20 @@ async function ask(k: number) {
   if (kept.includes(k)) { reading++; try { const s = await dGet(gkey(k)); if (s) { await arrive(k, await new Promise<Tile>((ok, no) => { opened.set(k, [ok, no]); worker!.postMessage({ k, s }); })); made.read++; reading--; waiting?.(); pump(); return; } } catch (e) { mc.noteErr(e); world.dropChunk(k); } reading--; }
   busy++; const [x, z] = ckXZ(k); worker!.postMessage({ k, x, z });
 }
+/** вход в мир: пока девять кусков вокруг игрока не нарисованы, дальних не берём — их распаковка и свет отнимали процессор у ближних: те были готовы на третьей секунде, а рисовались с восьмой */ let ring = true;
+/** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => around(home[0], home[1]);
+/** камеру — туда, где стоит игрок: рисуется то, что рядом с ней, а в новом мире она ещё в начале координат */
+export const lookHome = () => { cam.position.set(home[0], 100, home[1]); controls.target.set(home[0], 90, home[1] - 10); };
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
   if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
+  if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
-    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
+    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
       const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
-    if (best < 0) { full = !busy && !reading; return; } full = false; asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
+    if (best < 0) return; asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
 }
 /** всё вокруг игрока на месте — ядро считает только куски с восемью соседями */
 const wanted = () => { const R = dist() + CH * 1.5; let n = 0; for (let x = Math.floor((home[0] - R) / CH); x <= Math.floor((home[0] + R) / CH); x++) for (let z = Math.floor((home[1] - R) / CH); z <= Math.floor((home[1] + R) / CH); z++) if (near(ck(x, z), home[0], home[1]) <= R) n++; return n; };
@@ -74,7 +79,7 @@ export async function openEndless(step: (done: number) => void) {
   const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   try { kept = JSON.parse(store.get('mfb-gen') || '[]'); } catch { kept = []; } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
   const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
-  const start = new Promise<void>((ok, no) => { fail = no; let near9 = 0; waiting = () => { const n = settled(); if (n === 9) near9 ||= Date.now(); step(Math.min(.99, asked.size ? world.chunks.size / wanted() : 0)); if (n === 9 && (full || world.chunks.size >= wanted() || Date.now() - near9 > 15000)) { waiting = null; ok(); } }; }); // вокруг игрока всё — потом вся видимая земля, но не дольше 15 с
+  const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {
     if (giveFile(worker!, m, file)) return;
