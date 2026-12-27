@@ -240,16 +240,22 @@ export class Walker {
     return f?.t === 'water' && cy - .5 + (fluidOf(this.blockAt(x, cy + 1, z) ?? undefined)?.t === 'water' ? 1 : f.a / 9) > ey;
   }
   // Entity.isInWall: глаза (квадрат 0.48) внутри «душащего» блока — целого твёрдого (стекло, листва, решётки — нет; песок душ, грязь, пашня, тропа — да)
-  private inWall() {
-    const ey = this.y + this.eyeH(), w = .24, e: Box = [this.x - w, ey - 5e-7, this.z - w, this.x + w, ey + 5e-7, this.z + w];
+  private inWall() { const ey = this.y + this.eyeH(), w = .24; return !!this.chokes([this.x - w, ey - 5e-7, this.z - w, this.x + w, ey + 5e-7, this.z + w]); }
+  /** какой «душащий» блок задевает коробка */
+  private chokes(e: Box): string | undefined {
     for (let x = Math.round(e[0]); x <= Math.round(e[3]); x++) for (let y = Math.round(e[1]); y <= Math.round(e[4]); y++) for (let z = Math.round(e[2]); z <= Math.round(e[5]); z++) {
       const n = this.nameAt(x, y, z); if (!n || NOT_SUFFOCATING.test(n)) continue;
       const bs = this.boxesAt(x, y, z); if (!bs?.length) continue;
       const full = bs.length === 1 && bs[0][0] <= x - .5 + 1e-7 && bs[0][1] <= y - .5 + 1e-7 && bs[0][2] <= z - .5 + 1e-7 && bs[0][3] >= x + .5 - 1e-7 && bs[0][4] >= y + .5 - 1e-7 && bs[0][5] >= z + .5 - 1e-7;
       if (!full && !SUFFOCATING.test(n)) continue;
-      if (bs.some(c => c[0] < e[3] && c[3] > e[0] && c[1] < e[4] && c[4] > e[1] && c[2] < e[5] && c[5] > e[2])) return true;
+      if (bs.some(c => c[0] < e[3] && c[3] > e[0] && c[1] < e[4] && c[4] > e[1] && c[2] < e[5] && c[5] > e[2])) return this.blockAt(x, y, z)!;
     }
-    return false;
+  }
+  /** какой блок закрывает обзор глазам в x, y, z (LevelExtractor.getViewBlockingState, isViewBlocking): целый «душащий», снег в восемь слоёв; ступеньки и плиты — когда глаза в них самих. Без этого сквозь блок у лица были видны все пещеры — X-ray (нашёл пользователь 2026-12-27) */
+  blinds(x: number, y: number, z: number): string | undefined {
+    const s = this.chokes([x - .24, y - .05, z - .24, x + .24, y + .05, z + .24]); if (s) return s;
+    for (let i = 0; i < 8; i++) { const a = Math.round(x + (i & 1 ? .24 : -.24)), b = Math.round(y + (i & 2 ? .05 : -.05)), c = Math.round(z + (i & 4 ? .24 : -.24)), n = this.nameAt(a, b, c); if (!/_(stairs|slab)$|^snow$/.test(n)) continue; const t = this.blockAt(a, b, c)!;
+      if (n === 'snow' ? /layers=8/.test(t) : this.boxesAt(a, b, c)?.some(q => q[0] < x + .08 && q[3] > x - .08 && q[1] < y + .05 && q[4] > y - .05 && q[2] < z + .08 && q[5] > z - .08)) return t; }
   }
   // блок, на который приземлился (Entity.getOnPosLegacy: на 0.2 ниже ног, по опоре)
   private onPos(): [number, number, number] { const [x, z] = this.support ?? [Math.round(this.x), Math.round(this.z)]; return [x, Math.floor(this.y + .3), z]; }

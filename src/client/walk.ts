@@ -209,7 +209,7 @@ export function walkFrame(now: number) {
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
-  fireOverlay(walker.fire > 0);
+  fireOverlay(walker.fire > 0); wallOverlay(nap.side ? undefined : walker.blinds(v.x, v.y, v.z));
   lifeHud(); napFrame(guiS());
 }
 /** тик лёжа: эффекты, голод и урон идут; ранен — просыпается */
@@ -359,6 +359,13 @@ function spawnAt(p: number[], yaw: number) {
   w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; w.life = newLife(); w.fire = -20; w.fallDist = 0; w.flying = false;
   deathEl.hidden = true; lastHp = shownHp = 20; lifeKey = '';
   if (DESK.matches) lockMouse();
+}
+// глаза в блоке (засыпало гравием, лодка под потолком) — весь экран закрыт его картинкой, в десять раз темнее (ScreenEffectRenderer.submitBlockSprite)
+let wallEl: HTMLCanvasElement | null = null, wallS = '';
+function wallOverlay(s: string | undefined) {
+  if (!s) { if (wallEl) wallEl.hidden = true; return; } if (!wallEl) { wallEl = document.createElement('canvas'); wallEl.id = 'wallOv'; wui.prepend(wallEl); } wallEl.hidden = false; if (s === wallS) return; wallS = s;
+  const el = wallEl, x = el.getContext('2d')!; x.clearRect(0, 0, el.width, el.height); const p = mc.READY.get(s)?.particle; if (!p) return;
+  (mc.texture(p) as Promise<any>).then(t => { if (wallS !== s) return; const { data, width: w } = t.image, im = new ImageData(w, w), h = data.length / 4 / w; for (let i = 0; i < w * w; i++) { const q = ((h - 1 - Math.floor(i / w)) * w + i % w) * 4; for (let k = 0; k < 3; k++) im.data[i * 4 + k] = data[q + k] * .1; im.data[i * 4 + 3] = 255; } el.width = el.height = w; x.putImageData(im, 0, 0); }).catch(() => { });
 }
 // горишь — огонь внизу экрана, как в игре (ScreenEffectRenderer.renderFire): текстура fire_1 дважды, слева и справа, чуть наклонена
 let fireEl: HTMLElement | null = null, fireIm: ImageBitmap | null = null, fireN = -1;
