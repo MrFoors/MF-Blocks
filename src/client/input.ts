@@ -11,7 +11,7 @@ import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.
 import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendTouch, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
-import { M4, undone, queued, rebuild } from '../render/chunks.ts';
+import { M4, byHand, undone, queued, rebuild } from '../render/chunks.ts';
 import { info } from '../core/world/game.ts';
 import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
@@ -233,7 +233,7 @@ export function act(e, tl) {
   if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key));
     // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
     if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : walking() ? null : undefined, undefined, undefined, own.survival ? charmsOf(pinv.items[st.slot]) : undefined) && walking()) {
-      for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); rebuild(); } } // останется вода — её пришлёт ядро
+      for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); byHand(ks); rebuild(); } } // останется вода — её пришлёт ядро
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
@@ -241,7 +241,7 @@ export function act(e, tl) {
 const soundAt = (k: string) => walking() ? P(k) : undefined;
 const FILLS = /^(water|lava|powder_snow)_bucket$/;
 /** поставил блок: звук и предмет из руки */
-const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur))?.[1]; if (b) sound('item.bucket.empty' + (b === 'water' ? '' : '_' + b), 1, 1, soundAt(k)); else blockSound('place', s, soundAt(k)); usedUp(); }; // BucketItem.playEmptySound
+const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur))?.[1]; if (b) sound('item.bucket.empty' + (b === 'water' ? '' : '_' + b), 1, 1, soundAt(k)); else blockSound('place', s, soundAt(k)); byHand([k]); usedUp(); }; // BucketItem.playEmptySound
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
 // ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
