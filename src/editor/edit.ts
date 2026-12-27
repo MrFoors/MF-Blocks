@@ -294,7 +294,7 @@ function falls(add: [number, number, number, number, string][], gone: number[]) 
 }
 const loop = () => { if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); } };
 function step(now: number) {
-  const dt = Math.min(5, (now - fallT) / beat.ms); fallT = now; // в тиках ядра
+  const dt = st.paused ? 0 : Math.min(5, (now - fallT) / beat.ms); fallT = now; // в тиках ядра; на паузе висит
   for (const f of [...flying.values()]) {
     if (f.done) { const x = Math.round(f.x), z = Math.round(f.z); if (!stale(x, Math.floor(f.y), z) && !stale(x, Math.floor(f.y) - 1, z) && --f.wait! <= 0 || now > f.until!) { scene.remove(f.obj); flying.delete(f.id); continue; } } // встал: не висим, а долетаем
     // ждём перестройку (не дольше 0,3 с)
