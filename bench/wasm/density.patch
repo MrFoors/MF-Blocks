@@ -1,0 +1,86 @@
+diff --git a/src/core/worldgen/density.ts b/src/core/worldgen/density.ts
+index a8603111..ceb22033 100644
+--- a/src/core/worldgen/density.ts
++++ b/src/core/worldgen/density.ts
+@@ -13,6 +13,14 @@ const GX = Float32Array.of(1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0),
+ /** объём клеток (DensityVolume): число клеток, первая, шаг. Порядок чисел: z, потом x, потом y подряд */
+ export type Volume = { nx: number, ny: number, nz: number, x: number, y: number, z: number, sx: number, sy: number, sz: number };
+ export const volume = (nx: number, ny: number, nz: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): Volume => ({ nx, ny, nz, x, y, z, sx, sy, sz });
++// ПРОБА WebAssembly
++import { readFileSync } from 'node:fs';
++const MEM = new WebAssembly.Memory({ initial: 2048, maximum: 2048 }), W: any = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('/tmp/probe/n.wasm')), { env: { memory: MEM } }).exports; let top0 = (W.base() + 63) & ~63; const M8 = new Uint8Array(MEM.buffer);
++export const miss = { n: 0, hit: 0, mem: () => top0 }; (globalThis as any).MISS = miss;
++const alloc = (n: number) => { const b = n * 4 + 15 & ~15; if (top0 + b > MEM.buffer.byteLength) return new Float32Array(n); const a = new Float32Array(MEM.buffer, top0, n); top0 += b; return a; };
++const inW = (...l: Float32Array[]) => { for (const a of l) if (a.buffer !== MEM.buffer) { miss.n++; return false; } miss.hit++; return true; };
++const needW = (() => { const o = top0; top0 += FULL0(); return o; })(); function FULL0() { return 16 * 16 * 384; }
++const layer = (o: any) => { if (o.w) return o.w; const a = top0; top0 += 320; const d = new DataView(MEM.buffer); d.setFloat64(a, o.x, true); d.setFloat64(a + 8, o.y, true); d.setFloat64(a + 16, o.z, true); d.setFloat64(a + 24, o.freq, true); d.setFloat64(a + 32, o.fudge, true); d.setFloat32(a + 40, o.amp, true); d.setInt32(a + 44, +o.smear, true); M8.set(o.p, a + 48); return o.w = a; };
+ const size = (v: Volume) => v.nx * v.ny * v.nz, mod = (a: number, b: number) => (a % b + b) % b;
+ 
+ /** клеток в чанке */ const FULL = 16 * 16 * 384;
+@@ -20,7 +28,7 @@ const size = (v: Volume) => v.nx * v.ny * v.nz, mod = (a: number, b: number) =>
+ export class Arena {
+   private free = new Map<number, Float32Array[]>(); private used: Float32Array[] = []; /** посчитанное: узел → объём → числа */ done = new Map<Node, [Volume, Float32Array][]>();
+   take(n: number) { // большие объёмы разной высоты — на одних и тех же полных буферах, иначе у каждой высоты был бы свой запас
+-    const all = n > 16384 && n < FULL ? FULL : n, a = this.free.get(all)?.pop() ?? new Float32Array(all); this.used.push(a); return all === n ? a : a.subarray(0, n);
++    const all = n > 16384 && n < FULL ? FULL : n, a = this.free.get(all)?.pop() ?? alloc(all); this.used.push(a); return all === n ? a : a.subarray(0, n);
+   }
+   reset() { for (const a of this.used) { let l = this.free.get(a.length); if (!l) this.free.set(a.length, l = []); l.push(a); } this.used = []; this.done.clear(); }
+ }
+@@ -59,6 +67,7 @@ type Layer = Octave & { /** ступеньками (SmearedPerlinNoise) */ smear
+ /** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда.
+  *  need — где число понадобится (не 0); в остальных клетках остаётся что было: у шума земли из двух наборов по 16 октав почти везде нужен один */
+ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, need?: Uint8Array) {
++  if (inW(out)) { if (need) M8.set(need.length > out.length ? need.subarray(0, out.length) : need, needW); W.add(layer(o), out.byteOffset, v.nx, v.ny, v.nz, v.x, v.y, v.z, v.sx, v.sy, v.sz, xz, yy, need ? needW : 0); return; }
+   const { p, amp, fudge, smear } = o, { nx, ny, nz, x: vx, z: vz, sx, sz } = v; xz *= o.freq; yy *= o.freq; let i = 0;
+   if (ny > FY.length) { FY = new Int32Array(ny); KY = new Float32Array(ny); UY = new Float32Array(ny); } const fys = FY, kys = KY, us = UY;
+   for (let h = 0; h < ny; h++) { const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy; fys[h] = fy; kys[h] = smooth(f(dy)); us[h] = smear ? dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge : dy; }
+@@ -83,7 +92,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, nee
+     }
+   }
+ }
+-const ONE = new Float32Array(1), DOT = volume(1, 1, 1, 0, 0, 0);
++const ONE = alloc(1), DOT = volume(1, 1, 1, 0, 0, 0);
+ /** шум в одной точке со своим сдвигом (Noise.get) */
+ export function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
+ 
+@@ -151,7 +160,7 @@ export class Density {
+     if (typeof j === 'number') return new Node(() => { }, false, f(j));
+     if (typeof j === 'string') { const o = this.json.get('density_function/' + bare(j)); if (o === undefined || o === null) throw new Error('нет части формулы ' + j); return this.node(o); }
+     const type = bare(j.type), un = UNARY[type], bin = BINARY[type];
+-    if (un) { const a = this.node(j.input); return new Node((v, m, out) => { un(get(a, v, m), out); }, a.tall); }
++    if (un) { const a = this.node(j.input); const w = W['u_' + type]; return new Node((v, m, out) => { const p = get(a, v, m); if (w && inW(p, out)) w(p.byteOffset, out.byteOffset, out.length); else un(p, out); }, a.tall); }
+     if (bin) { const a = this.node(j.left), b = this.node(j.right); const tall = a.tall || b.tall; return new Node((v, m, out) => pair(type, bin, a, b, v, m, out), tall); }
+     switch (type) {
+       case 'constant': return this.node(j.value ?? j.argument);
+@@ -182,8 +191,8 @@ export class Density {
+ }
+ /** действие над двумя частями; с постоянным числом складываем и умножаем без второго буфера */
+ function pair(type: string, act: (p: Float32Array, q: Float32Array, o: Float32Array) => void, a: Node, b: Node, v: Volume, m: Arena, out: Float32Array) {
+-  const k = a.k ?? b.k; if (k !== undefined && (type === 'add' || type === 'mul')) { const p = get(a.k !== undefined ? b : a, v, m); if (type === 'add') for (let i = 0; i < out.length; i++) out[i] = p[i] + k; else for (let i = 0; i < out.length; i++) out[i] = p[i] * k; return; }
+-  act(get(a, v, m), get(b, v, m), out);
++  const k = a.k ?? b.k; if (k !== undefined && (type === 'add' || type === 'mul')) { const p = get(a.k !== undefined ? b : a, v, m); if (inW(p, out)) { (type === 'add' ? W.k_add : W.k_mul)(p.byteOffset, k, out.byteOffset, out.length); return; } if (type === 'add') for (let i = 0; i < out.length; i++) out[i] = p[i] + k; else for (let i = 0; i < out.length; i++) out[i] = p[i] * k; return; }
++  const p = get(a, v, m), q = get(b, v, m), w = W['b_' + type]; if (w && inW(p, q, out)) w(p.byteOffset, q.byteOffset, out.byteOffset, out.length); else act(p, q, out);
+ }
+ function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Array) { for (let i = 0; i < out.length; i++) { const q = k[i]; out[i] = q === 0 ? a[i] : q === 1 ? b[i] : f(a[i] + f(q * f(b[i] - a[i]))); } }
+ /** выбор по числу: ветка, которая нигде не нужна, не считается. range — номер 1, если число от t[0] до t[1], иначе 0; без него — сколько порогов t пройдено */
+@@ -200,7 +209,7 @@ function surface(d: Node, top: Float32Array, h: number, lo: number, v: Volume, m
+ /** узлы сетки чанка (5×5 столбиков); крайние ряды — общие с соседями, их берём готовыми */
+ function nodes(n: Node, v: Volume, m: Arena, rims: Rims): Float32Array {
+   if (v.nx !== 5 || v.nz !== 5 || v.sx !== 4) return get(n, v, m); const { ny } = v, by = `${v.y},${ny}:`, cx = v.x / 16, cz = v.z / 16;
+-  return rims.fill(cx, cz, by, 5, 1, ny, () => new Float32Array(25 * ny), (x, z, nx, nz) => get(n, { ...v, nx, nz, x: v.x + x * 4, z: v.z + z * 4 }, m));
++  return rims.fill(cx, cz, by, 5, 1, ny, () => alloc(25 * ny), (x, z, nx, nz) => get(n, { ...v, nx, nz, x: v.x + x * 4, z: v.z + z * 4 }, m));
+ }
+ /** interpolated: числа — в узлах сетки w×h×w, между ними плавно */
+ function blend(n: Node, w: number, h: number, v: Volume, m: Arena, rims: Rims, out: Float32Array) {
+@@ -209,8 +218,11 @@ function blend(n: Node, w: number, h: number, v: Volume, m: Arena, rims: Rims, o
+     const b = volume(v.nx * v.sx, v.ny * v.sy, v.nz * v.sz, v.x, v.y, v.z), t = m.take(size(b)); blend(n, w, h, b, m, rims, t); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++) out[i++] = t[y * v.sy + (x * v.sx + z * v.sz * b.nx) * b.ny]; return; }
+   const span = (a: number, c: number, s: number) => { const e = a + c - 1, lo = Math.floor(a / s), cells = Math.floor(e / s) - lo + 1; return [lo, cells, mod(e, s) ? cells + 1 : cells]; }, [cx, , nx] = span(v.x, v.nx, w), [cy, Y, ny] = span(v.y, v.ny, h), [cz, , nz] = span(v.z, v.nz, w);
+   const p = nodes(n, volume(nx, ny, nz, cx * w, cy * h, cz * w, w, h, w), m, rims), kw = f(1 / w), kh = f(1 / h), L = m.take(ny * nx);
++  if (inW(p, L, out)) { W.blend(p.byteOffset, L.byteOffset, out.byteOffset, nx, ny, nz, Y, cx, cy, cz, w, h, v.x, v.y, v.z, v.nx, v.ny, v.nz); return; }
+   for (let z = 0; z < v.nz; z++) { const wz = v.z + z, qz = Math.floor(wz / w) - cz, kz = f((wz - (qz + cz) * w) * kw), r0 = Math.min(qz, nz - 1) * nx * ny, r1 = Math.min(qz + 1, nz - 1) * nx * ny;
+     for (let i = 0; i < L.length; i++) { const a = p[r0 + i], b = p[r1 + i]; L[i] = a + f(kz * f(b - a)); } // стенка узлов на этом z — одна на все x
+     for (let x = 0; x < v.nx; x++) { const wx = v.x + x, qx = Math.floor(wx / w) - cx, kx = f((wx - (qx + cx) * w) * kw), c0 = Math.min(qx, nx - 1) * ny, c1 = Math.min(qx + 1, nx - 1) * ny, base = (x + z * v.nx) * v.ny; let g = L[c0], a = f(g + f(kx * f(L[c1] - g)));
+       for (let q = 0; q < Y; q++) { const o = Math.min(q + 1, ny - 1); g = L[c0 + o]; const b = f(g + f(kx * f(L[c1 + o] - g))), step = f(f(b - a) * kh), at = (cy + q) * h - v.y, from = Math.max(0, -at), to = Math.min(h, v.ny - at); let val = f(a + f(step * from)); for (let y = from; y < to; y++) { out[base + at + y] = val; val = f(val + step); } a = b; } } }
+ }
++
++export const probe = { add, W, alloc, layer };
