@@ -3,7 +3,7 @@ import { SOLO, soloKeys, soloList, soloSave, st, store, type SoloWorld } from '.
 import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
 import { DESK, controls, grid, shadowFloor } from '../../render/scene.ts';
-import { enterWalk, walkEnd, walker } from '../walk.ts';
+import { enterWalk, leave, walkEnd, walker } from '../walk.ts';
 import { goHome } from '../bed.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
@@ -21,8 +21,13 @@ function show() {
     <button data-new>＋ ${esc(t('soloNew'))}</button></div>`;
   el.hidden = false;
 }
-/** другой мир или редактор — другой адрес; сначала дописываем этот */
-async function open(id: string | null) { await flushWorld(); location.href = location.pathname + (id ? '?world=' + id : ''); }
+/** другой мир или редактор — другой адрес; сначала дописываем этот. Не переходом, а перезагрузкой на новом адресе: страницу, с которой перешли, Chrome целиком держит в памяти на случай «Назад» (bfcache) — вместе с потоками, видеопамятью и миром.
+ *  Каждый заход в мир прибавлял по игре: на компьютере после пяти переходов вкладка падала (замер 2026-12-27). Заодно «сторожа» прежнего мира (back.ts) уходят из истории: «Назад» из нового мира — выход, а не прежний мир */
+async function open(id: string | null) {
+  await flushWorld(); leave.ok = true; const n = history.state?.mfb;
+  if (n) await new Promise<void>(ok => { addEventListener('popstate', e => { e.stopImmediatePropagation(); ok(); }, { capture: true, once: true }); history.go(-n); setTimeout(ok, 1000); });
+  history.replaceState(null, '', location.pathname + (id ? '?world=' + id : '')); location.reload();
+}
 async function drop(w: SoloWorld) {
   soloSave(soloList().filter(x => x.id !== w.id)); try { for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
   // и записи миров, которых в списке уже нет: прошлое удаление могли прервать
