@@ -106,7 +106,7 @@ const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cel
 jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
   // кусок ещё ни разу не показан — показываем как есть, а клетки, что успели измениться, пересоберём следом. Раньше ответ ждал тишины, а в свежей земле её нет: трава под постройкой, листва, лава — дыра стояла минутами (нашёл пятый, 2026-12-26)
   if (chunkMeshes.has(k) || cells.size < 17) for (const q of stale) cells.delete(q); else { show.add(k); if (stale.length) addPending(k, new Set(stale)); }
-  let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); if (cells.size > 16 || !joined.has(k)) { joined.delete(k); made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
+  let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); const j = joined.get(k); if (cells.size > 16 || !j || j.redo) { if (j) j.redo = true; made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
@@ -129,6 +129,16 @@ function tables() { if (world.endless) { world.id(WATER); world.id(STONE); } // 
   for (let i = from; i < n; i++) { const s = pal[i], m = Nm[i] = s.split('[')[0]; Pp[i] = s ? mc.parse(s) : null; if (tab.Lv[i] && !tab.first.has(m)) tab.first.set(m, i); Lk[i] = tab.Lv[i] ? tab.first.get(m)! : i; }
   fluidTables(from);
 }
+/** блоки, что игрок только что сломал или поставил сам, и когда. Их клетки собираем раньше всего и в том же кадре, сколько бы вокруг ни менялось: рядом опадала листва, текла вода, приходила земля — и сломанный блок ждал общей очереди, висел в кадре до 3 секунд (замер 2026-12-27; заметил пользователь) */
+const mine = new Map<string, number>(); export const byHand = (keys: Iterable<string>) => { for (const k of keys) mine.set(k, performance.now()); };
+function handFirst() {
+  if (!mine.size) return; const t = performance.now(), by = new Map<number, Set<number>>(); let ready = false;
+  for (const [key, at] of mine) { if (t - at > 2000) { mine.delete(key); continue; } const [x, y, z] = key.split(',').map(Number); if (!world.touchedY.get(ck(x >> 6, z >> 6))?.has(cellId(Math.floor(y / SLAB), (x & 63) >> 4, (z & 63) >> 4))) continue; // ядро ещё не ответило
+    mine.delete(key); for (let i = 0; i < 27; i++) { const a = x - 1 + i % 3, b = y - 1 + Math.floor(i / 3) % 3, c = z - 1 + Math.floor(i / 9), k = ck(a >> 6, c >> 6), q = cellId(Math.floor(b / SLAB), (a & 63) >> 4, (c & 63) >> 4); if (world.touchedY.get(k)?.has(q)) { let s = by.get(k); if (!s) by.set(k, s = new Set()); s.add(q); } } }
+  for (const [k, ys] of by) { const c = world.chunks.get(k), cache = slabCache.get(k); if (!c || !cache || !chunkMeshes.has(k) || !edged(k) || [...cellsOf(c)].filter(q => !cache.has(q) && !ys.has(q)).length > 4) continue; // не готов — общим порядком
+    if (!ready) { tables(); ready = true; } jobs.cancel(k, false, ys); const t1 = performance.now(); try { buildChunk(k, ys, Infinity, Infinity, true); } catch (e) { mc.noteErr(e); continue; }
+    const p = pendingY.get(k), had = p?.size; for (const q of ys) { world.touchedY.get(k)!.delete(q); p?.delete(q); asleep.get(k)?.delete(q); } if (had && !p!.size && !made.has(k) && !show.has(k) && !joined.get(k)?.redo) { pending.delete(k); pendingY.delete(k); } /* ждать больше нечего: пустой список значит «склеить целиком» */ if (!world.touchedY.get(k)!.size) { world.touched.delete(k); world.touchedY.delete(k); } st.rebuilt = true; took('сборка', t1); }
+}
 export function rebuild() {
   queued = false;
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
@@ -136,7 +146,7 @@ export function rebuild() {
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
   if (st.allDirty) { bcol.clear(); flats.clear(); for (const c of world.chunks.keys()) addPending(c, null); for (const c of chunkMeshes.keys()) addPending(c, null); st.allDirty = false; }
-  if (world.endless) { rims(); for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
+  if (world.endless) { handFirst(); rims(); for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
       if (!chunkMeshes.has(c)) { for (const q of ys) slabCache.get(c)?.delete(q); jobs.cancel(c, false, ys); world.touched.delete(c); world.touchedY.delete(c); continue; } // за дальностью: соберётся, когда подойдёшь (lod)
       let far = false; for (const q of ys) { const no = unseen(c, [q]); if (!no && cellDist(c, q) < 48) continue; ys.delete(q); far ||= !no; const h = asleep.get(c); if (h) h.add(q); else asleep.set(c, new Set([q])); }
       if (far && !later) later = setTimeout(() => { later = 0; wakeCells(); }, 250); // видно, но далеко (течёт вода) — не чаще 4 раз в секунду
@@ -271,14 +281,14 @@ const half = new Map<number, { slabs: Slab[], at: number, list: THREE.Mesh[] }>(
 /** клетки одного материала — порциями примерно по 480 КБ: большая сетка — это 2 МБ видеокарте в одном кадре. Команд от этого не больше (ground.ts), а меняется видимое — переписываются номера вершин только задетой порции */
 function lots(l: [number, G][]) { const out: [number, G][][] = []; let n = Infinity; for (const e of l) { if (n + e[1].v > 24576) { out.push([]); n = 0; } out[out.length - 1].push(e); n += e[1].v; } return out; }
 function unhalf(k: number) { const h = half.get(k); if (!h) return; half.delete(k); for (const m of h.list) lift(m); }
-export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity, /** до этого времени склеивать */ glue = Infinity): Set<number> | void { // ys — какие слои пересобрать (нет — все); не успел до until — вернёт, что осталось, прежняя картинка пока на месте
+export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity, /** до этого времени склеивать */ glue = Infinity, /** правка рукой: только эти клетки, прочее новое — следом */ now = false): Set<number> | void { // ys — какие слои пересобрать (нет — все); не успел до until — вернёт, что осталось, прежняя картинка пока на месте
   const c = world.chunks.get(k); if (!c || far(k, 48)) { drop(k); slabCache.delete(k); return; } // за дальностью — не собираем: соберётся, когда подлетишь
   // клетки куска: 16×16 по горизонтали × SLAB по высоте. Собранные — в памяти; правка пересобирает только задетые (world.touchedY)
   let cache = slabCache.get(k); if (!cache || !ys) slabCache.set(k, cache = new Map());
   const have = cellsOf(c);
   for (const b of [...cache.keys()]) if (!have.has(b)) cache.delete(b); // клетка опустела
   const todo = [...have].filter(q => !cache!.has(q) || ys?.has(q)).sort((a, b) => a - b); // не задетые — из памяти
-  const done = made.get(k); made.delete(k); const make = todo.length ? mesher(env()) : null!, fresh = done?.size ? [...new Set([...done, ...todo])].filter(q => have.has(q)) : todo;
+  const done = now ? undefined : made.get(k); if (!now) made.delete(k); const make = todo.length ? mesher(env()) : null!, fresh = done?.size ? [...new Set([...done, ...todo])].filter(q => have.has(q)) : todo;
   for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) { if (done) made.set(k, new Set([...done, ...todo.slice(0, n)])); return new Set(todo.slice(n)); }
     cache.set(cell, make(c, cell)!);
   }
@@ -286,7 +296,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   const keys = [...cache.keys()].sort((a, b) => a - b), slabs = keys.map(b => cache!.get(b)!);
   // ПРАВКА НЕСКОЛЬКИХ КЛЕТОК: кусок целиком не склеиваем (это 64×64 на всю высоту — на телефоне 50 мс на каждый сломанный блок, замер 2026-12-26). В прежних сетках клетки гасим, новые
   // кладём рядом маленькими сетками; накопилось — склеит mergeLater или эта же правка
-  const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && (ys?.size || done?.size) && fresh.length && fresh.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(fresh.map(q => keys.indexOf(q))) : null;
+  const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && (now || !was.redo) && (ys?.size || done?.size) && fresh.length && fresh.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(fresh.map(q => keys.indexOf(q))) : null;
   // правят обычно одно место — клетки ложатся в ту же заплатку (до 16 клеток); не влезли — в новую, а после четвёртой кусок склеивается целиком: сеток немного, сколько бы ни копали и ни текла вода
   // Участок рисуется одной командой, сколько бы в нём ни было сеток, поэтому правка — своя маленькая заплатка: видеокарте уходят только изменившиеся клетки, а не вся прежняя заплатка (до 16 клеток) ради одной. Копии моделей (заборы, сундуки) — всё ещё команда на сетку: с ними заплатки объединяем, как раньше
   const alone = fit && was!.over.length < OVER && was!.over.filter(o => o.list.some(inst1)).length < 4, patch = !fit || alone ? undefined : was!.over.find(o => new Set([...o.cells, ...fit]).size <= 16), hot = fit && (alone || patch) ? new Set([...patch?.cells ?? [], ...fit]) : null;
@@ -322,7 +332,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
-const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
+const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number, /** в памяти клетки уже новее, чем в сетках: склеить целиком (правка рукой всё же ляжет заплаткой) */ redo?: boolean }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
 /** заплаток на кусок, не больше */ const OVER = 12, inst1 = (m: THREE.Mesh) => !!(m as any).isInstancedMesh;
 /** правки в куске утихли — заплатки вклеить, если их много или в них копии моделей (каждая сетка копий — команда видеокарте): склеить — значит отправить кусок заново. По одному куску за раз */
 function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const now = performance.now(); let wait = false; for (const [k, j] of joined) if (j.over.length > OVER / 2 || j.over.filter(o => o.list.some(inst1)).length > 1) { wait = true; if (now - j.at > 3000 && !pending.has(k)) { addPending(k, new Set()); dirty(); break; } } if (wait) mergeLater(); }, 2000); }
