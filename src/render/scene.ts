@@ -20,7 +20,7 @@ export const canvas = $('c');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, stencil: true /* контур свечения */, powerPreference: 'high-performance' }); // две видеокарты — просим мощную (Chrome на Linux не слушает: там её выбирают при запуске)
 litFor(renderer);
 export const MAXR = Math.min(devicePixelRatio, 3), /** ниже «Авто» не опускает: на 53 % мир был размазан, и играть не хотелось (решено пользователем 2026-12-26) */ PRMIN = Math.max(Math.min(MAXR, 1.5), MAXR * .85); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
-export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
+export const bench = { on: false, /** картинки воды, лавы, огня замерли */ still: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, /** светят предметы в руках, на земле и горящие мобы; нет — включено */ glow?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, /** погода меняется сама (одиночный мир); нет — включено */ turns?: boolean, /** на сколько блоков вокруг видно дождь; 0 — не рисовать, нет — само */ rain?: number, /** storm — гроза */ weather: boolean | 'storm', /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
@@ -198,7 +198,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   if (shadowsOn) walkSun();
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
-  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
+  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); if (!bench.still) tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); cull(); took('видимое', t0); paintLight(); t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); renderer.shadowMap.needsUpdate = false; // тени выключены — three.js сам не сбрасывает, и редактор никогда не отдыхал
   if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); drawHand(); } pin(); queued(); }

@@ -57,6 +57,8 @@ export function animLayer(t: THREE.Texture, levels: { data: Uint8Array }[]) {
     for (let k = 2; w * k <= a.size; k *= 2) lv = [{ data: enlarge(levels[0].data, w, k) }, ...lv];
     const px = a.size * a.size * 4; a.data.set(lv[0].data.subarray(0, px), l * px); a.anim.set(l, lv); }
 }
+/** анимированные картинки — отправить те же ещё раз: сколько стоит сама отправка (deep.ts); сколько их */
+export function animAgain(r: THREE.WebGLRenderer) { let n = 0; for (const a of arrs.values()) for (const [t, l] of a.layers) if (live.has(t)) { const lv: { data: Uint8Array }[] = [{ data: a.data.subarray(l * a.size * a.size * 4, (l + 1) * a.size * a.size * 4) }]; for (let s = a.size >> 1; s >= 1; s >>= 1) lv.push({ data: half(lv[lv.length - 1].data, s) }); a.anim.set(l, lv); n++; } flushArr(r); return n; }
 /** картинка вдвое меньше — как generateMipmap у sRGB: среднее четырёх точек по яркости света, а не по числам */
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), srgb = (v: number) => Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
 function half(d: Uint8Array, s: number) { const o = new Uint8Array(s * s * 4), w = s * 2; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = (y * 2 * w + x * 2) * 4, j = i + w * 4, k = (y * s + x) * 4; for (let c = 0; c < 3; c++) o[k + c] = srgb((LIN[d[i + c]] + LIN[d[i + 4 + c]] + LIN[d[j + c]] + LIN[d[j + 4 + c]]) / 4); o[k + 3] = Math.round((d[i + 3] + d[i + 7] + d[j + 3] + d[j + 7]) / 4); } return o; }
