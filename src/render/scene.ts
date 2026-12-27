@@ -1,5 +1,6 @@
 import '../client/text.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
+import { Even } from './even.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from '../client/text.ts';
 import { SOLO, st, store } from '../client/state.ts';
@@ -150,15 +151,18 @@ controls.addEventListener('change', wake);
 export const frameTime = (t: number) => { const n = performance.now(); return Math.abs(n - t) < 200 ? t : n; };
 let frameErr = '';
 // ОЧЕРЕДЬ КАДРОВ: видеокарта не успевает — браузер копил по пять готовых кадров, и движение пальца доходило до экрана через 170 мс (замер на телефоне пользователя 2026-12-26).
-// После кадра ставим метку; пока ждут трое, новый не начинаем: 76 мс при полном FPS (двое — 60 мс, но 31 → 25 FPS). Метка застряла — через четверть секунды не ждём
+// После кадра ставим метку; пока ждут двое, новый не начинаем (было трое; замер после #683: длина 2, 3 или 4 — FPS тот же, а задержка с ней растёт). Метка застряла — через четверть секунды не ждём
 const gl2 = renderer.getContext() as WebGL2RenderingContext, waiting: { s: WebGLSync, t: number }[] = [];
-function jammed() { const now = performance.now(); while (waiting.length && (now - waiting[0].t > 250 || gl2.isContextLost() || gl2.getSyncParameter(waiting[0].s, gl2.SYNC_STATUS) === gl2.SIGNALED)) gl2.deleteSync(waiting.shift()!.s); return waiting.length > 2; }
+function jammed() { const now = performance.now(); while (waiting.length && (now - waiting[0].t > 250 || gl2.isContextLost() || gl2.getSyncParameter(waiting[0].s, gl2.SYNC_STATUS) === gl2.SIGNALED)) { const w = waiting.shift()!; gl2.deleteSync(w.s); shown.lag += now - w.t; shown.lags++; } return waiting.length > 1; }
+/** нарисованные кадры — для замера: такты экрана (requestAnimationFrame) идут и тогда, когда новый кадр не рисуется. lag — от конца кадра на странице до готовности в видеокарте */
+export const shown = { n: 0, /** тактов без нового кадра: видеокарта занята */ full: 0, lag: 0, lags: 0 };
+/** чтобы кадры шли ровно, а не то густо, то пусто */ export const even = new Even();
 /** готовые программы видеокарты не выбрасываем: three.js удаляет программу с последним материалом (ушёл последний моб, погасли частицы), а при возвращении собирает заново — на Redmi кадр по 100 мс.
  *  Разных программ около сорока, памяти это не стоит */
 const pinned = new WeakSet<object>(); let pins = -1;
 function pin() { const l = renderer.info.programs as unknown as { id: number, usedTimes: number }[]; const last = l.length ? l[l.length - 1].id : -1; if (last === pins) return; pins = last; for (const p of l) if (!pinned.has(p)) { pinned.add(p); p.usedTimes++; } }
-function queued() { const s = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { waiting.push({ s, t: performance.now() }); gl2.flush(); } }
-renderer.setAnimationLoop(t => { try { if (!jammed()) frame(frameTime(t)); } catch (e: any) {
+function queued() { const s = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { waiting.push({ s, t: performance.now() }); gl2.flush(); } shown.n++; if (even.step) setTimeout(() => { if (!waiting.length || gl2.getSyncParameter(waiting[waiting.length - 1].s, gl2.SYNC_STATUS) === gl2.SIGNALED) even.ready(); }, even.soon); }
+renderer.setAnimationLoop(t => { try { if (even.tick(t) && !bench.on) return; if (jammed()) { shown.full++; even.full(); } else { const n = shown.n; frame(frameTime(t)); if (shown.n > n) even.draw(t); } } catch (e: any) {
   console.error(e); const m = String(e?.message || e);
   if (m !== frameErr) { frameErr = m; const el = document.createElement('div'); el.className = 'frameErr'; el.textContent = '⚠ ' + m + ' — ' + String(e?.stack || '').split('\n').slice(1, 3).map(l => l.trim()).join(' / ');
     Object.assign(el.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', zIndex: '99', background: '#7a1f1f', color: '#fff', padding: '8px 10px', borderRadius: '8px', font: '12px system-ui', userSelect: 'text' });
