@@ -13,7 +13,7 @@ const strips = (): Strips => ({ c: new Int32Array(64), o: new Int32Array(64), n:
 
 export class Region {
   mesh: THREE.Mesh; pieces = new Set<THREE.Mesh>(); draw = strips(); shade = strips(); /** угол участка в блоках */ x: number; z: number;
-  private cap = 0; private bufs: WebGLBuffer[] = []; private ib: WebGLBuffer = null!; private holes: [at: number, n: number][] = []; key: string;
+  private cap = 0; /** вершины (KIND) и последним — порядок граней */ private bufs: WebGLBuffer[] = []; private holes: [at: number, n: number][] = []; key: string;
   constructor(key: string, mat: THREE.Material, rx: number, rz: number, /** который буфер участка */ readonly nth: number) {
     this.key = key; this.x = rx * SIDE; this.z = rz * SIDE; const m = this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.geometry.boundingSphere = new THREE.Sphere(); m.position.set(this.x, 0, this.z); m.updateMatrixWorld(); m.userData.still = true; m.userData.land = true; m.frustumCulled = false; m.receiveShadow = true; m.visible = false;
     m.customDepthMaterial = mat.userData.depth; m.renderOrder = mat.alphaTest > 0 ? 1 : 0; m.onBeforeRender = () => { next = this.draw; }; m.onBeforeShadow = () => { next = this.shade; }; m.onAfterShadow = () => { next = null; }; scene.add(m);
@@ -30,26 +30,34 @@ export class Region {
   }
   /** сколько граней помещается */ get size() { return this.cap; }
   private grow(cap: number) {
-    flush(); /* что ждёт отправки — ещё в прежние буферы */ sent.grow += this.cap * 104; const gl = renderer.getContext() as WebGL2RenderingContext, g = this.mesh.geometry, old = this.cap; this.cap = cap; if (old) this.give(old, cap - old); else this.holes = [[0, cap]];
-    const fresh = (bytes: number, elem: boolean, was?: WebGLBuffer, had = 0) => { const b = make(gl, elem); gl.bindBuffer(gl.COPY_WRITE_BUFFER, b); gl.bufferData(gl.COPY_WRITE_BUFFER, bytes, gl.DYNAMIC_DRAW); if (was) { gl.bindBuffer(gl.COPY_READ_BUFFER, was); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, had); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.deleteBuffer(was); } gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); return b; };
+    cap = roomy(2 ** Math.ceil(Math.log2(cap))); /* размеры — степени двойки: освободившийся набор подойдёт другому участку */ flush(); /* что ждёт отправки — ещё в прежние буферы */ sent.grow += this.cap * 104; const gl = renderer.getContext() as WebGL2RenderingContext, g = this.mesh.geometry, old = this.cap, was = this.bufs; this.cap = cap; if (old) this.give(old, cap - old); else this.holes = [[0, cap]];
+    const now = this.bufs = claim(gl, cap); if (old) { BYTES.forEach((b, i) => { gl.bindBuffer(gl.COPY_READ_BUFFER, was[i]); gl.bindBuffer(gl.COPY_WRITE_BUFFER, now[i]); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, old * b); }); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); if (was.length) yieldUp(gl, old, was); }
     // новые GLBufferAttribute, а не прежние с другим буфером: по ним three.js видит, что привязку надо собрать заново
-    KIND.forEach(([name, items, size, type], i) => { const b = this.bufs[i] = fresh(cap * 4 * items * size, false, this.bufs[i], old * 4 * items * size); g.setAttribute(name, new THREE.GLBufferAttribute(b, gl[type], items, size as 1 | 2, cap * 4) as unknown as THREE.BufferAttribute); });
-    this.ib = fresh(cap * 24, true, this.ib ?? undefined, old * 24); g.setIndex(new THREE.GLBufferAttribute(this.ib, gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
+    KIND.forEach(([name, items, size, type], i) => g.setAttribute(name, new THREE.GLBufferAttribute(now[i], gl[type], items, size as 1 | 2, cap * 4) as unknown as THREE.BufferAttribute)); g.setIndex(new THREE.GLBufferAttribute(now[4], gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
   }
   fill(m: THREE.Mesh, q: number) { const a = m.geometry.attributes; sent.land += a.vp.count * 20; KIND.forEach(([name, items, size], i) => send(this.bufs[i], false, q * 4 * items * size, (a[name] as THREE.BufferAttribute).array as Uint16Array)); }
   /** номера вершин детали: с at-го */
-  index(q: number, at: number, a: Uint32Array) { sent.order += a.byteLength; send(this.ib, true, (q * 6 + at) * 4, a); }
+  index(q: number, at: number, a: Uint32Array) { sent.order += a.byteLength; send(this.bufs[4], true, (q * 6 + at) * 4, a); }
   /** видеокарта забыла всё (телефон был в фоне): прежние буферы мертвы */
-  lost() { const cap = this.cap; this.cap = 0; this.bufs = []; this.ib = null!; const holes = this.holes; this.grow(cap); this.holes = holes; for (const m of this.pieces) this.fill(m, (m.userData.slot as Slot).q); }
-  end() { scene.remove(this.mesh); this.mesh.geometry.dispose(); const gl = renderer.getContext(), dead = new Set([...this.bufs, this.ib]); for (const q of wait) q.list = q.list.filter(e => !dead.has(e.to)); for (const b of dead) gl.deleteBuffer(b); }
+  lost() { const cap = this.cap; this.cap = 0; this.bufs = []; const holes = this.holes; this.grow(cap); this.holes = holes; for (const m of this.pieces) this.fill(m, (m.userData.slot as Slot).q); }
+  end() { scene.remove(this.mesh); const g = this.mesh.geometry; for (const [name] of KIND) g.deleteAttribute(name); g.setIndex(null); g.dispose(); /* отцепили, иначе three.js удалит и сами буферы, а они ещё пригодятся */ const dead = new Set(this.bufs); for (const q of wait) q.list = q.list.filter(e => !dead.has(e.to)); if (this.cap) yieldUp(renderer.getContext() as WebGL2RenderingContext, this.cap, this.bufs); }
 }
 /** первая привязка решает, чем буферу быть, — номера вершин и сами вершины WebGL не смешивает. Привязка номеров живёт в VAO, а его ведёт three.js: свой не трогаем */
 function make(gl: WebGL2RenderingContext, elem: boolean) {
   const b = gl.createBuffer()!; if (!elem) { gl.bindBuffer(gl.ARRAY_BUFFER, b); return b; }
   const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(vao); return b;
 }
+/** байт на грань в каждом буфере */ const BYTES = [...KIND.map(([, items, size]) => 4 * items * size), 24];
+/** НАБОРЫ ПРО ЗАПАС. В пути участки всё время то заводятся, то уходят, и каждый раз видеокарта получала до 6,5 МБ новых буферов: браузер их ещё и забивает нулями. Ушедший участок оставляет свои следующему; держим не больше SPARE граней (40 МБ) */
+const spare: { cap: number, bufs: WebGLBuffer[] }[] = [], SPARE = 6 << 16;
+/** в запасе есть набор побольше (до четырёх раз) — берём его: и новый не нужен, и расти реже */ const roomy = (cap: number) => { let b = Infinity; for (const s of spare) if (s.cap >= cap && s.cap <= cap * 4) b = Math.min(b, s.cap); return b < Infinity ? b : cap; };
+function claim(gl: WebGL2RenderingContext, cap: number) {
+  const i = spare.findIndex(s => s.cap === cap); if (i >= 0) return spare.splice(i, 1)[0].bufs; sent.fresh += cap * 104;
+  return BYTES.map((b, i) => { const o = make(gl, i === 4); gl.bindBuffer(gl.COPY_WRITE_BUFFER, o); gl.bufferData(gl.COPY_WRITE_BUFFER, cap * b, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); return o; });
+}
+function yieldUp(gl: WebGL2RenderingContext, cap: number, bufs: WebGLBuffer[]) { spare.push({ cap, bufs }); let n = 0; for (const s of spare) n += s.cap; while (n > SPARE) { const s = spare.shift()!; n -= s.cap; for (const b of s.bufs) gl.deleteBuffer(b); } }
 let stage: [WebGLBuffer, WebGLBuffer] | null = null;
-/** сколько байт ушло видеокарте: вершины, порядок граней, рост буферов — для замера */ export const sent = { land: 0, order: 0, grow: 0 };
+/** сколько байт ушло видеокарте: вершины, порядок граней, рост буферов, новые буферы — для замера */ export const sent = { land: 0, order: 0, grow: 0, fresh: 0 };
 /** ОТПРАВКА — раз в кадр, одним куском: вершины и порядок граней копятся здесь, перед кадром уходят в промежуточный буфер, а из него видеокарта сама раскладывает по местам. Писать прямо в тот, из которого она ещё рисует прошлый кадр, — значит ждать её или копировать его целиком.
  *  Раньше так уходила каждая мелочь отдельно — на ходу 40–50 отправок за кадр. Первая — вершины, вторая — порядок: такие буферы WebGL не смешивает */
 type Copy = { to: WebGLBuffer, at: number, from: number, n: number };
@@ -94,5 +102,5 @@ function hook() {
     const s = next; next = null; if (!s) return draw.call(gl, mode, n, type, at); if (!s.n) return; flush();
     if (multi) multi.multiDrawElementsWEBGL(mode, s.c, 0, type, s.o, 0, s.n); else for (let i = 0; i < s.n; i++) draw.call(gl, mode, s.c[i], type, s.o[i]);
   };
-  renderer.domElement.addEventListener('webglcontextrestored', () => { for (const q of wait) { q.n = 0; q.list = []; } multi = gl.getExtension('WEBGL_multi_draw'); stage = null; for (const r of regions.values()) r.lost(); onLost.f?.(); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { for (const q of wait) { q.n = 0; q.list = []; } spare.length = 0; multi = gl.getExtension('WEBGL_multi_draw'); stage = null; for (const r of regions.values()) r.lost(); onLost.f?.(); });
 }
