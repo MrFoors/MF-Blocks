@@ -1,5 +1,5 @@
 // Окно «Одиночный мир»: список миров, новый, удалить; в самом мире — ещё «Играть» и «В редактор». Мир открывается своим адресом (state.ts: SOLO)
-import { SOLO, soloKeys, soloList, soloSave, store, type SoloWorld } from '../state.ts';
+import { SOLO, soloKeys, soloList, soloSave, st, store, type SoloWorld } from '../state.ts';
 import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
 import { DESK, controls, grid, shadowFloor } from '../../render/scene.ts';
@@ -63,7 +63,7 @@ function play() {
 export function soloStart() {
   if (!SOLO) return;
   soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, t: Date.now() } : w)); document.title = SOLO.name + ' — MF-Blocks';
-  addEventListener('pointerdown', async e => { const r = $('fps').getBoundingClientRect(); if (!walker || document.pointerLockElement || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 6 || e.clientY > r.bottom + 10 || $('fps').hidden || !el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); (await import('../../render/deep.ts')).runDeep(); }, true); // тап по счётчику FPS (над ним — слой управления) — полная проверка скорости; пока окна закрыты
+  addEventListener('pointerdown', async e => { const r = $('fps').getBoundingClientRect(); if (!walker || st.paused || document.pointerLockElement || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 6 || e.clientY > r.bottom + 10 || $('fps').hidden || !el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); (await import('../../render/deep.ts')).runDeep(); }, true); // тап по счётчику FPS (над ним — слой управления) — полная проверка скорости; пока окна закрыты
   const p = spawnAt(); sendWild(SOLO.seed, world.endless ? [Math.round(p[0]), Math.round(p[2] ?? 63), Math.round(p[1])] : null, DESK.matches ? 8 : 5);
   el.classList.add('in'); shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499;
   walkEnd.f = w => { place(w); show(); }; addEventListener('pagehide', () => place()); document.addEventListener('visibilitychange', () => document.hidden && place()); setInterval(() => place(), 3000);

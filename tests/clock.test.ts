@@ -83,3 +83,13 @@ test('компостер на 7 в загруженном мире: через 2
   c.tick(19); assert.equal(c.world.get('0,0,0'), 'minecraft:composter[level=7]');
   c.tick(1); assert.equal(c.world.get('0,0,0'), 'minecraft:composter[level=8]');
 });
+test('пауза: мир стоит, а после неё не догоняет', async () => {
+  const { c, ev } = mk(), wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+  c.handle({ t: 'edit', cells: [['0,1,0', 'minecraft:water[level=0]']] }); await wait(150); assert.ok(c.level.time > 0);
+  c.handle({ t: 'pause', on: true }); const t0 = c.level.time, day = c.day.t; await wait(700);
+  c.handle({ t: 'edit', cells: [['5,1,5', 'minecraft:stone']] }); await wait(100); // правка сама часы не запускает
+  assert.equal(c.level.time, t0, 'часы стоят'); assert.equal(c.day.t, day, 'день стоит');
+  c.handle({ t: 'pause', on: false }); await wait(220); const n = c.level.time - t0; assert.ok(n >= 2 && n <= 7, `после паузы — обычным ходом, а не пачкой: ${n}`); c.stop();
+  // делать было нечего: до паузы время засчитывается, сама пауза — нет
+  const q = mk().c; q.tick(1); (q as any).idleSince = Date.now(); q.handle({ t: 'pause', on: true }); const i0 = q.level.time; await wait(500); q.handle({ t: 'pause', on: false }); q.handle({ t: 'perf' }); assert.ok(q.level.time - i0 <= 1, `простой на паузе не засчитан: ${q.level.time - i0}`); q.stop(); assert.ok(ev.length);
+});

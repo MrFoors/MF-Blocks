@@ -79,7 +79,7 @@ function tick(wet: number, R: number) {
   if (p.c.y - 1 > cy + 1 && (cols.get(cx + ',' + cz)?.y ?? -1e9) > cy) sound('weather.rain.above', .1, .5, at); else sound('weather.rain', .2, 1, at);
 }
 frameHooks.push(Object.assign(now => {
-  const R = me.w ? rainFar() : 0, [wet] = levels(now); if (!R || !wet) { if (mesh.visible) { mesh.visible = false; cols.clear(); key = ''; } last = now; return false; }
+  const R = me.w ? rainFar() : 0, [wet] = levels(); if (!R || !wet) { if (mesh.visible) { mesh.visible = false; cols.clear(); key = ''; } last = now; return false; }
   load(); const p = cam.position, x = p.x + .5, y = p.y + .5, z = p.z + .5, cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
   const k = cx + ',' + cz + ',' + R, moved = k !== key; let stale = false;
   if (key && ver !== world.ver + world.bioVer * 1e9 && (moved || now - checked > 500)) { checked = now; ver = world.ver + world.bioVer * 1e9; if (revs(home[0], home[2], R) !== sum) { cols.clear(); stale = true; } } // рядом что-то построили или сломали
