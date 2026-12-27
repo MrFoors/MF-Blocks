@@ -58,7 +58,10 @@ export class Lands implements LandSource {
   }
 }
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
-type Part = { order: number, from: number, log: number[], /** постройка: встаёт поверх всего, что было раньше */ must?: boolean }; type Mark = [number, number, number];
+type Part = { order: number, from: number, /** правки с a до b */ log: Uint16Array, a: number, b: number, /** постройка: встаёт поверх всего, что было раньше */ must?: boolean }; type Mark = [number, number, number];
+/** журнал правок для памяти — по 6 байт на клетку вместо 12, и один массив на соседа, а не по одному на каждое украшение: таких журналов помним до тысячи чанков. Место в чанке — 17 бит, старший лежит у «было»: номеров блоков в мире меньше 32768 */
+function squeeze(l: number[]) { const o = new Uint16Array(l.length); for (let i = 0; i < l.length; i += 3) { o[i] = l[i] & 65535; o[i + 1] = l[i + 1] | l[i] >> 16 << 15; o[i + 2] = l[i + 2]; } return o; }
+const place = (l: Uint16Array, i: number) => l[i] | l[i + 1] >> 15 << 16, before = (l: Uint16Array, i: number) => l[i + 1] & 32767;
 type Deco = { parts: Part[], data: [string, Data, /** блок, чьи это данные */ id: number][], marks: Mark[] }[] & { /** жильцы: деревня */ mobs?: Mob[] };
 /** таблицы, где лежит карта сокровищ */ const MAPS = /shipwreck_map|underwater_ruin/;
 const key = (x: number, z: number) => x + ',' + z;
@@ -93,7 +96,7 @@ export class Endless {
       ...live.map(s => ({ step: KINDS[s.kind].step, index: KINDS[s.kind].index, go: () => { const w = lay(s, r, this.decor.extra); keep(w.data); mobs.push(...w.mobs); } }))].sort((a, b) => a.step - b.step || a.index - b.index);
     const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.log!.length)); };
     this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } });
-    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = c.undo(), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log: log.slice(a, b), ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
+    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo()), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }
   /** кусок (x, z) — номера 64×64, как у World.chunks */
   async tile(x: number, z: number): Promise<Tile> {
@@ -108,9 +111,9 @@ export class Endless {
     for (let cz = z * TILE; cz < (z + 1) * TILE; cz++) for (let cx = x * TILE; cx < (x + 1) * TILE; cx++) {
       const c = at(cx, cz), ids = c.ids.slice(), all = Array.from({ length: 9 }, (_, i) => deco(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))[8 - i]); // сосед i пишет в нас своей клеткой 8 − i
       const parts = all.flatMap((d, i) => d.parts.map(p => ({ ...p, from: i }))).sort((a, b) => a.order - b.order || a.from - b.from);
-      for (const { log, must } of parts) for (let i = 0; i < log.length; i += 3) { const q = log[i], v = ids[q]; if (!must && this.halls && v < 2 && this.soft(log[i + 1])) continue; if (must || v === log[i + 1] || this.soft(v) || this.woods && this.yields(v, log[i + 2])) ids[q] = log[i + 2]; }
+      for (const { log, a, b, must } of parts) for (let i = a; i < b; i += 3) { const q = place(log, i), was = before(log, i), v = ids[q]; if (!must && this.halls && v < 2 && this.soft(was)) continue; if (must || v === was || this.soft(v) || this.woods && this.yields(v, log[i + 2])) ids[q] = log[i + 2]; }
       // соседи украшали порознь: под растением могло оказаться не то. Без опоры — убрать, снизу вверх (верх высокого уйдёт вслед за низом)
-      const loose: number[] = []; for (const p of parts) if (p.order >= (this.caves ? 70000 : 90000) && !p.must) for (let i = 0; i < p.log.length; i += 3) if (ids[p.log[i]] === p.log[i + 2] && this.leans(p.log[i + 2])) loose.push(p.log[i]);
+      const loose: number[] = []; for (const p of parts) if (p.order >= (this.caves ? 70000 : 90000) && !p.must) for (let i = p.a; i < p.b; i += 3) { const q = place(p.log, i); if (ids[q] === p.log[i + 2] && this.leans(p.log[i + 2])) loose.push(q); }
       if (loose.length) { const done = new Chunk(cx, cz, this.pal, c.min, c.height, ids), near = around(cx, cz); near[4] = done; const r = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); // у соседей — земля без украшений: сбоку растения держатся только за неё
         loose.sort((a, b) => a - b); const side = (s: string) => SIDEWAYS.test(s) || this.caves && WALLS.test(s), hang = this.woods ? loose.filter(q => { const s = this.pal.list[ids[q]]; return side(s) || this.caves && HANGING.test(s); }).reverse() : []; // лианы висят друг на друге — их сверху вниз
         for (const q of hang.length ? [...loose, ...hang] : loose) { const s = this.pal.list[ids[q]], x = cx * 16 + (q & 15), y = (q >> 8) + c.min, z = cz * 16 + (q >> 4 & 15); if (this.woods && side(s) && ((q & 15) % 15 === 0 || (q >> 4 & 15) % 15 === 0)) { rim.push([x & CH - 1, y, z & CH - 1]); continue; } /* держится, может быть, за дерево в соседнем чанке — проверим, когда готов весь кусок */ if (ids[q] && !holds(r, s, x, y, z)) ids[q] = WET.test(s) ? this.pal.id(SEA_WATER) : 0; } }
