@@ -57,9 +57,10 @@ async function ask(k: number) {
 /** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => around(home[0], home[1]);
 /** камеру — туда, где стоит игрок: рисуется то, что рядом с ней, а в новом мире она ещё в начале координат */
 export const lookHome = () => { cam.position.set(home[0], 100, home[1]); controls.target.set(home[0], 90, home[1] - 10); };
+let slow = false;
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
-  if (!worker || Date.now() < rest || bench.calm) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
+  if (!worker || Date.now() < rest) return; if (bench.slow !== slow) worker.postMessage({ slow: slow = bench.slow }); const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
   if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
