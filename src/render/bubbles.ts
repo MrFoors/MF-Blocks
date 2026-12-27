@@ -6,6 +6,7 @@
 // Координаты игры: угол клетки; у нас клетка с центром в целом числе — сдвиг на 0.5.
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
+import { st } from '../client/state.ts';
 import { world } from '../editor/edit.ts';
 import { cam, scene, wake } from './scene.ts';
 import { shineAt } from './lightGrid.ts';
@@ -72,7 +73,7 @@ function tick() {
     if (!isWater(p.x, p.y, p.z)) ps.splice(i, 1); // вышел из воды — пропал
   }
 }
-setInterval(() => { tick(); animateTick(); lastTick = performance.now(); points.visible = ps.length > 0; if (ps.length) wake(); }, 50); // тик игры: сначала живые частицы, потом новые (их первый тик — в следующий)
+setInterval(() => { if (st.paused) return; tick(); animateTick(); lastTick = performance.now(); points.visible = ps.length > 0; if (ps.length) wake(); }, 50); // тик игры: сначала живые частицы, потом новые (их первый тик — в следующий)
 // между тиками — плавно (как partialTick в игре): место — между прошлым и новым
 points.onBeforeRender = () => {
   const a = Math.min(1, (performance.now() - lastTick) / 50), k = 1 / Math.tan(cam.fov * Math.PI / 360); // размер точки: сторона в мире → пиксели (как у квадрата в перспективе)

@@ -167,7 +167,7 @@ renderer.setAnimationLoop(t => { try { if (!jammed()) frame(frameTime(t)); } cat
 /** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
 export const frameHooks: (((now: number) => boolean) & { tag?: string })[] = []; // tag — имя для замера
 function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
-  const now = performance.now();
+  const now = performance.now(); if (st.paused && now > st.redraw && !bench.on) { fpsLast = fpsT = now; fpsN = 0; return; } // пауза: на экране — последний кадр
   for (const h of frameHooks) { const t = performance.now(); if (h(now)) active = now; took(h.tag ?? 'мелочи', t); }
   if (SOLO && !loadEl.hidden && now - fpsLast < 400) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
   if (bench.on || held.size) active = now;

@@ -97,7 +97,7 @@ let shown = false, wet = 0, storm = 0; const fwd = new THREE.Vector3(), D = Math
 frameHooks.push(Object.assign(now => {
   if (!me.w) { if (shown) { shown = root.visible = clouds.visible = false; grid.visible = true; backdrop.copy(plain); (scene.background as THREE.Color).copy(plain); scene.fog?.color.copy(plain); biome.at = 0; Object.assign(mood, { sky: [1, 1, 1], k: 1, sun: 1 }); (shadowFloor.material as THREE.Material).opacity = .35; } return false; }
   if (!shown) { shown = root.visible = true; grid.visible = false; loadClouds(); }
-  const t = dayTime(), p = cam.position; [wet, storm] = levels(now); tint(now);
+  const t = dayTime(), p = cam.position; [wet, storm] = levels(); tint(now);
   const zap = flashing(), l = look(t, wet, biome.sky, biome.fog, storm); if (zap) l.sky = l.sky.map((v, i) => v + ([.8, .8, 1][i] - v) * .45); const far = Math.min(512, dist() || 256, tone.end), dim = tone.k;
   { const s = skyShine(t, wet, storm); mood.sky = s.rgb; mood.k = zap ? 1 : s.k; mood.sun = s.sun; (shadowFloor.material as THREE.Material).opacity = lit.litOn.value ? .35 * s.sun : .35; } // свет блоков, теней и неба — по одним часам
   // дымка у горизонта: в сторону заката — его цвета; немного цвета самого неба (AtmosphericFogEnvironment)
