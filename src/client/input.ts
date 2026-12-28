@@ -63,9 +63,12 @@ export function castRay(skip?: (x: number, y: number, z: number) => boolean, far
   let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
   const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
   const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
+  // «Прогулка»: глаза внутри блока — под прицелом он сам, грань — навстречу взгляду (VoxelShape.clip). Засыпало гравием — его можно выломать (заметил пользователь 2026-12-28). В редакторе камера внутри целого блока смотрит сквозь него
+  const walk = walking(), into = () => { const q = d.toArray(), i = [0, 1, 2].reduce((a, b) => Math.abs(q[b]) > Math.abs(q[a]) ? b : a), n = [0, 0, 0]; n[i] = -Math.sign(q[i]); const point = o.clone().addScaledVector(d, .001); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point, dist: .001, hp: point, hf: mc.dirOf(n) }; };
   while (t <= maxT) {
-    // клетка, где стоит камера (глаз в проёме двери, у люка): как в игре, луч задевает и её — но только неполные блоки, по их форме
+    // клетка, где стоит камера (глаз в проёме двери, у люка): как в игре, луч задевает и её — по форме блока
     const id0 = y >= world.min && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0, tp0 = id0 ? mc.READY.get(world.pal[id0]) : null;
+    if (!f && walk && tp0) { if (tp0.cube) return into(); const e = o.clone().addScaledVector(d, .001); if (info(world.pal[id0])?.outline.some(b => e.x > x + b[0] && e.x < x + b[3] && e.y > y + b[1] && e.y < y + b[4] && e.z > z + b[2] && e.z < z + b[5])) return into(); }
     const id = f || (tp0 && !tp0.cube) ? id0 : 0;
     if (id) {
       const tp = tp0;

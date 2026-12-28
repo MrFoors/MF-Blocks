@@ -193,7 +193,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
     }
     if (fps < 58 || idleSec) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (SOLO && walker ? ' · проверить ▸' : '') + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
+    fpsEl.textContent = fps + ' FPS' + (walker ? ' · ' + [walker.x + .5, walker.y + .5, walker.z + .5].map(n => Math.floor(n + 1e-4)).join(' ') : '') /* где стоишь — те же числа, что у /tp */ + (SOLO && walker ? ' · проверить ▸' : '') + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
   t0 = performance.now(); if (walker) { walkFrame(at); took('игрок', t0); } else { controls.update(); keepAbove(); }
