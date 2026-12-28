@@ -69,7 +69,7 @@ ${HAZE()}
 /** То же дешевле — для блоков (texarr.ts), после litPatch. Нормаль у грани одна, поэтому солнце и небо считаем в вершинах, а не в каждой точке экрана.
  *  soft — трава и пышная листва: в вершинах и весь свет с дымкой. Листики лежат в несколько слоёв, и на каждый — прозрачный тоже — шёл полный расчёт:
  *  на телефоне пользователя треть кадра при полной чёткости (замер 2026-12-26). С тенями — прежний шейдер: тень своя у каждой точки */
-export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, flip: boolean) {
+export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, flip: boolean, /** полупрозрачное: вода, лёд, стекло */ clear = false) {
   if (r !== main) return; const at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string, V = 'varying mediump vec3 vLam; varying mediump vec4 vHaze;\n';
   s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP
 #include <lights_pars_begin>
@@ -98,7 +98,7 @@ ${soft ? HAZE() : HAZE(CELL, '0.')}
   // Точка экрана: картинка, свет, перевод в цвет экрана, дымка из вершин. mediump — числа вдвое короче: видеокарта телефона считает их парами
   const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', '').replace(/vec4 (tc|diffuseColor) =/g, 'mediump vec4 $1 =');
   s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + SCREEN + (soft ? '' : HAZY) + head + (soft ? 'mediump vec3 outc = diffuseColor.rgb * vLam;' : `mediump vec3 base = diffuseColor.rgb * vColor, outc = base * vLam; if (litOn > 0.) {${LIGHT(corners)}
-  outc = mix(outc, base * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + '\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, ' + (soft ? 'vHaze.a' : 'hazy()') + '), 1.);\n}\n#else\n' + old + '\n#endif';
+  outc = mix(outc, base * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + '\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, ' + (soft ? 'vHaze.a' : 'hazy()') + `), ${clear ? 'diffuseColor.a' : '1.'});` + '\n}\n#else\n' + old + '\n#endif';
 }
 /** в каком участке 16×16 грань — по номеру клетки в вершине (texarr.ts, patch), серединой: на краю клетки округление уводило бы к соседнему */
 const CELL = '(modelMatrix * vec4(vec3(mod(vc.w, 4.), 0., mod(floor(vc.w / 4.), 4.)) * 16. + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64. + 8., 1.)).xz';
