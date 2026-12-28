@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { FLAG, info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
+import { blendColor } from '../core/world/biomes.ts';
 import { fluidOf } from '../core/world/fluid.ts';
 import { above, hangs } from '../core/world/drip.ts';
 import { mobSpot, sparks } from './mobs.ts';
@@ -276,7 +277,7 @@ export function sprintDust(x: number, y: number, z: number, v: number[], w = .6)
 // сила 0.2, размер ×0.6). Текстура — #particle модели, кусочек ¼ в случайном месте, цвет × 0.6 (листва — своей окраски), тяжесть 1
 async function crumb(state: string, x: number, y: number, z: number, xa: number, ya: number, za: number, power = 1, scale = 1) {
   const t = mc.READY.get(state) || await mc.template(state).catch(() => null); if (!t?.particle || list.length >= MAX) return;
-  const tx = await tex(t.particle), tint = new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6);
+  const tx = await tex(t.particle), kind = t.ptint !== 0xffffff ? mc.tintKind(state.slice(10).split('[')[0]) : null, tint = new THREE.Color(kind ? blendColor(kind, (a, b, c) => world.biomeAt(a, b, c), Math.round(x), Math.round(y), Math.round(z)) : t.ptint ?? 0xffffff).multiplyScalar(.6); // цвет листвы — от биома, где стоит блок (colorAsTerrainParticle): в пустошах жёлтая
   let [xd, yd, zd] = baseVel(xa, ya, za); xd *= power; yd = (yd - .1) * power + .1; zd *= power; // setPower
   add({ k: 'terrain', tex: tx, cut: [r() * .75, .75 - r() * .75], op: tx.userData.alpha === 2 ? 1 : undefined, c: tint.toArray(), frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false });
 }
