@@ -14,7 +14,7 @@ import { compose, order } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
 import { flush, regions, sent as ground, type Slot } from './ground.ts';
 import { vram } from './vram.ts';
-import { animAgain } from './texarr.ts';
+import { animAgain, askew, flushArr } from './texarr.ts';
 import { lit } from './lit.ts';
 import { jobStats } from './meshJobs.ts';
 import * as mc from '../core/assets/mc.ts';
@@ -120,6 +120,7 @@ export async function runDeep() {
     if (lit.litN.value) { const n = lit.litN.value; await cost(`Свет от предметов и мобов (${n})`, () => { lit.litN.value = 0; }, () => { lit.litN.value = n; }); }
     if (sun.castShadow) await cost('Тени на земле', () => { sun.castShadow = false; }, () => { sun.castShadow = true; });
     { const f = scene.fog; if (f) await cost('Дымка вдали', () => { scene.fog = null; }, () => { scene.fog = f; }); }
+    { const k = askew.k, was = base; await say('Чёткость вдали'); let v = 0; try { askew.k = k > 1 ? 1 : 8; flushArr(renderer); v = flow().all; } finally { askew.k = k; flushArr(renderer); } base = flow().all; const d = (v - (was + base) / 2) * (k > 1 ? -1 : 1); out.push(`  «Чёткость вдали» ×8 ${k > 1 ? 'стоит' : 'стоила бы'} ${d < .3 ? '≈0' : ms(d)}`); }
     const sharp = async (k: number) => { let v = 0; await say(`Чёткость ${Math.round(k * 100)}%`); try { renderer.setPixelRatio(pr * k); resize(); v = flow().all; } finally { renderer.setPixelRatio(pr); resize(); } return v; };
     const half = await sharp(.5), dot = await sharp(.05); base = flow().all;
     let redraw = 0; if (sun.castShadow) { await say('Перерисовка теней'); redraw = flow(() => { renderer.shadowMap.needsUpdate = true; }).all - base; renderer.shadowMap.needsUpdate = false; }
