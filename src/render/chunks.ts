@@ -358,38 +358,46 @@ function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const 
 // ─── ПОЛУПРОЗРАЧНОЕ ПО УДАЛЁННОСТИ (как в игре) ──────────────────────────
 // Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
 // (растёкшаяся вода внизу) могла лечь поверх ближней (стенки столба) — сквозь воду чётко видно, как она растекается.
-// Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани куска — от дальних к ближним по центру грани;
-// пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1,5 мс за кадр, не меньше 4)
+// Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани клетки 16×16×8 — от дальних к ближним по центру грани, а сами клетки — от дальних к ближним (cull.ts, compose).
+// Раньше сортировался весь кусок 64×64 и на каждый блок пути уходил видеокарте заново: над замёрзшим океаном 640 КБ на блок (заметил пользователь 2026-12-28: у воды и льда FPS меньше, чем в лесу)
+/** клетка с полупрозрачным: где она (в клетках мира), её записи в part (j0…j1) и грани (q, n); flat — всё в одной горизонтальной плоскости: закрывать друг друга нечему, порядок не важен.
+ *  at — где стояла камера при сортировке (блок; null — ещё не сортировали), bits — какие грани были видны, seen — сколько их, time — когда */
+export type Sea = { s: number, x: number, y: number, z: number, j0: number, j1: number, q: number, n: number, flat: boolean, by: boolean, at: number[] | null, bits: number, seen: number, time: number };
 function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
   const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0], by = new Int8Array(q); let any = false;
   for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1;
     if (s & 32) { const k = h[i * 16] ? 0 : h[i * 16 + 1] ? 1 : 2; by[i] = h[i * 16 + k] > 0 ? k + 1 : -k - 1; any = true; } }
   m.userData.tc = c; m.userData.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3)
+  const part = m.userData.part, sea: Sea[] = m.userData.sea = []; for (let j = 0; j < part.s.length;) { const j0 = j, s = part.s[j]; while (j < part.s.length && part.s[j] === s) j++; const f = part.q[j0], n = part.q[j] - f, w = t[f * 16 + 3]; let flat = true, ice = false;
+    for (let i = f; i < f + n; i++) { if (by[i]) ice = true; if (by[i] || h[i * 16] || h[i * 16 + 2] || c[i * 3 + 1] !== c[f * 3 + 1]) flat = false; }
+    sea.push({ s, x: X / 16 + (w & 3), y: h[f * 16 + 3], z: Z / 16 + (w >> 2 & 3), j0, j1: j, q: f, n, flat, by: ice, at: null, bits: 0, seen: 0, time: 0 }); }
 }
 let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20, STEP = FARQ * SLOTQ;
-/** порядок полупрозрачного куска — один на все его сетки: у заплаток после правок своя вода, и порядок между двумя сетками ничего не решит. Они в одном буфере участка, поэтому общий список номеров
- *  просто раскладываем по их местам подряд — рисуются они тоже подряд (cull.ts, compose) */
-function sortSea(l: THREE.Mesh[], P: THREE.Vector3) {
-  const at = [P.x, P.y, P.z]; let q = 0, all = 0; for (const m of l) all += m.userData.part.n; if (ranks.length < all) ranks = new Float64Array(all * 2);
-  for (const m of l) { const c = m.userData.tc as Float32Array, by = m.userData.by as Int8Array | null, part = m.userData.part, first = (m.userData.slot as Slot).q;
-    // вода, что касается льда: смотрим со стороны льда — она под ним, раньше всех; со своей — поверх всех. Склеенные прямоугольники разной длины, и по серединам вода выходила ближе льда
-    const turn = (i: number) => { const d = by ? by[i] : 0; if (!d) return STEP; const k = Math.abs(d) - 1; return (at[k] - c[i * 3 + k]) * d > 0 ? 0 : STEP * 2; };
-    // одно число на грань: дальность (1/256 блока², от дальних) и место в буфере — и сортировка чисел без своей функции сравнения: в разы быстрее. Невидимые клетки не рисуем и не сортируем
-    for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j], e = part.q[j + 1]; i < e; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + first + i + turn(i); } }
+/** порядок граней клетки — на её место в списке номеров участка */
+function sortCell(m: THREE.Mesh, e: Sea, P: THREE.Vector3) {
+  const at = [P.x, P.y, P.z], c = m.userData.tc as Float32Array, by = m.userData.by as Int8Array | null, part = m.userData.part, s = m.userData.slot as Slot; let q = 0; if (ranks.length < e.n) ranks = new Float64Array(e.n * 2);
+  // вода, что касается льда: смотрим со стороны льда — она под ним, раньше всех; со своей — поверх всех. Склеенные прямоугольники разной длины, и по серединам вода выходила ближе льда
+  const turn = (i: number) => { const d = by ? by[i] : 0; if (!d) return STEP; const k = Math.abs(d) - 1; return (at[k] - c[i * 3 + k]) * d > 0 ? 0 : STEP * 2; };
+  // одно число на грань: дальность (1/256 блока², от дальних) и место в буфере — и сортировка чисел без своей функции сравнения: в разы быстрее. Невидимые не рисуем и не сортируем
+  for (let j = e.j0; j < e.j1; j++) if (part.d[j] && (!part.on || part.on[e.s] & part.d[j])) for (let i = part.q[j], z = part.q[j + 1]; i < z; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + s.q + i + turn(i); }
   const o = ranks.subarray(0, q).sort(), a = room(q * 6); for (let j = 0; j < q; j++) { const v = o[j] % SLOTQ * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
-  let done = 0; for (const m of l) { const s = m.userData.slot as Slot, n = Math.min(m.userData.part.n, q - done); if (n) s.r.index(s.q, 0, a.subarray(done * 6, (done + n) * 6)); m.geometry.drawRange.count = n * 6; done += n; m.userData.stale = false; m.userData.sorted = true; }
+  if (q) s.r.index(s.q, e.q * 6, a.subarray(0, q * 6)); m.geometry.drawRange.count += (q - e.seen) * 6; e.seen = q;
 }
 let sortBlock = '';
 export function sortTranslucent() {
-  const P = cam.position, b = Math.floor(P.x) + ',' + Math.floor(P.y) + ',' + Math.floor(P.z), moved = b !== sortBlock; sortBlock = b;
-  if (moved) for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.tc) m.userData.stale = true;
-  // ближние и новые — сразу; остальные — кто дольше ждал, пока есть время. Раньше шли по порядку кусков, и в полёте очередь до последних не доходила: вода у них так и лежала не по порядку
-  const t0 = performance.now(), wait: [THREE.Mesh[], number][] = [], sort = (g: THREE.Mesh[]) => { sortSea(g, P); for (const m of g) m.userData.sortT = t0; };
-  for (const [k, l] of chunkMeshes) { let g: THREE.Mesh[] | null = null, now = false, old = false; for (const m of l) if (m.userData.tc && !m.userData.raw) { (g ??= []).push(m); if (!m.userData.sorted) now = true; else if (m.userData.stale) old = true; }
-    if (!g || !now && !old) continue; // материал у полупрозрачного один (texarr.ts), значит, и участок один; ресурспак с картинками разной величины — по участкам
-    const sets = g.every(m => m.userData.slot.r === g![0].userData.slot.r) ? [g] : [...new Set(g.map(m => m.userData.slot.r))].map(r => g!.filter(m => m.userData.slot.r === r)); for (const q of sets) if (now || chunkDist(k) < 16) sort(q); else wait.push([q, q[0].userData.sortT ?? 0]); }
-  if (wait.length) { wait.sort((a, b) => a[1] - b[1]); /* кто дольше ждал */ for (let i = 0; i < wait.length && (i < 4 || performance.now() - t0 < 1.5); i++) sort(wait[i][0]); }
+  const P = cam.position, B = [Math.floor(P.x + .5), Math.floor(P.y + .5), Math.floor(P.z + .5)], b = B.join(), moved = b !== sortBlock, cx = B[0] >> 4, cy = Math.floor(B[1] / SLAB), cz = B[2] >> 4; sortBlock = b;
+  // новые, ближние и те, где видно стало другое, — сразу; остальные — кто дольше ждал, пока есть время
+  const t0 = performance.now(), wait: [THREE.Mesh, Sea][] = [], sort = (m: THREE.Mesh, e: Sea, bits: number) => { sortCell(m, e, P); e.at = B; e.bits = bits; e.time = t0; };
+  for (const l of chunkMeshes.values()) for (const m of l) { if (!m.userData.tc || m.userData.raw || !moved && m.userData.sorted) continue; const on = m.userData.part.on as Uint8Array | null; m.userData.sorted = true;
+    for (const e of m.userData.sea as Sea[]) { const bits = on ? on[e.s] : 127; if (!e.at || bits !== e.bits) { sort(m, e, bits); continue; } if (e.flat) continue; const dx = cx - e.x, dy = cy - e.y, dz = cz - e.z, near = Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(dz) < 2;
+      if (near) { if (e.at[0] !== B[0] || e.at[1] !== B[1] || e.at[2] !== B[2]) sort(m, e, bits); } else if (turned(e, dx, dy, dz, B)) wait.push([m, e]); } }
+  if (wait.length) { wait.sort((a, b) => a[1].time - b[1].time); for (let i = 0; i < wait.length; i++) { const [m, e] = wait[i]; if (i >= 16 && performance.now() - t0 > 1.5) m.userData.sorted = false; /* в следующем кадре */ else sort(m, e, e.bits); } }
   compose(); // порядок воды готов — собрать, что рисовать
+}
+/** дальнюю клетку пора пересортировать (TranslucencyPointOfView): камера теперь с другой её стороны; а пока камера вровень с ней — на каждом блоке, если вода касается льда, иначе когда сместились на восьмую часть расстояния */
+function turned(e: Sea, dx: number, dy: number, dz: number, B: number[]) {
+  const [x, y, z] = e.at!, side = Math.sign; if (side((x >> 4) - e.x) !== side(dx) || side(Math.floor(y / SLAB) - e.y) !== side(dy) || side((z >> 4) - e.z) !== side(dz)) return true;
+  if (dx && dy && dz) return false; const way = Math.max(Math.abs(B[0] - x), Math.abs(B[1] - y), Math.abs(B[2] - z)); return way > 0 && (e.by || way >= Math.max(Math.abs(dx) * 2, Math.abs(dz) * 2, Math.abs(dy)));
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
 export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { scene.remove(m); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
