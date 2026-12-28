@@ -367,17 +367,19 @@ function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
   const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0], by = new Int8Array(q); let any = false;
   for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1;
     if (s & 32) { const k = h[i * 16] ? 0 : h[i * 16 + 1] ? 1 : 2; by[i] = h[i * 16 + k] > 0 ? k + 1 : -k - 1; any = true; } }
-  m.userData.tc = c; m.userData.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3)
   const part = m.userData.part, sea: Sea[] = m.userData.sea = []; for (let j = 0; j < part.s.length;) { const j0 = j, s = part.s[j]; while (j < part.s.length && part.s[j] === s) j++; const f = part.q[j0], n = part.q[j] - f, w = t[f * 16 + 3]; let flat = true, ice = false;
     for (let i = f; i < f + n; i++) { if (by[i]) ice = true; if (by[i] || h[i * 16] || h[i * 16 + 2] || c[i * 3 + 1] !== c[f * 3 + 1]) flat = false; }
+    // верх льда и поверхность воды в проруби (на 1/9 блока ниже): сверху они ближе всего прочего в клетке, а по серединам склеенных прямоугольников вода и стенки проруби ложились поверх льда (заметил пользователь 2026-12-28)
+    if (!flat) { let top = -Infinity; const y0 = h[f * 16 + 3] * SLAB - U0; for (let i = f * 4; i < (f + n) * 4; i++) top = Math.max(top, y0 + p[i * 4 + 1] / U1); for (let i = f; i < f + n; i++) if (!by[i] && h[i * 16 + 1] > 0 && c[i * 3 + 1] > top - .15) { by[i] = c[i * 3 + 1] > top - .01 ? 4 : 5; any = true; } }
     sea.push({ s, x: X / 16 + (w & 3), y: h[f * 16 + 3], z: Z / 16 + (w >> 2 & 3), j0, j1: j, q: f, n, flat, by: ice, at: null, bits: 0, seen: 0, time: 0 }); }
+  m.userData.tc = c; m.userData.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3); 4 — самый верх клетки, 5 — чуть ниже него
 }
 let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20, STEP = FARQ * SLOTQ;
 /** порядок граней клетки — на её место в списке номеров участка */
 function sortCell(m: THREE.Mesh, e: Sea, P: THREE.Vector3) {
   const at = [P.x, P.y, P.z], c = m.userData.tc as Float32Array, by = m.userData.by as Int8Array | null, part = m.userData.part, s = m.userData.slot as Slot; let q = 0; if (ranks.length < e.n) ranks = new Float64Array(e.n * 2);
   // вода, что касается льда: смотрим со стороны льда — она под ним, раньше всех; со своей — поверх всех. Склеенные прямоугольники разной длины, и по серединам вода выходила ближе льда
-  const turn = (i: number) => { const d = by ? by[i] : 0; if (!d) return STEP; const k = Math.abs(d) - 1; return (at[k] - c[i * 3 + k]) * d > 0 ? 0 : STEP * 2; };
+  const turn = (i: number) => { const d = by ? by[i] : 0; if (!d) return STEP; if (d > 3) return at[1] > c[i * 3 + 1] ? STEP * (d === 4 ? 4 : 3) : STEP; const k = Math.abs(d) - 1; return (at[k] - c[i * 3 + k]) * d > 0 ? 0 : STEP * 2; };
   // одно число на грань: дальность (1/256 блока², от дальних) и место в буфере — и сортировка чисел без своей функции сравнения: в разы быстрее. Невидимые не рисуем и не сортируем
   for (let j = e.j0; j < e.j1; j++) if (part.d[j] && (!part.on || part.on[e.s] & part.d[j])) for (let i = part.q[j], z = part.q[j + 1]; i < z; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + s.q + i + turn(i); }
   const o = ranks.subarray(0, q).sort(), a = room(q * 6); for (let j = 0; j < q; j++) { const v = o[j] % SLOTQ * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
