@@ -11,6 +11,7 @@ import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
 import { live } from './texarr.ts';
 import { laden, lay, onLost, regions, ship, strip, type Slot } from './ground.ts';
+import { me } from '../client/item/item.ts';
 import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
@@ -151,7 +152,7 @@ onLost.f = reorder;
 /** перед кадром; whole — показать всё (снимок постройки с другого места) */
 export function cull(whole = false) {
   const t0 = performance.now(), p = cam.position, x = Math.floor(p.x + .5), y = Math.floor(p.y + .5), z = Math.floor(p.z + .5), at = world.at(x, y, z), shot = whole;
-  whole ||= cullOff.on || !!at && !!mc.READY.get(at)?.opaque; // глаза внутри блока — видно насквозь
+  whole ||= cullOff.on || !me.w && !!at && !!mc.READY.get(at)?.opaque; // редактор: камера внутри блока — видно насквозь. В «Прогулке» обзор тогда закрыт самим блоком (walk.ts, wallOverlay), и открывать все пещеры не нужно
   const k = whole ? 'all' : `${x >> 4},${Math.floor(y / SLAB)},${z >> 4}`, cx = x >> 4, cy = Math.floor(y / SLAB), cz = z >> 4, news = fresh.size > 0 && (hurry || t0 - lastLook > 250);
   if (k !== key || news) { key = k; hurry = false; lastLook = t0; const ok = !whole && fill(); blind = !ok; if (ok) sight.look(cx, cy, cz); cullStats.cells = cullStats.seen = 0; later.clear(); must.clear();
     for (const [c, v] of views) { if (!ok) { if (v.on || v.raw) apply(c, null); continue; } const { cells, on: old } = v, on = new Uint8Array(cells.length); let n = 0, bits = 0, grow = false, soon = false, extra = 0;

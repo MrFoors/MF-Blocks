@@ -399,6 +399,7 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
 #fireOv { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; perspective: 71.4vh; }
+#wallOv { position: absolute; left: 50%; top: 50%; width: max(286vh, 100vw); height: max(286vh, 100vw); transform: translate(-50%, -50%); pointer-events: none; z-index: 0; background: #0a0a0a; image-rendering: pixelated; } #wallOv[hidden] { display: none; } /* квадрат 2×2 в половине блока от глаз, угол 70° */
 #fireOv canvas { position: absolute; bottom: -64vh; left: calc(50% - 71.4vh); width: 142.8vh; height: 142.8vh; opacity: .9; image-rendering: pixelated; } /* квадрат 1×1 в половине блока от глаз, угол 70° */
 #fireOv canvas:first-child { transform: translateX(46.7vh) rotateY(-10deg); }
 #fireOv canvas:last-child { transform: translateX(-46.7vh) rotateY(10deg); }
