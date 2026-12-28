@@ -13,7 +13,7 @@ const arrs = new Map<number, Arr>();
 function make(size: number, cap: number, data: Uint8Array) {
   const t = new THREE.DataArrayTexture(data as any, size, size, cap);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  t.generateMipmaps = true; t.anisotropy = askew.k; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
   return t;
 }
 // слой текстуры (пиксели — строки снизу вверх, как у texture() в mc.ts); новая — копируется в массив своего размера
@@ -69,9 +69,12 @@ function half(d: Uint8Array, s: number) { const o = new Uint8Array(s * s * 4), w
 // перед кадром: новые слои — только их (texSubImage3D), а не весь массив заново (раньше каждый новый блок в кадре
 // перезаливал все текстуры и пересчитывал мип-карты — на телефоне это рывок). Массив ещё не в видеокарте — целиком
 /** анимированные картинки, что сейчас на экране в кусках мира (cull.ts): остальные не пишем */ export const live = new Set<THREE.Texture>();
+/** СГЛАЖИВАНИЕ ПОД УГЛОМ: до стольких чтений картинки на точку экрана — вдали земля чётче. В игре (textureFiltering) по умолчанию выключено; у нас было 8 всем, и на телефоне за это платила каждая точка дальней земли */
+export const askew = { k: 8 };
 export function flushArr(r: THREE.WebGLRenderer) {
-  const gl = r.getContext() as WebGL2RenderingContext;
+  const gl = r.getContext() as WebGL2RenderingContext, { k } = askew;
   for (const a of all()) {
+    if (a.tex.anisotropy !== k) { a.tex.anisotropy = k; const e = r.extensions.get('EXT_texture_filter_anisotropic'), p = (r.properties.get(a.tex) as any).__webglTexture; if (e && p) { r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameterf(gl.TEXTURE_2D_ARRAY, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(k, r.capabilities.getMaxAnisotropy())); } }
     if (!a.todo.length && !a.anim.size) continue;
     const p: any = r.properties.get(a.tex);
     if (!p.__webglTexture || a.tex.needsUpdate) { a.tex.needsUpdate = true; a.todo.length = 0; a.anim.clear(); continue; } // массив зальётся целиком — с текущими кадрами

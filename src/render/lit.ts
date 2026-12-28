@@ -13,7 +13,7 @@ export const lit = {
   litT: { value: none as THREE.Data3DTexture }, litSize: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** за окном: столбцы мира 512×512 по кругу — где кончается глухое (r + 256·g от дна) и сколько воды или листвы над ним (b); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
-  /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 },
+  /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
@@ -24,7 +24,7 @@ const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataText
 /** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
 const fade = new Uint8Array(256).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, 8, 8), born = new Map<number, number>(); fades.needsUpdate = true;
 export function appear(x: number, z: number) { const i = (z & 7) * 8 + (x & 7); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
-function fading() { if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 1800); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
+function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 1800); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** что успеть в картинку света до этого же кадра (lightGrid.ts) */ export const early: (() => void)[] = [];
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { for (const f of early) f(); fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
@@ -33,20 +33,20 @@ export function litColor(sky: number, blk: number, out: number[]) { const o = (M
 let main: THREE.WebGLRenderer | null = null;
 /** чей движок рисует мир: значкам и кукле в инвентаре свет не нужен */
 export const litFor = (r: THREE.WebGLRenderer) => { main = r; };
-const UNI = `uniform highp vec4 litSrc[${SOURCES}]; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd;\n`;
+const UNI = `uniform highp vec4 litSrc[${SOURCES}]; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном */
 const LIGHT = (corners: boolean) => `
-  vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
-  if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); float lt0 = lh.r + lh.g * 256. + litMin, ld = max(0., lt0 + lh.b - float(lq.y));
+  mediump vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
+  if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); highp vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); highp float lt0 = lh.r + lh.g * 256. + litMin, ld = max(0., lt0 + lh.b - float(lq.y));
     lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 1.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
-  vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
+  mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
   for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
-  vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
+  mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
-const HAZE = `
-  vec4 haze = vec4(fogColor, smoothstep(fogNear, fogFar, vFogDepth));
+const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)') => `
+  vec4 haze = vec4(fogColor, ${thick});
   if (litOn > 0. && vLitH < .5) { highp vec3 fd = vLit.xyz - cameraPosition; float fr = 16. / max(fd.y / length(fd.xz), 1e-4); if (fr <= 512.) haze.rgb = mix(litSky, fogColor, min((16. + fr * .969) / litEnd, 1.));
-    highp vec2 fp = floor(vLit.xz + .5); float ft = texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r;
+    highp vec2 fp = ${at}; float ft = litNew > 0. ? texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r : 1.;
     if (ft < 1.) { float far = distance(floor(fp / 16.) * 16. + 8., cameraPosition.xz) - distance(floor(fp / 64.) * 64. + 32., cameraPosition.xz); // −34…34: ближний участок — первым
       float fk = clamp((ft * 1.8 - clamp(far / 68. + .5, 0., 1.) * 1.05) / .75, 0., 1.); haze.a = 1. - (1. - haze.a) * fk * fk * fk * (fk * (fk * 6. - 15.) + 10.); } }`;
 /** вписать свет в шейдер. Своя onBeforeCompile у материала — вызвать в ней; corners — затенять углы (кубы) */
@@ -62,7 +62,7 @@ export function litPatch(s: any, r: unknown, corners = false) {
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`).replace('#include <fog_fragment>', `
 #ifdef USE_FOG
-${HAZE}
+${HAZE()}
   gl_FragColor.rgb = mix(gl_FragColor.rgb, haze.rgb, haze.a);
 #endif`);
 }
@@ -70,10 +70,13 @@ ${HAZE}
  *  soft — трава и пышная листва: в вершинах и весь свет с дымкой. Листики лежат в несколько слоёв, и на каждый — прозрачный тоже — шёл полный расчёт:
  *  на телефоне пользователя треть кадра при полной чёткости (замер 2026-12-26). С тенями — прежний шейдер: тень своя у каждой точки */
 export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, flip: boolean) {
-  if (r !== main) return; const at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string, V = soft ? 'varying vec3 vLam; varying vec4 vHaze;\n' : 'varying vec3 vLam;\n';
+  if (r !== main) return; const at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string, V = 'varying mediump vec3 vLam; varying mediump vec4 vHaze;\n';
   s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP
 #include <lights_pars_begin>
-${V}${soft ? UNI + '#ifdef USE_FOG\nuniform vec3 fogColor; uniform float fogNear, fogFar;\n#endif\n' : ''}#endif
+${V}${UNI}#ifdef USE_FOG
+uniform vec3 fogColor; uniform float fogNear, fogFar;
+#endif
+#endif
 void main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
 #ifndef USE_SHADOWMAP
 { vec3 en = normalize(transformedNormal), lam = ambientLightColor; ${flip ? 'if (dot(en, mvPosition.xyz) > 0.) en = -en;' : ''}
@@ -85,17 +88,30 @@ void main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
 #endif
   vLam = lam * RECIPROCAL_PI; ${soft ? `if (litOn > 0.) {${LIGHT(corners)}
   vLam = mix(vLam, mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }
-  vLam *= vColor; vHaze = vec4(0.);
+  vLam *= vColor;` : ''} vHaze = vec4(0.);
 #ifdef USE_FOG
-${HAZE}
+${soft ? HAZE() : HAZE(CELL, '0.')}
   vHaze = haze;
-#endif` : ''}
+#endif
 }
 #endif`);
-  const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', ''), tail = old.slice(old.indexOf('#include <tonemapping_fragment>'));
-  s.fragmentShader = s.fragmentShader.slice(0, at) + '#ifndef USE_SHADOWMAP\n' + V + head + (soft ? 'vec3 outgoingLight = diffuseColor.rgb * vLam;' : `vec3 outgoingLight = diffuseColor.rgb * vColor * vLam; if (litOn > 0.) {${LIGHT(corners)}
-  outgoingLight = mix(outgoingLight, diffuseColor.rgb * vColor * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + '\n#include <opaque_fragment>\n' + (soft ? tail.replace(HAZE, '').replace(/haze/g, 'vHaze') : tail) + '\n#else\n' + old + '\n#endif';
+  // Точка экрана: картинка, свет, перевод в цвет экрана, дымка из вершин. mediump — числа вдвое короче: видеокарта телефона считает их парами
+  const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', '').replace(/vec4 (tc|diffuseColor) =/g, 'mediump vec4 $1 =');
+  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + SCREEN + (soft ? '' : HAZY) + head + (soft ? 'mediump vec3 outc = diffuseColor.rgb * vLam;' : `mediump vec3 base = diffuseColor.rgb * vColor, outc = base * vLam; if (litOn > 0.) {${LIGHT(corners)}
+  outc = mix(outc, base * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + '\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, ' + (soft ? 'vHaze.a' : 'hazy()') + '), 1.);\n}\n#else\n' + old + '\n#endif';
 }
+/** в каком участке 16×16 грань — по номеру клетки в вершине (texarr.ts, patch), серединой: на краю клетки округление уводило бы к соседнему */
+const CELL = '(modelMatrix * vec4(vec3(mod(vc.w, 4.), 0., mod(floor(vc.w / 4.), 4.)) * 16. + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64. + 8., 1.)).xz';
+/** густота дымки — в самой точке: на большой плоской грани вдали между вершинами она меняется не по прямой. В вершинах — остальное: цвет неба за ней и проступающий кусок */
+const HAZY = `mediump float hazy() {
+#ifdef USE_FOG
+  return 1. - (1. - vHaze.a) * (1. - smoothstep(fogNear, fogFar, vFogDepth));
+#else
+  return 0.;
+#endif
+}\n`;
+/** линейный цвет → sRGB без степеней: тремя корнями (приближение Чана), в темноте — как в самом sRGB; от точного отличается меньше чем на полступени из 255 */
+const SCREEN = `mediump vec3 toScreen(mediump vec3 c) { mediump vec3 a = sqrt(clamp(c, 0., 1.)), b = sqrt(a), d = sqrt(b); return mix(.585122381 * a + .783140355 * b - .368262736 * d, c * 12.92, vec3(lessThan(c, vec3(.0035)))); }\n`;
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
 THREE.MeshLambertMaterial.prototype.onBeforeCompile = function (s: any, r: any) { litPatch(s, r); };
 THREE.MeshLambertMaterial.prototype.customProgramCacheKey = () => 'lit';
