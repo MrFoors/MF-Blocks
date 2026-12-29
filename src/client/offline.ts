@@ -41,12 +41,12 @@ export async function grab(kind: Kind, step: () => void, /** в фоне, пок
 /** файлы игры скачаны целиком */ export const full = () => !fits || store.get('mfb-files') === version;
 /** сохранена ли целиком та версия сайта, что сейчас открыта: страницу sw.js кладёт последней, после всех её файлов */
 export async function site() { try { const r = await (await caches.open('mfb-app')).match(new URL('./', location.href.split(/[?#]/)[0]).href), h = await r?.text(), me = [...document.scripts].map(s => /assets\/index-[^"']+\.js/.exec(s.src)?.[0]).find(Boolean); return !!h && !!me && h.includes(me); } catch { return false; } }
-/** ДОКАЧАТЬ САМО, ПОКА ИГРАЮТ (просил пользователь 2026-12-29: игрок хочет играть, а не разбираться): сперва файлы игры, если их экран закрыли раньше времени, потом звуки. По мобильному интернету и с экономией трафика звуки (69 МБ) не качаем —
- *  возьмёмся, когда появится Wi-Fi. Остановил кнопкой в настройках — до следующего захода не продолжаем */
+/** ДОКАЧАТЬ САМО, ПОКА ИГРАЮТ (просил пользователь 2026-12-29: игрок хочет играть, а не разбираться): сперва файлы игры, если их экран закрыли раньше времени, потом звуки. По любому интернету (решил пользователь 2026-12-29); только если в телефоне включена
+ *  экономия трафика, звуки (69 МБ) ждут, пока её выключат. Остановил кнопкой в настройках — до следующего захода не продолжаем */
 let mine = false, dead = false, pace = 0; const again = () => void later(pace), stopped = () => stop, cut = () => navigator.onLine === false;
 export async function later(rest: number) {
   if (mine || dead || !fits) return; mine = true; pace = rest; const net = (navigator as any).connection;
-  const dear = () => !!net && (net.saveData || net.type === 'cellular'), leave = () => { if (work.kind === 'sound' && dear()) { stop = true; quit = true; } }; let quit = false; net?.addEventListener?.('change', leave);
+  const dear = () => !!net?.saveData, leave = () => { if (work.kind === 'sound' && dear()) { stop = true; quit = true; } }; let quit = false; net?.addEventListener?.('change', leave);
   try { for (const k of ['game', 'sound'] as const) { if (k === 'game' ? full() : dear()) continue; if (work.kind || cut()) break; quit = false; await grab(k, () => { }, rest); if (stopped()) { dead = !quit && !cut(); break; } } }
   catch { /* нет списка или хранилища — попробуем в другой раз */ } finally { mine = false; net?.removeEventListener?.('change', leave); }
   if (!dead && (cut() || dear())) { addEventListener('online', again, { once: true }); net?.addEventListener?.('change', again, { once: true }); }
