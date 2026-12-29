@@ -20,16 +20,18 @@ export type Env = Tables & { idAt(x: number, y: number, z: number): number, min:
   ctm?: (o: { emit: (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => void, idAt: Env['idAt'], nb: number[], cid: () => number, off: (v: number) => void }) => Hook };
 export type Layers = { x: number, z: number, layers: Map<number, Uint16Array> };
 export type Slab = { groups: Map<any, G>, twigs: Map<any, G>[], /** трава, цветы, факелы, рельсы */ deco: Map<any, G>, inst: Map<number, number[]>, /** какие грани клетки видны друг из друга (sight.ts) */ see: number };
-const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint8Array(65536);
+const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint16Array(65536);
 const words = (a: { buffer: ArrayBufferLike }) => new Uint32Array(a.buffer);
+/** ближние — раньше: из граней, что смотрят в одну сторону, та, что дальше в эту сторону, никогда не закрыта другими. Нарисовал её первой — точки за ней видеокарта уже не красит (замер 2026-12-29: в кроне джунглей каждая красилась дважды). По полблока, 64 полки на сторону; грани на одной полке — в прежнем порядке */
+const shelf = new Uint32Array(7 * 64);
 /** грани клетки — подряд по сторонам, куда смотрят (cull.ts прячет повёрнутые от камеры); two — видны с обеих сторон. Сторона — по обходу вершин, как у видеокарты; грань вне клетки — «в любую» */
 function bySide(g: G, two: boolean, deco = false) { // deco — вместо сторон по стойкости: самые стойкие — первыми
-  const n = g.v / 4, d = g.d = new Uint32Array(deco ? 16 : 7), P = g.p, side = n > sideOf.length ? new Uint8Array(n) : sideOf;
-  for (let i = 0; i < n; i++) { let s = 6;
+  const n = g.v / 4, d = g.d = new Uint32Array(deco ? 16 : 7), P = g.p, side = n > sideOf.length ? new Uint16Array(n) : sideOf; shelf.fill(0);
+  for (let i = 0; i < n; i++) { let s = 6, w = 0;
     if (deco) s = 15 - (g.c[i * 16 + 3] >> 4); else if (!two) { const a = i * 16, c = a + 12, b = a + 8, x1 = P[c] - P[a], y1 = P[c + 1] - P[a + 1], z1 = P[c + 2] - P[a + 2], x2 = P[b] - P[a], y2 = P[b + 1] - P[a + 1], z2 = P[b + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
-      const k = x && !y && !z ? 0 : y && !x && !z ? 1 : z && !x && !y ? 2 : -1; if (k >= 0) { const plus = (k ? k === 1 ? y : z : x) > 0, at = P[a + k]; if (P[a + 4 + k] === at && (plus ? at >= LO : at <= HI[k])) s = k * 2 + (plus ? 0 : 1); } }
-    side[i] = s; d[s]++; }
-  const at = new Uint32Array(d.length); for (let s = 1; s < d.length; s++) at[s] = at[s - 1] + d[s - 1];
+      const k = x && !y && !z ? 0 : y && !x && !z ? 1 : z && !x && !y ? 2 : -1; if (k >= 0) { const plus = (k ? k === 1 ? y : z : x) > 0, at = P[a + k]; if (P[a + 4 + k] === at && (plus ? at >= LO : at <= HI[k])) { s = k * 2 + (plus ? 0 : 1); w = plus ? 63 - (at >> 10) : at >> 10; } } }
+    d[s]++; if (deco) side[i] = s; else shelf[side[i] = s * 64 + w]++; }
+  const at = deco ? new Uint32Array(16) : shelf; if (deco) for (let s = 1; s < 16; s++) at[s] = at[s - 1] + d[s - 1]; else for (let s = 0, k = 0; s < at.length; s++) { const c = at[s]; at[s] = k; k += c; }
   const p = new Uint16Array(n * 16), u = new Uint16Array(n * 8), c = new Uint8Array(n * 16), m = new Int8Array(n * 16);
   // переписываем по 4 байта: у грани место — 8 чисел, картинка, цвет и нормаль — по 4 (массивы — каждый в своей памяти, с её начала)
   const p1 = words(p), u1 = words(u), c1 = words(c), m1 = words(m), p0 = words(P), u0 = words(g.u), c0 = words(g.c), m0 = words(g.n);
