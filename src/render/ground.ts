@@ -35,7 +35,7 @@ export class Region {
     // новые GLBufferAttribute, а не прежние с другим буфером: по ним three.js видит, что привязку надо собрать заново
     KIND.forEach(([name, items, size, type], i) => g.setAttribute(name, new THREE.GLBufferAttribute(now[i], gl[type], items, size as 1 | 2, cap * 4) as unknown as THREE.BufferAttribute)); g.setIndex(new THREE.GLBufferAttribute(now[4], gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
   }
-  fill(m: THREE.Mesh, q: number) { const a = m.geometry.attributes; sent.land += a.vp.count * 20; KIND.forEach(([name, items, size], i) => send(this.bufs[i], false, q * 4 * items * size, (a[name] as THREE.BufferAttribute).array as Uint16Array)); }
+  fill(m: THREE.Mesh, q: number) { const l = m.userData.bits as Bits[]; sent.land += m.userData.part.n * 80; KIND.forEach(([, items, size], i) => { let at = q * 4 * items * size; for (const b of l) { send(this.bufs[i], false, at, b[i]); at += b[i].byteLength; } }); }
   /** номера вершин детали: с at-го */
   index(q: number, at: number, a: Uint32Array) { sent.order += a.byteLength; send(this.bufs[4], true, (q * 6 + at) * 4, a); }
   /** видеокарта забыла всё (телефон был в фоне): прежние буферы мертвы */
@@ -62,7 +62,7 @@ let stage: [WebGLBuffer, WebGLBuffer] | null = null;
  *  Раньше так уходила каждая мелочь отдельно — на ходу 40–50 отправок за кадр. Первая — вершины, вторая — порядок: такие буферы WebGL не смешивает */
 type Copy = { to: WebGLBuffer, at: number, from: number, n: number };
 const wait = [0, 1].map(() => ({ data: new Uint8Array(1 << 18), n: 0, list: [] as Copy[] })), MOST = 4 << 20;
-function send(to: WebGLBuffer, elem: boolean, at: number, a: Uint16Array | Uint32Array) {
+function send(to: WebGLBuffer, elem: boolean, at: number, a: Bits[number] | Uint32Array) {
   const n = a.byteLength; if (!n) return; let q = wait[+elem]; if (q.n && q.n + n > MOST) flush(); if (q.n + n > q.data.length) { const d = new Uint8Array(Math.max(q.n + n, q.data.length * 2)); d.set(q.data.subarray(0, q.n)); q.data = d; }
   q.data.set(new Uint8Array(a.buffer, a.byteOffset, n), q.n); const l = q.list[q.list.length - 1]; if (l && l.to === to && l.at + l.n === at && l.from + l.n === q.n) l.n += n; else q.list.push({ to, at, from: q.n, n }); q.n += n;
 }
@@ -82,9 +82,10 @@ const PAGE = 1 << 16;
 /** первый размер: второй и дальше — сразу полный; первый — половина самого большого с тем же материалом, чтобы не расти с малого */
 const first = (r: Region) => { if (r.nth) return PAGE; let n = 0; for (const o of regions.values()) if (o.mesh.material === r.mesh.material) n = Math.max(n, o.size); return Math.min(PAGE, n >> 1); };
 export const regions = new Map<string, Region>();
+/** вершины клетки, как их прислал поток: место и слой, точка картинки, тон, нормаль (KIND). Деталь — список таких клеток подряд */ export type Bits = [Uint16Array, Uint16Array, Uint8Array, Int8Array];
 /** положить деталь куска x, z в общий буфер */
 export function lay(m: THREE.Mesh, x: number, z: number) {
-  hook(); const mat = m.material as THREE.Material, rx = Math.floor(x / S), rz = Math.floor(z / S), n = m.geometry.getAttribute('vp').count / 4; let r: Region | undefined;
+  hook(); const mat = m.material as THREE.Material, rx = Math.floor(x / S), rz = Math.floor(z / S), n = m.userData.part.n; let r: Region | undefined;
   for (let i = 0; ; i++) { const key = mat.uuid + rx + ',' + rz + '#' + i; r = regions.get(key); if (!r) regions.set(key, r = new Region(key, mat, rx, rz, i)); if (r.fits(n)) break; }
   const q = r.take(n); m.userData.slot = { r, q, n } as Slot; r.pieces.add(m); r.fill(m, q);
 }

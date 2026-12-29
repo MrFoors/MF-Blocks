@@ -17,7 +17,10 @@ import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
 type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** анимированные картинки по клеткам */ a?: Map<number, Set<THREE.Texture>>, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array, /** сколько номеров всего, со спрятанными: их рисует карта тени */ all: number, /** разложена с тенями: за видимым лежит спрятанное */ shade?: boolean, /** видимое по клеткам, тройками: клетка, с какого номера, сколько */ run: number[] };
-export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, all: 0, run: [], at: new Uint32Array(l.length), h: Uint8Array.from(l, e => e[3] ?? 0) }; }
+export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { // циклом, а не Array.from: у большого куска тысячи записей, так втрое быстрее
+  const k = l.length, s = new Uint16Array(k), d = new Uint8Array(k), h = new Uint8Array(k), q = new Uint32Array(k + 1); for (let i = 0; i < k; i++) { const e = l[i]; s[i] = e[0]; d[i] = 1 << (e[2] ?? 6); h[i] = e[3] ?? 0; q[i + 1] = q[i] + e[1]; }
+  return { s, d, q, n: q[k], on: null, all: 0, run: [], at: new Uint32Array(k), h };
+}
 
 let scratch = new Uint32Array(6 * 4096); /** место для номеров вершин — одно на всех: в видеокарту они уходят сразу */ export const room = (n: number) => scratch.length < n ? scratch = new Uint32Array(n * 2) : scratch;
 const OUT = 0xffffffff; // клетки в списке номеров вершин нет: не видна, а теней нет
