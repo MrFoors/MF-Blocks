@@ -207,7 +207,7 @@ export function walkFrame(now: number) {
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
-  const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan((gfx.fov ?? 70) / 2 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
   fireOverlay(walker.fire > 0); wallOverlay(nap.side ? undefined : walker.blinds(v.x, v.y, v.z));
   lifeHud(); napFrame(guiS());

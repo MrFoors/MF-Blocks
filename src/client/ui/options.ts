@@ -1,0 +1,147 @@
+// Настройки, как в Minecraft (OptionsScreen, OptionsSubScreen, OptionsList, 26.3): кнопки «Название: значение» и ползунки, по две в ряд (на телефоне стоя — по одной). Одни и те же в главном меню и в игре;
+// что именно меняется — решает хозяин экрана (Host): меню — title.ts, мир и редактор — settings.ts. Чего у нас нет — серым
+import '../options.css';
+import * as mc from '../../core/assets/mc.ts';
+import { conflicts } from '../../core/assets/packs.ts';
+import { gfx } from '../../render/gfx.ts';
+import { st } from '../state.ts';
+import { $, T, t } from '../text.ts';
+import { G } from './dark.ts';
+import { HINT, PRESETS, ROWS } from './rows.ts';
+
+export type Host = {
+  /** открытые страницы: [] — главная; ['packs', 'conf'] — конфликты поверх паков */ path(): string[], go(page: string): void, back(): void,
+  cur(key: string): unknown, apply(key: string, v: any): unknown, say(text: string): void, /** подпись к пояснению: %h, %d */ fill?(hint: string): string,
+  /** замер скорости — только в игре */ bench?(): void, /** главное меню: мира нет */ menu?: boolean,
+};
+export const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+/** слова игры; не скачались — свои */
+export const N = (k: string, d: string) => (mc.NAMES as Record<string, string>)[k] || d;
+export const BUILD: string = (import.meta as any).env?.VITE_BUILD || 'разработка'; // сборка сайта: дата и коммит (задаёт сборка на GitHub)
+/** картинки, которые нужны экрану (главное меню готовит их само) */
+export const PICS = ['button', 'button_highlighted', 'button_disabled'].map(n => 'sprites/widget/' + n);
+export function skinVars(el: HTMLElement) {
+  for (const n of ['', '_highlighted', '_disabled']) el.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
+  for (const [v, n] of [['sl', 'slider'], ['sl_h', 'slider_highlighted'], ['sh', 'slider_handle'], ['sh_h', 'slider_handle_highlighted']]) el.style.setProperty('--' + v, `url("${G('sprites/widget/' + n)}")`);
+}
+
+// ─── ЧТО НА СТРАНИЦАХ ────────────────────────────────────────────────────
+const el = $('set'), cap = (s: string) => s && s[0].toUpperCase() + s.slice(1), dots = (s: string) => s.replace(/(\.\.\.|…)$/, '');
+/** названия строк — словами игры, где у игры есть такая же */
+const GAME: Record<string, string> = { pre: 'options.graphics.preset', dist: 'options.renderDistance', gui: 'options.guiScale', clouds: 'options.renderClouds', vol: 'soundCategory.master', diff: 'options.difficulty', mode: 'selectWorld.gameMode', aniso: 'options.maxAnisotropy', rain: 'options.weatherRadius', fov: 'options.fov' };
+const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => key === 'pre' ? N(GAME.pre, t('sPreset')) : key === 'fov' ? N(GAME.fov, 'FOV') : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
+/** ползунок по списку значений */ const STEPS = new Set(['dist', 'res', 'gui', 'aniso', 'rain']);
+/** ползунок без списка: от, до, шаг, подпись */
+const FREE: Record<string, [number, number, number, (v: number) => string]> = {
+  vol: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))],
+  fov: [30, 110, 1, v => v === 70 ? N('options.fov.min', '70') : v === 110 ? N('options.fov.max', '110') : String(v)],
+};
+/** по порядку от меньшего: «авто» и «всё» у нас нулём — «авто» слева, «всё» справа */
+const opts = (key: string) => key === 'skin' ? row(key)[2].filter(([v]) => v !== 'own' && v !== 'nick' || gfx.skin === v) : key === 'res' ? [row(key)[2][0], ...row(key)[2].slice(1).reverse()] : row(key)[2];
+const say = (key: string, v: unknown) => { const o = key === 'pre' ? null : row(key)[2].find(([x]) => x === v); return o ? cap(T[st.lang][o[1]] ?? o[1]) : key === 'time' && H.fill ? H.fill('%h') : '—'; };
+const presetNow = () => Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
+let H: Host;
+const btn = (at: string, text: string, big = false, off = false, on = false) => `<button class="mcB${big ? ' big' : ''}${on ? ' sel' : ''}" ${off ? 'disabled' : at}><span>${esc(text)}</span></button>`;
+const link = (page: string, k: string, d: string) => btn(`data-go="${page}"`, N(k, d), false, !page), title = (k: string, d: string) => `<h2>${esc(N(k, d))}</h2>`;
+/** место на ползунке 0…1 и подпись */
+const spot = (key: string, k: number): [any, string] => { if (FREE[key]) { const [a, b, s, f] = FREE[key], v = Math.round((a + k * (b - a)) / s) * s; return [+v.toFixed(2), f(+v.toFixed(2))]; } const o = opts(key), v = o[Math.round(k * (o.length - 1))][0]; return [v, say(key, v)]; };
+function item(key: string, big = false) {
+  const now = H.cur(key), hint = HINT[key] ? ` data-tip="${key}"` : '';
+  if (FREE[key] || STEPS.has(key)) { const o = FREE[key] ? null : opts(key), i = o ? Math.max(0, o.findIndex(([v]) => v === now)) : 0, k = o ? i / (o.length - 1) : (+(now as number) - FREE[key][0]) / (FREE[key][1] - FREE[key][0]);
+    return `<div class="mcSl${big ? ' big' : ''}" role="slider" tabindex="0" aria-label="${esc(nameOf(key))}" data-sl="${key}" data-k="${k}"${hint}><i style="left:calc(${k} * (100% - 6px) - 1px)"></i><span>${esc(nameOf(key))}: ${esc(spot(key, k)[1])}</span></div>`; }
+  return btn(`data-key="${key}"${hint}`, `${nameOf(key)}: ${key === 'pre' ? presetNow() ? t(presetNow()!) : N('options.graphics.custom', '—') : say(key, now)}`, big);
+}
+const items = (...k: string[]) => k.map(x => item(x)).join('');
+/** страница: заголовок, под ним (шапка), список */
+function page(p: string): [string, string, string] {
+  switch (p) {
+    case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms', 'skin3d') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
+    case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + ['music', 'record', 'weather', 'block', 'hostile', 'neutral', 'player', 'ambient'].map(k => btn('', `${N('soundCategory.' + k, k)}: ${N('options.on', t('on'))}`, false, true)).join('')];
+    case 'video': return [N('options.videoTitle', t('gGfx')), '', item('pre', true) + title('options.video.display.header', t('gUi')) + items('gui', 'fps', 'even', 'dyn') + title('options.video.quality.header', t('gGfx')) + items('dist', 'res', 'shadow', 'light', 'leaves', 'deco', 'clouds', 'rain', 'glow', 'aniso')
+      + title('options.video.preferences.header', '') + items('anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>MF-Blocks · ${esc(BUILD)}</p>`];
+    case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
+    case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
+    case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', items('diff', 'mode') + (H.menu ? '' : items('time')) + items('cycle') + (H.menu ? '' : items('weather')) + items('turns', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
+    case 'packs': return [N('resourcePack.title', t('pkTitle')), '', packs()];
+    case 'conf': return [t('pkConf'), '', conf()];
+    default: return [N('options.title', t('set')), item('fov') + link('world', 'options.worldOptions.button', t('gGen')),
+      link('skin', 'options.skinCustomisation', t('sSkin')) + link('sound', 'options.sounds', t('sVol')) + link('video', 'options.video', t('gGfx')) + link('', 'options.controls', 'Controls') + link('lang', 'options.language', t('sLang')) + link('', 'options.chat', 'Chat')
+      + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits')];
+  }
+}
+
+// ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
+// как в игре: список паков (вкл/выкл, ↑↓ — порядок, верхний главный, ✕ — удалить) и «Конфликты» — спорные текстуры,
+// у каждой выбираешь пак. Меняется сразу в списке, в мире — после «Применить» (страница перезапускается)
+let pkDirty = false, urls: string[] = [];
+const applyBtn = () => pkDirty ? btn('data-pk="apply"', t('pkApply'), true) : '';
+function packs() {
+  const l = mc.packList(), nc = conflicts(mc.loadedPacks()).length, b = (a: string, i: number, s: string, off = false) => btn(`data-pk="${a}" data-i="${i}" aria-label="${a}"`, s, false, off);
+  return `<p>${esc(t('pkHint'))}</p>` + (l.map((p, i) => `<div class="pkRow${p.on ? '' : ' off'}">${b('on', i, p.on ? '✓' : '')}<span>${esc(p.name)}</span>${b('up', i, '↑', !i)}${b('down', i, '↓', i === l.length - 1)}${b('del', i, '✕')}</div>`).join('') || `<p>${esc(t('pkNone'))}</p>`)
+    + btn('data-pk="load"', t('pkAdd'), true) + (nc ? btn('data-go="conf"', `${t('pkConf')} — ${nc}`, true) : '') + applyBtn();
+}
+function conf() {
+  for (const u of urls) URL.revokeObjectURL(u); urls = []; const ps = mc.loadedPacks(), picks = mc.packPicks(), cs = conflicts(ps);
+  return `<p>${esc(t('pkConfH'))}</p>` + ps.map(p => btn(`data-pk="all" data-id="${esc(p.id)}"`, t('pkAll').replace('%', p.name), true)).join('') + applyBtn()
+    + (cs.map(([path, ids]) => { const win = picks[path] && ids.includes(picks[path]) ? picks[path] : ids[0];
+      return `<div class="pkConf"><span>${esc(path.replace(/^textures\/block\/|\.png$/g, ''))}</span>${ids.map(id => `<button data-pk="pick" data-path="${esc(path)}" data-id="${esc(id)}"${id === win ? ' class="on"' : ''} title="${esc(ps.find(p => p.id === id)?.name || id)}"><img data-tex="${esc(path)}" data-id="${esc(id)}" alt=""></button>`).join('')}</div>`; }).join('') || `<p>${esc(t('pkConfNone'))}</p>`);
+}
+async function fillTex() { // картинки текстур — из самих паков
+  for (const im of el.querySelectorAll<HTMLImageElement>('img[data-tex]')) { const b = await mc.packFile(im.dataset.id!, im.dataset.tex!); if (!b || !im.isConnected) continue; const u = URL.createObjectURL(b); urls.push(u); im.src = u; }
+}
+async function packKey(b: HTMLElement) {
+  const l = mc.packList(), i = +b.dataset.i!, pk = b.dataset.pk;
+  if (pk === 'load') return $('packFile').click(); if (pk === 'apply') return location.reload();
+  if (pk === 'on') { l[i].on = !l[i].on; mc.savePacks(l); } else if (pk === 'up' || pk === 'down') { const j = pk === 'up' ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; mc.savePacks(l); }
+  else if (pk === 'del') { if (!confirm(t('pkDel').replace('%', l[i].name))) return; await mc.delPack(l[i].id); }
+  else { const picks = mc.packPicks(), cs = conflicts(mc.loadedPacks()), id = b.dataset.id!; // выбор пака для текстуры; совпал с порядком — выбор не нужен
+    for (const [path, ids] of pk === 'all' ? cs : cs.filter(([p]) => p === b.dataset.path)) if (ids.includes(id)) { if (ids[0] === id) delete picks[path]; else picks[path] = id; } mc.savePicks(picks); }
+  pkDirty = true; drawOpts(H);
+}
+$('packFile').onchange = async e => { // новый пак — наверх списка; пак без блоков не добавляется (в редакторе от него толку нет)
+  const i = e.target as HTMLInputElement, f = i.files![0]; i.value = ''; if (!f) return;
+  try { await mc.addPack(f); pkDirty = true; drawOpts(H); } catch (err: any) { console.error(err); H.say(t(err?.message === 'noblocks' ? 'pkNoBlocks' : 'packBad')); }
+};
+
+// ─── ЭКРАН ───────────────────────────────────────────────────────────────
+let was = '', drag: { b: HTMLElement, key: string, k: number, x: number, moved: boolean } | null = null, tipT: ReturnType<typeof setTimeout>;
+export function drawOpts(host: Host) {
+  H = host; if (drag) return; el.hidden = false; const p = H.path().at(-1) ?? '', two = innerWidth > innerHeight, D = devicePixelRatio || 1; // стоя — одна кнопка в ряд
+  const S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? el.querySelector('.ls')?.scrollTop ?? 0 : 0, tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
+  const cols = `grid-template-columns:${two ? 'repeat(2,150px)' : '200px'}`;
+  el.style.setProperty('--s', String(S)); skinVars(el);
+  el.innerHTML = `<div class="op" style="width:${innerWidth / S}px;height:${innerHeight / S}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div><div class="ls"><div class="gr" style="${cols}">${body}</div></div>
+    <div class="ft" style="grid-template-columns:200px"><button class="mcB" data-back><span>${esc(N('gui.done', t('close')))}</span></button></div><div class="tip" hidden></div></div>`;
+  el.querySelector('.ls')!.scrollTop = top; if (p === 'conf') fillTex(); fit(); if (tip) showTip(tip);
+}
+/** не влезло в кнопку — текст ездит туда-сюда, как в игре */
+function fit(root: ParentNode = el) { for (const s of root.querySelectorAll<HTMLElement>('.mcB > span, .mcSl > span')) { s.classList.remove('run'); const room = s.parentElement!.clientWidth - 2, over = s.offsetWidth - room; if (over > 0) { s.style.setProperty('--d', -over + 'px'); s.style.setProperty('--t', Math.max(2, over / 9) + 's'); s.classList.add('run'); s.parentElement!.style.textAlign = 'left'; } else s.parentElement!.style.textAlign = ''; } }
+let tipKey = '';
+/** пояснение — под кнопкой, а не влезает — над ней; само гаснет */
+function showTip(key: string) {
+  const b = el.querySelector<HTMLElement>('.tip'), at = key && el.querySelector<HTMLElement>(`[data-tip="${key}"]`); if (!b) return; clearTimeout(tipT); tipKey = key; b.hidden = !at; if (!at) return;
+  const s = t(HINT[key]); b.textContent = H.fill ? H.fill(s) : s.replace(/^[^.]*%[^.]*\. /, ''); tipT = setTimeout(() => showTip(''), 5000);
+  const op = b.parentElement!, S = parseFloat(el.style.getPropertyValue('--s')), r = at.getBoundingClientRect(), o = op.getBoundingClientRect(), x = (r.left + r.width / 2 - o.left) / S - b.offsetWidth / 2, y = (r.bottom - o.top) / S + 3, up = (r.top - o.top) / S - 3 - b.offsetHeight;
+  b.style.left = Math.max(4, Math.min(op.clientWidth - 4 - b.offsetWidth, x)) + 'px'; b.style.top = (y + b.offsetHeight > op.clientHeight - 4 && up > 4 ? up : y) + 'px';
+}
+el.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || drag) return; const k = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? ''; if (k === tipKey) return; showTip(''); if (k) { tipKey = k; tipT = setTimeout(() => showTip(k), 500); } });
+el.addEventListener('scroll', () => showTip(''), true);
+el.onclick = async e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
+  if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b);
+  if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
+  else if (d.key) { const key = d.key, l = key === 'pre' ? Object.keys(PRESETS) : opts(key).map(([v]) => v), i = l.indexOf(key === 'pre' ? presetNow() : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
+  else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }
+};
+// ползунок: пока ведёшь — меняется подпись, само значение — когда отпустил (дальность и чёткость перестраивают картинку). Повёл вверх-вниз — это прокрутка списка, ползунок не при чём
+const slide = (x: number) => { const r = drag!.b.getBoundingClientRect(), w = 4 * r.width / drag!.b.offsetWidth; set(drag!.b, drag!.key, Math.max(0, Math.min(1, (x - r.left - w) / (r.width - 2 * w)))); };
+function set(b: HTMLElement, key: string, k: number) { const n = FREE[key] ? 0 : opts(key).length - 1, at = n ? Math.round(k * n) / n : k; b.dataset.k = String(at); (b.firstChild as HTMLElement).style.left = `calc(${at} * (100% - 6px) - 1px)`; b.lastElementChild!.textContent = `${nameOf(key)}: ${spot(key, at)[1]}`; }
+el.addEventListener('pointerdown', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sl]'); if (!b || e.button) return; drag = { b, key: b.dataset.sl!, k: +b.dataset.k!, x: e.clientX, moved: false }; b.classList.add('drag'); if (e.pointerType === 'mouse') slide(e.clientX); });
+addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true; if (drag.moved) slide(e.clientX); });
+const drop = async (e: PointerEvent) => { if (!drag) return; const { b, key, k } = drag; if (e.type === 'pointerup') slide(e.clientX); b.classList.remove('drag'); drag = null; if (e.type === 'pointercancel') return set(b, key, k); await done(b, key, k); };
+const done = async (b: HTMLElement, key: string, was: number) => { if (+b.dataset.k! !== was) await H.apply(key, spot(key, +b.dataset.k!)[0]); if (!el.hidden) { drawOpts(H); showTip(HINT[key] ? key : ''); } };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+el.addEventListener('keydown', async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sl]'), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!b || !d) return; e.preventDefault(); e.stopPropagation(); const key = b.dataset.sl!, k = +b.dataset.k!, s = FREE[key] ? FREE[key][2] / (FREE[key][1] - FREE[key][0]) : 1 / (opts(key).length - 1);
+  set(b, key, Math.max(0, Math.min(1, k + d * s))); await done(b, key, k); el.querySelector<HTMLElement>(`[data-sl="${key}"]`)?.focus(); });
+el.addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', () => { if (!el.hidden && H) drawOpts(H); });
+document.fonts?.addEventListener('loadingdone', () => { if (!el.hidden) fit(); });
