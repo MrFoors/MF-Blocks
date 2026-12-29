@@ -37,3 +37,5 @@ export async function grab(kind: Kind, step: () => void) {
     })); store.set(KEY(kind), String(s.have)); if (kind === 'game' && !stop && !work.bad) store.set('mfb-files', version); } catch (e) { work.why = String((e as Error)?.message ?? e); throw e; } finally { work.kind = null; step(); }
 }
 /** файлы игры скачаны целиком */ export const full = () => !fits || store.get('mfb-files') === version;
+/** сохранена ли целиком та версия сайта, что сейчас открыта: страницу sw.js кладёт последней, после всех её файлов */
+export async function site() { try { const r = await (await caches.open('mfb-app')).match(new URL('./', location.href.split(/[?#]/)[0]).href), h = await r?.text(), me = [...document.scripts].map(s => /assets\/index-[^"']+\.js/.exec(s.src)?.[0]).find(Boolean); return !!h && !!me && h.includes(me); } catch { return false; } }
