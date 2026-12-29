@@ -22,8 +22,8 @@ export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 export const WKEY = SOLO ? soloUrl(SOLO.id) : 'https://mfb.local/world';
 let since = 0, own = 0, saving: Promise<void> | null = null;
 /** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с.
- *  Одиночный мир меняется всегда (мобы, вода, рост), и так выходила запись почти в мегабайт каждые 3 с. Быстро пишем только то, что сделал игрок; остальное — раз в 30 с (в игре — в 5 минут), на паузе и когда игру свернули */
-export function saveWorld() { const now = Date.now(); since ||= now; clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, Math.max(0, !world.endless || own ? Math.min(500, (own || since) + 3000 - now) : since + 30000 - now)); }
+ *  Одиночный мир меняется всегда (мобы, вода, рост), и так выходила запись почти в мегабайт каждые 3 с. Быстро пишем только то, что сделал игрок; остальное — раз в 5 минут, как в игре (просил пользователь 2026-12-29), на паузе и когда игру свернули */
+export function saveWorld() { const now = Date.now(); since ||= now; clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, Math.max(0, !world.endless || own ? Math.min(500, (own || since) + 3000 - now) : since + 300000 - now)); }
 simHooks.own = () => { own ||= Date.now(); saveWorld(); };
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
 const hide = () => { if (st.paused) return; /* записано при входе в паузу (ui/pause.ts), с тех пор мир стоит */ if (since || world.unsaved.size || entsDirty || besDirty || world.bioDirty) flushWorld(); };

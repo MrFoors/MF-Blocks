@@ -68,8 +68,8 @@ function lanes(at: number[]) {
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
   if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
-  lanes(at); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
-  for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
+  lanes(at); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96), have = gone.length ? inside() : null;
+  for (const k of gone) { if (world.unsaved.has(k) || JSON.stringify(have!.get(k) ?? {}) !== wrote.get(k)) { jot(k, have!); world.unsaved.delete(k); saveWorld(); } leave(k); } // не записанное ждёт в late, а не держит в памяти весь кусок: запись — раз в 5 минут, за полёт их набрались бы сотни
   if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
     for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.includes(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
@@ -112,11 +112,15 @@ export async function genSpeed(threads: number) {
 }
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
+/** правки куска — в late */
+function jot(k: number, have: ReturnType<typeof inside>) {
+  if (!world.chunks.has(k)) return; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
+    const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); wrote.set(k, JSON.stringify(b)); late.set(k, s); edits.add(k); // late — пока не записано: кусок мог уйти и вернуться раньше
+}
 /** что изменилось с прошлого раза: в late — кусками, наружу — хвост записи «/s» (начало её — живое состояние, `{"live":…,`) */
 function journal(besDirty: boolean) {
   const now = new Set(world.unsaved); world.unsaved.clear(); const have = inside(); if (besDirty) for (const k of world.chunks.keys()) if (JSON.stringify(have.get(k) ?? {}) !== (born.get(k) ?? '{}')) now.add(k);
-  for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
-    const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); wrote.set(k, JSON.stringify(b)); late.set(k, s); edits.add(k); } // late — пока не записано: кусок мог уйти и вернуться раньше
+  for (const k of now) jot(k, have);
   return JSON.stringify({ i: [...edits], d: [...late] }).slice(1);
 }
 /** страница вот-вот пропадёт (вопрос «закрыть сайт?» её замораживает): ядро отдаст запись прямо потоку диска, без неё. false — так нельзя */
