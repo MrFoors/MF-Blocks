@@ -23,22 +23,26 @@ export const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(
 export const pkey = (id: string) => 'https://mfb.local/project/' + id;
 // проекты и картинки — в своём хранилище браузера, общем для всех версий игры (раньше проекты лежали в кэше версии и «пропадали» при её смене)
 import { dataBox } from '../worlds.ts';
+import { textOf, zipped } from '../zipText.ts';
+import type { Tile } from '../../core/worldgen/endless.ts';
 export { dataBox };
-const putHere = async (k: string, v: string) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, new Response(v)).then(() => true), 10000); };
+const putHere = async (k: string, v: string, zip = false) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, zip ? await zipped(v) : new Response(v)).then(() => true), 10000); };
 /** пишет отдельный поток (storeWorker.ts); страницу сворачивают или закрывают — пишем сами: поток могут остановить раньше. Поток не поднялся — тоже сами */
-let writer: Worker | null | undefined, putN = 0; const puts = new Map<number, (ok: boolean | null) => void>();
+let writer: Worker | null | undefined, putN = 0; const puts = new Map<number, (ok: any) => void>();
 function storing() {
   if (writer !== undefined) return writer; try { writer = new Worker(new URL('../storeWorker.ts', import.meta.url), { type: 'module' }); } catch { return writer = null; }
-  writer.onmessage = ({ data: [id, ok] }: MessageEvent<[number, boolean]>) => { puts.get(id)?.(ok); puts.delete(id); };
+  writer.onmessage = ({ data: [id, ok] }: MessageEvent<[number, unknown]>) => { puts.get(id)?.(ok); puts.delete(id); };
   writer.onerror = e => { mc.noteErr(e); writer = null; for (const f of puts.values()) f(null); puts.clear(); }; return writer;
 }
 /** связать ядро с потоком записи напрямую (tiles.ts, flushFast); false — некого */
 let linked = false; export function directDisk() { const w = storing(); if (!w || linked) return !!w && linked; const { port1, port2 } = new MessageChannel(); if (!linkDisk(port1)) return false; w.postMessage(port2, [port2]); return linked = true; }
-export async function dPut(k: string, v: string) { // false — не записалось (нет места, зависло…)
-  const w = document.hidden || !await dataBox ? null : storing(); if (!w) return putHere(k, v);
-  const id = ++putN, ok = await mc.timed(new Promise<boolean | null>(r => { puts.set(id, r); w.postMessage([id, k, v]); }).then(q => q ?? putHere(k, v)), 15000); puts.delete(id); return !!ok;
+export async function dPut(k: string, v: string, /** сжать */ zip = false) { // false — не записалось (нет места, зависло…)
+  const w = document.hidden || !await dataBox ? null : storing(); if (!w) return putHere(k, v, zip);
+  const id = ++putN, ok = await mc.timed(new Promise<boolean | null>(r => { puts.set(id, r); w.postMessage([id, k, v, zip]); }).then(q => q ?? putHere(k, v, zip)), 15000); puts.delete(id); return !!ok;
 }
-export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k)); return r ? r.text() : null; };
+export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k)); return r ? textOf(r) : null; };
+/** созданный кусок земли, уже разобранный потоком хранилища; undefined — потока нет, читать самим; null — записи нет */
+export async function dOpen(k: string): Promise<Tile | null | undefined> { const w = await dataBox ? storing() : null; if (!w) return undefined; const id = ++putN, t = await mc.timed(new Promise<Tile | null>(r => { puts.set(id, r); w.postMessage({ open: id, key: k }); }), 15000); puts.delete(id); return t; }
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };
 export const pGet = async (id: string) => (await dGet(pkey(id))) ?? (await mc.cacheGet(pkey(id))) ?? store.get('mfb-p-' + id); // старые — в кэше версии
 export let proj: Proj | null = projList().find(p => p.id === store.get('mfb-proj')) || null;
