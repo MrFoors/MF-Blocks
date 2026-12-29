@@ -9,13 +9,14 @@ import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { SOLO } from '../client/state.ts';
 import { early, lit, litColor } from './lit.ts';
+import { profile, SOFT } from './litCols.ts';
 import { bench, cam, controls, dist, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), buf = new Uint16Array(B * B * B);
 let W = 0, tex: THREE.Data3DTexture | null = null, mid: number[] | null = null, got = false, on = false, last = 0;
-let kinds = new Uint8Array(0); // состояния по номеру палитры: 1 — глухое, 2 — гасит свет (вода, листва); + 4 — затеняет соседние углы (getShadeBrightness 0,2: полный куб — листва, лёд, слизь; стекло и решётки — нет)
+let kinds = new Uint8Array(0); // состояния по номеру палитры: 1 — глухое, 2 — гасит свет (вода, листва); + 8 — гасит, но не жидкость (litCols.ts); + 4 — затеняет соседние углы (getShadeBrightness 0,2: полный куб — листва, лёд, слизь; стекло и решётки — нет)
 const CLEAR = /(^|_)glass$|_grate$|^(barrier|structure_void|light)$/, OPEN = 0xf0ff; // небо 15, блоки 0, открыта, не затеняет
-function learn() { const o = kinds.length, n = new Uint8Array(world.pal.length); n.set(kinds); kinds = n; for (let i = o; i < n.length; i++) { const d = damp(world.pal[i]); const s = world.pal[i], full = (info(s)?.flags ?? 0) & FLAG.collisionFull && !CLEAR.test(s.replace(/^minecraft:|\[.*/g, '')); kinds[i] = (d >= 15 ? 1 : d > 0 || /^minecraft:(water|bubble_column|kelp|seagrass|tall_seagrass)\b/.test(s) ? 2 : 0) | (full ? 4 : 0); } }
+function learn() { const o = kinds.length, n = new Uint8Array(world.pal.length); n.set(kinds); kinds = n; for (let i = o; i < n.length; i++) { const d = damp(world.pal[i]); const s = world.pal[i], full = (info(s)?.flags ?? 0) & FLAG.collisionFull && !CLEAR.test(s.replace(/^minecraft:|\[.*/g, '')); kinds[i] = (d >= 15 ? 1 : d > 0 || /^minecraft:(water|bubble_column|kelp|seagrass|tall_seagrass)\b/.test(s) ? 2 : 0) | (full ? 4 : 0) | (d > 0 && d < 15 && !/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b|waterlogged=true/.test(s) ? SOFT : 0); } }
 const solid = (id: number) => { if (id >= kinds.length) learn(); return (kinds[id] & 3) === 1; }, dims = (id: number) => { if (id >= kinds.length) learn(); return (kinds[id] & 3) === 2; }, shades = (id: number) => { if (id >= kinds.length) learn(); return kinds[id] & 5; };
 // Окно ходит по кругу: у коробки 16×16×16 своё место в картинке, и на каждом месте — ровно одна коробка окна. Поэтому «что переписать» — пометки по местам, без ключей-строк
 let NW = 0, order: Int16Array = new Int16Array(0), left = 0, todo = new Uint8Array(0); const NH = H / B;
@@ -74,19 +75,22 @@ function window(c: number[], from: number[] | null) { // все коробки �
 // ─── СТОЛБЦЫ — свет за окном (lit.ts: litCol). Раньше там было открытое небо, и дно моря дальше 47 блоков вниз светлело пятнами (заметил пользователь 2026-12-25) ───
 const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = new THREE.DataTexture(cols, CW, CW), /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
 const slot = (x: number, z: number) => (x & 7) << 3 | z & 7; let colAt = '', colT = 0;
+const one = new Uint8Array(4096 * 4);
+function scan(c: { layers: Map<number, Uint16Array> }, cx: number, cz: number, out: Uint8Array, from?: number, to?: number) {
+  if (kinds.length < world.pal.length) learn(); let top = world.min - 1; for (const y of c.layers.keys()) if (y > top) top = y;
+  profile(top, world.min, y => c.layers.get(y), y => copy.layer(cx, cz, y), copy.has(cx, cz), kinds, out, from, to);
+}
+/** в этих кусках сменился свет: тень под навесами — заново, но не чаще раза в полсекунды */ const colLate = new Map<number, number>();
 function columns(k: number) {
-  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); const ys = c ? [...c.layers.keys()].sort((a, b) => b - a) : [], floor = new Int16Array(4096).fill(-1), roof = new Int16Array(4096).fill(-1); let left = 4096;
-  if (kinds.length < world.pal.length) learn(); const K = kinds;
-  for (const y of ys) { const l = c!.layers.get(y)!, h = y - world.min + 1; for (let i = 0; i < 4096; i++) { if (floor[i] >= 0) continue; const k = K[l[i]] & 3; if (k === 1) { floor[i] = h; left--; } else if (k === 2 && roof[i] < 0) roof[i] = h; } if (!left) break; }
-  for (let i = 0; i < 4096; i++) { const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4, f = Math.max(0, floor[i]); cols[o] = f & 255; cols[o + 1] = f >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof[i] - f)); }
+  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); one.fill(0); if (c) scan(c, cx, cz, one);
+  for (let z = 0; z < 64; z++) cols.set(one.subarray(z * 256, z * 256 + 256), (((cz & 7) * 64 + z) * CW + (cx & 7) * 64) * 4);
   colPut.add(slot(cx, cz));
 }
 /** поменялся блок — пересчитать один столбец, а не 4096 */
 const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>();
-function column(k: number, i: number, top: number) {
-  const [cx, cz] = ckXZ(k), c = world.chunks.get(k); if (!c || owner.get(slot(cx, cz)) !== k) return; let floor = 0, roof = -1;
-  for (let y = top; y >= world.min; y--) { const id = c.layers.get(y)?.[i]; if (!id) continue; if (solid(id)) { floor = y - world.min + 1; break; } if (roof < 0 && dims(id)) roof = y - world.min + 1; }
-  const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4; cols[o] = floor & 255; cols[o + 1] = floor >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof - floor)); colPut.add(slot(cx, cz));
+function column(k: number, i: number) {
+  const [cx, cz] = ckXZ(k), c = world.chunks.get(k); if (!c || owner.get(slot(cx, cz)) !== k) return; scan(c, cx, cz, one, i, i + 1);
+  cols.set(one.subarray(0, 4), (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4); colPut.add(slot(cx, cz));
 }
 early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const [i, [x, y, z]] of hot) if ((todo[i] || fresh.has(i)) && inside(x, y, z)) { if (todo[i]) { todo[i] = 0; left--; } putNow(x, y, z); } hot.clear(); }); // сломал — свет в том же кадре; много сразу — как обычно, понемногу
 /** записать участок картинки столбцов; вся (1 МБ) — только в первый раз */
@@ -98,7 +102,8 @@ function colSend(s: number) {
 function colStep(now: number) { // кусок-два за кадр
   const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
   if (at !== colAt) { colAt = at; for (let x = cx - 4; x < cx + 4; x++) for (let z = cz - 4; z < cz + 4; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
-  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k)) { let top = -Infinity; for (const y of world.chunks.get(k)?.layers.keys() ?? []) if (y > top) top = y; for (const i of s) column(k, i, top); } } colOne.clear();
+  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k)) for (const i of s) column(k, i); } colOne.clear();
+  for (const [k, t] of colLate) if (now > t) { colLate.delete(k); colTodo.add(k); }
   let n = 0; for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - 4 || x >= cx + 4 || z < cz - 4 || z >= cz + 4) continue; columns(k); if (++n > 1) break; }
   if (!colPut.size) return; if (colPut.size > 16 || !(renderer.properties.get(colTex) as any).__webglTexture || (renderer.properties.get(colTex) as any).__version !== colTex.version) { if (now - colT > 200) { colT = now; colTex.needsUpdate = true; colPut.clear(); } } else { for (const s of colPut) colSend(s); colPut.clear(); }
 }
@@ -106,7 +111,8 @@ function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 
 
 world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); if (NW) hot.set(cell(x >> 4, y >> 4, z >> 4), [x >> 4, y >> 4, z >> 4]); } else if (shades(a) !== shades(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); for (let i = 0; i < 64; i++) colPut.add(i); } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
 coreHooks.light = (e: Sent) => {
-  if (!on) return; copy.apply(e); got = true; if (e.all) { if (mid) window(mid, null); return; }
+  if (!on) return; copy.apply(e); got = true; const now = performance.now() + 500; if (e.all) { owner.clear(); colAt = ''; } else for (const [cx, cz, , q] of e.list) { const k = ck(cx, cz); if (q === -1) { colTodo.add(k); colLate.delete(k); } else if (q >= 0 && !colLate.has(k)) colLate.set(k, now); }
+  if (e.all) { if (mid) window(mid, null); return; }
   for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
 };
 // видеокарта забыла картинки (телефон был в фоне) — окно заново, свет у нас остался
