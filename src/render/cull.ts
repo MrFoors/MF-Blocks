@@ -94,7 +94,7 @@ function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
   m.onBeforeShadow = () => { m.count = k; }; m.onAfterShadow = () => { m.count = seen; };
 }
 
-type View = { x: number, z: number, cells: number[], again: boolean, /** в кадре: 0 — нет, 1 — весь, 2 — краем, тогда part — какие клетки */ vis: number, part: Uint8Array | null, /** сетки ещё не разложены */ raw: boolean, on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null };
+type View = { x: number, z: number, cells: number[], again: boolean, /** в кадре: 0 — нет, 1 — весь, 2 — краем, тогда part — какие клетки */ vis: number, part: Uint8Array | null, /** сетки ещё не разложены */ raw: boolean, on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null, /** шагов от камеры до клеток (steps) и откуда считали */ far?: Uint16Array, from?: number[] };
 const views = new Map<number, View>(), fresh = new Set<number>(), later = new Map<number, Uint8Array>(), must = new Map<number, { on: Uint8Array, box: THREE.Box3 }>(), sight = new Sight();
 let a: number[] | null = null, b: number[] = [], key = '', hurry = false, lastLook = 0; // a, b — границы сетки клеток
 /** кусок собран: что видно — смотрим сразу, до этого его сетки не разложены (raw) */
@@ -150,15 +150,24 @@ function frame(whole: boolean) {
   for (const v of views.values()) { const { min: a, max: b } = v.box; if (whole) { v.vis = 1; continue; } v.vis = a.x > b.x ? 0 : inside(a.x, a.y, a.z, b.x, b.y, b.z); if (v.vis !== 2) continue;
     const { cells, on } = v, vis = v.part ??= new Uint8Array(cells.length); for (let i = 0; i < cells.length; i++) { if (on && !on[i]) { vis[i] = 0; continue; } const c = cells[i], X = v.x * 64 + (c & 3) * 16, Y = Math.floor(c / 16) * SLAB, Z = v.z * 64 + (c >> 2 & 3) * 16; vis[i] = inside(X - 2, Y - 2, Z - 2, X + 17, Y + SLAB + 1, Z + 17) ? 1 : 0; } }
 }
+/** ближе стольких блоков куски рисуются по клеткам, от ближних к дальним, а не целиком: внутри куска клетки лежат снизу вверх, и телефон сперва красил землю, потом поверх неё стволы и листву перед глазами (замер 2026-12-29) */
+export const close = { d: 32 }; /* до 64 и 96 точек красится почти столько же, а полос — вдвое и вчетверо больше */ const shells: { d: Slot['r']['draw'][], n: number[], k: number }[] = [];
+/** сколько шагов по клеткам от камеры до каждой клетки куска: на ровной решётке та, до которой меньше шагов, никогда не загорожена той, до которой больше */
+function steps(v: View, X: number, Y: number, Z: number) {
+  if (v.far && v.from![0] === X && v.from![1] === Y && v.from![2] === Z && v.far.length === v.cells.length) return v.far; const { cells } = v, o = v.far = new Uint16Array(cells.length); v.from = [X, Y, Z];
+  for (let i = 0; i < o.length; i++) { const c = cells[i]; o[i] = Math.abs(v.x * 4 + (c & 3) - X) + Math.abs(Math.floor(c / 16) - Y) + Math.abs(v.z * 4 + (c >> 2 & 3) - Z); } return o;
+}
 let near: [number, number][] = [];
 /** полосы участков — после сортировки воды, перед самым кадром. Куски — от ближних к дальним: ближняя земля закрывает дальнюю, и её точки видеокарта не считает; полупрозрачное — наоборот, клетками: на ровной решётке клетка, до которой меньше шагов, никогда не загорожена той, до которой больше */
 export function compose() {
   const p = cam.position, X = Math.floor(p.x + .5) >> 4, Y = Math.floor(Math.floor(p.y + .5) / SLAB), Z = Math.floor(p.z + .5) >> 4, sea: [Slot, Sea][][] = [], shade = renderer.shadowMap.needsUpdate && sunOn(); for (const r of regions.values()) { r.draw.n = r.draw.total = r.shade.n = r.shade.total = 0; }
   near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64 - .5, z = v.z * 64 - .5; /* полблока: блок стоит серединой на целом числе. Без этого у стыка ближним считался чужой кусок, и сквозь лёд шла тёмная полоса */ near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
-  const run = (k: number) => { const v = views.get(k)!; for (const m of lands.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
-      if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue; if (v.vis === 1) { strip(s.r.draw, n, base); continue; }
+  const run = (k: number, by = false) => { const v = views.get(k)!, far = by ? steps(v, X, Y, Z) : null; for (const m of lands.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
+      if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue;
+      if (far) { const { run } = q, vis = v.vis === 2 ? v.part! : null, d = s.r.draw; for (let j = 0; j < run.length; j += 3) if (!vis || vis[run[j]]) { const w = far[run[j]]; let l = shells[w]; if (!l) shells[w] = l = { d: [], n: [], k: 0 }; l.d[l.k] = d; l.n[l.k * 2] = run[j + 2]; l.n[l.k++ * 2 + 1] = base + run[j + 1]; } continue; }
+      if (v.vis === 1) { strip(s.r.draw, n, base); continue; }
       const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(s.r.draw, run[j + 2], base + run[j + 1]); } };
-  for (const [, k] of near) run(k); for (let i = sea.length - 1; i >= 0; i--) for (const [s, e] of sea[i] ?? []) strip(s.r.draw, e.seen * 6, (s.q + e.q) * 6);
+  let i = 0; for (; i < near.length && near[i][0] < close.d; i++) run(near[i][1], true); for (const l of shells) if (l) { for (let j = 0; j < l.k; j++) strip(l.d[j], l.n[j * 2], l.n[j * 2 + 1]); l.k = 0; } for (; i < near.length; i++) run(near[i][1]); for (let i = sea.length - 1; i >= 0; i--) for (const [s, e] of sea[i] ?? []) strip(s.r.draw, e.seen * 6, (s.q + e.q) * 6);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
     if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - .5 - p.x, 0, p.x - r.x - 255.5), Math.max(r.z - .5 - p.z, 0, p.z - r.z - 255.5))); } // чуть меньше нуля: вода — раньше частиц, как в игре
   ship();

@@ -13,7 +13,7 @@ import { landLeft, made, making, pair } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
 import { MAXR, even, shown, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf, slabCache } from './chunks.ts';
-import { compose, order } from './cull.ts';
+import { compose, order, close } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
 import { flush, regions, sent as ground, type Slot } from './ground.ts';
 import { vram } from './vram.ts';
@@ -143,13 +143,14 @@ export async function runDeep() {
     await say('Пустой кадр'); const blank = new THREE.Scene(), bare = () => renderer.render(blank, cam), none = flow(undefined, bare), noneLone = time(undefined, bare).all;
     // вдвое ближе: чего стоят далёкие вершины
     await say('Земля только до 64 блоков'); let near = 0, nearTris = 0; { const p = cam.position, hid: THREE.Object3D[] = []; for (const [k, l] of chunkMeshes) { const [x, z] = ckXZ(k); if (Math.hypot(Math.max(x * 64 - p.x, 0, p.x - x * 64 - 64), Math.max(z * 64 - p.z, 0, p.z - z * 64 - 64)) >= 64) for (const m of l) if (m.visible) { m.visible = false; hid.push(m); } } try { near = flow().all; nearTris = count.tris; } finally { for (const o of hid) o.visible = true; } } const full = flow().all;
+    const sorts: string[] = []; await say('Порядок земли'); { const was = close.d; try { for (const [d, name] of [[-1, 'кусками, как раньше'], [32, 'по клеткам до 32 блоков'], [96, 'по клеткам до 96 блоков'], [-1, 'кусками, ещё раз'], [32, 'до 32, ещё раз']] as const) { close.d = d; const f = flow(); sorts.push(`${name} ${ms(f.all)} (страница ${ms(f.own)})`); } } finally { close.d = was; } }
     // те же данные ещё раз перед каждым кадром: картинка не меняется, а видеокарта ещё читает то, что переписываем
     const again = async (name: string, f: () => void): Promise<[string, number, number]> => { await say('Отправка: ' + name); const w = flow(f), b = flow(); return [name, w.all - b.all, w.own - b.own]; }, sends: [string, number, number][] = [];
     if (lit.litT.value !== lit.none) sends.push(await again('свет, 8 коробок', () => light.again(8)));
     { const n = animAgain(renderer); if (n) sends.push(await again(`картинки воды, лавы, огня, ${n} шт`, () => { animAgain(renderer); })); }
     { const p = cam.position, land = [...chunkMeshes].map(([k, l]): [number, THREE.Mesh[]] => { const [x, z] = ckXZ(k); return [Math.hypot(x * 64 + 32 - p.x, z * 64 + 32 - p.z), l]; }).sort((a, b) => a[0] - b[0]).flatMap(e => e[1]).filter(m => m.userData.slot && !m.userData.tc && !m.userData.raw).slice(0, 6); if (land.length) sends.push(await again(`земля, порядок вершин в ${land.length} сетках`, () => { for (const m of land) order(m, m.userData.part.on, true); })); }
     { const l = scene.children.filter(o => o.visible && /^(мобы|particles)$/.test(o.name)).flatMap(o => { const r: THREE.Mesh[] = []; o.traverse(q => { if ((q as THREE.Mesh).geometry && q.visible) r.push(q as THREE.Mesh); }); return r; }); if (l.length) sends.push(await again('мобы и частицы целиком', () => { for (const m of l) for (const a of Object.values(m.geometry.attributes)) (a as THREE.BufferAttribute).needsUpdate = true; })); }
-    out.push('', '■ Проверка догадок', `  пустой кадр ${ms(none.all)}, с остановкой ${ms(noneLone)} — это цена самого замера`, `  земля только до 64 блоков: ${ms(near)} вместо ${ms(full)} (${Math.round(nearTris / 1000)} тыс. треугольников)`, ...sends.map(([k, v, o]) => `  отправка «${k}»: ${v < .3 ? '≈0' : 'ещё ' + ms(v)}, из них страница ${o < .1 ? '≈0' : ms(o)}`));
+    out.push('', '■ Проверка догадок', `  пустой кадр ${ms(none.all)}, с остановкой ${ms(noneLone)} — это цена самого замера`, `  земля только до 64 блоков: ${ms(near)} вместо ${ms(full)} (${Math.round(nearTris / 1000)} тыс. треугольников)`, `  порядок земли: ${sorts.join(', ')}`, ...sends.map(([k, v, o]) => `  отправка «${k}»: ${v < .3 ? '≈0' : 'ещё ' + ms(v)}, из них страница ${o < .1 ? '≈0' : ms(o)}`));
     out.push('', '■ Сколько стоит каждая деталь в этом кадре', ...costs.sort((a, b) => b[1] - a[1]).map(([k, v]) => `  ${v < .3 ? '≈0' : ms(v)} — ${k}`));
     out.push('', '■ Из чего складывается кадр', `  закраска точек экрана ${ms(Math.max(0, base - dot))}, всё остальное ${ms(dot)}`, `  с чёткостью вдвое меньше — ${ms(half)} вместо ${ms(base)}`, ...(sun.castShadow ? [`  перерисовать тени — ещё ${ms(redraw)} (когда меняется земля и каждые 16 блоков пути)`] : []), `  полный кадр в начале ${ms(first.all)}, в конце ${ms(base)}${base > first.all * 1.25 ? ' — телефон нагрелся' : ''}`, '');
     await play('Летишь быстро', 8000, k => { w.flying = true; const a = at[3] * Math.PI / 180, d = 160 * k; w.place(at[0] - Math.sin(a) * d, Math.max(at[1], world.top(Math.round(at[0] - Math.sin(a) * d), Math.round(at[2] + Math.cos(a) * d)) + 1) + 10, at[2] + Math.cos(a) * d); w.yaw = at[3]; w.pitch = 15; });
