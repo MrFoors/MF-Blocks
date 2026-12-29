@@ -50,6 +50,14 @@ export function selfFaces(t: any): boolean[] {
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some((b: number[]) => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
     return true; });
 }
+/** СТОПКА. Бок во всю высоту блока, у которого картинка по высоте — ровно одна плитка: у стебля бамбука, столба забора, цепи таких друг над другом до восьми в клетке, и вместо восьми граней хватает одной вытянутой — картинка повторится сама.
+ *  В зарослях бамбук был третью всех треугольников кадра (замер 2026-12-29; заметил пользователь: смотришь на бамбук — FPS падает) */
+function stacks(q: any): boolean {
+  if (q.ctm || q.ov || q.di >= 0) return false; const { p, u } = q, up = [0, 1, 2, 3].filter(i => Math.abs(p[i * 3 + 1] - .5) < 1e-4), dn = [0, 1, 2, 3].filter(i => Math.abs(p[i * 3 + 1] + .5) < 1e-4); if (up.length !== 2 || dn.length !== 2) return false;
+  return up.every(i => { const j = dn.find(j => Math.abs(p[i * 3] - p[j * 3]) < 1e-4 && Math.abs(p[i * 3 + 2] - p[j * 3 + 2]) < 1e-4); return j !== undefined && Math.abs(u[i * 2] - u[j * 2]) < 1e-4 && Math.abs(Math.abs(u[i * 2 + 1] - u[j * 2 + 1]) - 1) < 1e-4; });
+}
+/** бок, вытянутый на n блоков вверх */
+function stretch(q: any, n: number) { const l: any[] = q.long ??= []; return l[n] ??= { ...q, long: undefined, p: q.p.map((v: number, i: number) => i % 3 === 1 && v > 0 ? v + n - 1 : v), u: q.u.map((v: number, i: number) => { if (!(i & 1)) return v; const k = i >> 1; if (q.p[k * 3 + 1] < 0) return v; const j = [0, 1, 2, 3].find(j => q.p[j * 3 + 1] < 0 && Math.abs(q.p[j * 3] - q.p[k * 3]) < 1e-4 && Math.abs(q.p[j * 3 + 2] - q.p[k * 3 + 2]) < 1e-4)!; return q.u[j * 2 + 1] + (v - q.u[j * 2 + 1]) * n; }) }; }
 const deaf = new Uint8Array(256 * SLAB);
 /** строки клетки по 16 блоков битами, слоями от нижнего соседа до верхнего: что-то стоит, глухой, глухой, но пропускать нельзя (рисуется не гранями) */
 const SOME = new Uint16Array((SLAB + 2) * 16), DEAF = new Uint16Array((SLAB + 2) * 16), KEEP = new Uint16Array((SLAB + 2) * 16);
@@ -170,7 +178,9 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       }
       if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; plant(env.stamp(id), x, y, z); continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
       if (!odd && Bk[id]) { // ступеньки, заборы, плиты, бамбук — тоже в общую сетку, как в игре: копиями моделей выходила команда видеокарте на каждый вид в каждом куске, половина команд кадра в лесу, и рисовались грани, закрытые соседом
-        const x = c.x * CH + lx, z = c.z * CH + lz, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0; leaf = false; for (const q of T[id].quads) { const d = q.di; if (d >= 0) { const o = d === 2 ? a2 : d === 3 ? a3 : idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (O[o] || Bk[id] > 1 && o === id && (d === 2 || d === 3)) continue; } emit(q, x, y, z, false, 1, 1); } continue; }
+        const x = c.x * CH + lx, z = c.z * CH + lz, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0; leaf = false; const t = T[id], tall: boolean[] = t.tall ??= t.quads.map(stacks);
+        /** сколько таких же стоит над этим в той же клетке; под ним такой же — его бока уже нарисованы снизу */ const below = a3 === id && y > b * SLAB && !env.bare(x, y - 1, z); let high = 1; if (!below && t.tall1 !== false) { t.tall1 ??= tall.includes(true); if (t.tall1) while (y + high < b * SLAB + SLAB && y + high <= env.cutY && c.layers.get(y + high)?.[i] === id && !env.bare(x, y + high, z)) high++; }
+        for (let k = 0; k < t.quads.length; k++) { const q = t.quads[k], d = q.di; if (tall[k]) { if (!below) emit(high > 1 ? stretch(q, high) : q, x, y, z, false, 1, 1); continue; } if (d >= 0) { const o = d === 2 ? a2 : d === 3 ? a3 : idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (O[o] || Bk[id] > 1 && o === id && (d === 2 || d === 3)) continue; } emit(q, x, y, z, false, 1, 1); } continue; }
       if (odd || !C[id]) { const as = odd || id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
