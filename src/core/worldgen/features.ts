@@ -82,7 +82,7 @@ export class Decorator {
     const read = await Promise.all(want.map(async p => { try { const o = await placed(p.name); look(o); return { ...p, o }; } catch (e) { if (e instanceof Skip) return null; throw e; } }));
     const own = await Promise.all(extra.map(async n => { const o = await placed(n); look(o); return [n, o] as const; }));
     await Promise.all([...need].map(async n => { tags[n] = new Set(await tag(n)); }));
-    const kit = (p: Json): Feature => { const f = make(p.feature), l = steps(p.placement, tags); return l.length ? { place: (w, r, x, y, z) => d.spots(w, r, null, l, f, 0, [x, y, z]) } : f; };
+    const kit = (p: Json): Feature => { const f = make(p.feature), l = steps(p.placement, tags); return l.length ? { place: (w, r, x, y, z) => d.spots(w, r, null, l, f, 0, x, y, z) } : f; };
     const make = (o: Json): Feature => KINDS[bare(o.type)](o, { tags, warm, nested: kit, stock });
     const list: Placed[] = [], d = new Decorator(list, byBiome); for (const p of read) if (p) list.push({ name: p.name, step: p.step, index: p.index, placement: steps(p.o.placement, tags), feature: make(p.o.feature) });
     for (const [n, o] of own) d.extra.set(n, kit(o));
@@ -91,36 +91,37 @@ export class Decorator {
   /** near — биомы окна 3×3; each — для сверки: что поставлено */
   run(w: Region, near: Iterable<string>, each?: (p: Placed) => void, /** перед украшениями этого шага: встают постройки */ before?: (step: number) => void) {
     const base = decorationSeed(w.seed, w.cx, w.cz), rnd = new WorldRandom(0n), can = new Set<string>(); for (const b of near) for (const n of this.byBiome.get(b) ?? []) can.add(n);
-    for (const p of this.list) { if (!can.has(p.name)) continue; before?.(p.step); rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, p.placement, p.feature, 0, [w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16]); each?.(p); }
+    for (const p of this.list) { if (!can.has(p.name)) continue; before?.(p.step); rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, p.placement, p.feature, 0, w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16); each?.(p); }
     before?.(Infinity);
   }
+  private times(w: Region, rnd: GameRandom, own: Placed | null, l: Step[], f: Feature, i: number, x: number, y: number, z: number, n: number) { let any = false; for (; n > 0; n--) any = this.spots(w, rnd, own, l, f, i + 1, x, y, z) || any; return any; }
   /** расстановка: каждое правило превращает точку в ноль, одну или несколько; дальше — вглубь по каждой. own — чьё украшение (для проверки биома); true — хоть что-то поставлено */
-  private spots(w: Region, rnd: GameRandom, own: Placed | null, l: Step[], f: Feature, i: number, [x, y, z]: Pos, as = l[i]): boolean {
+  private spots(w: Region, rnd: GameRandom, own: Placed | null, l: Step[], f: Feature, i: number, x: number, y: number, z: number, as = l[i]): boolean { // место — числами, без замыканий: точек на чанк тысячи, и каждая оставляла мусор
     if (i === l.length) return f.place(w, rnd, x, y, z);
-    const m = as.o, go = (q: Pos) => this.spots(w, rnd, own, l, f, i + 1, q), on = (ok: boolean) => ok && go([x, y, z]), times = (n: number) => { let any = false; for (; n > 0; n--) any = go([x, y, z]) || any; return any; }, top = (k: HeightMap) => w.top(k, x, z);
+    const m = as.o;
     switch (as.type) {
-      case 'count': return times(int(m.count, rnd));
-      case 'noise_based_count': return times(Math.ceil((patch(x / m.noise_factor, z / m.noise_factor) + (m.noise_offset ?? 0)) * m.noise_to_count_ratio));
-      case 'noise_threshold_count': return times(patch(x / 200, z / 200) < m.noise_level ? m.below_noise : m.above_noise);
-      case 'rarity_filter': return on(rnd.float() < Math.fround(1 / m.chance));
-      case 'random_chance': return on(rnd.float() < Math.fround(m.chance));
-      case 'in_square': { const a = rnd.int(16) + x; return go([a, y, rnd.int(16) + z]); }
-      case 'offset': { const a = int(m.x, rnd), b = int(m.y, rnd); return go([x + a, y + b, z + int(m.z, rnd)]); }
-      case 'height_range': return go([x, height(m.height, rnd, w), z]);
-      case 'heightmap': { const h = top(m.heightmap); return h > w.chunk(x, z)!.min && go([x, h, z]); }
-      case 'block_predicate_filter': return on(as.ok!(w, x, y, z));
-      case 'surface_water_depth_filter': return on(top('WORLD_SURFACE') - top('OCEAN_FLOOR') <= m.max_water_depth);
-      case 'surface_relative_threshold_filter': { const h = top(m.heightmap); return on(h + (m.min_inclusive ?? -1e9) <= y && y <= h + (m.max_inclusive ?? 1e9)); }
-      case 'biome': return on(!!this.byBiome.get(w.biome(x, y, z))?.has(own!.name));
-      case 'randomly_selected': return this.spots(w, rnd, own, l, f, i, [x, y, z], as.any![rnd.int(as.any!.length)]);
+      case 'count': return this.times(w, rnd, own, l, f, i, x, y, z, int(m.count, rnd));
+      case 'noise_based_count': return this.times(w, rnd, own, l, f, i, x, y, z, Math.ceil((patch(x / m.noise_factor, z / m.noise_factor) + (m.noise_offset ?? 0)) * m.noise_to_count_ratio));
+      case 'noise_threshold_count': return this.times(w, rnd, own, l, f, i, x, y, z, patch(x / 200, z / 200) < m.noise_level ? m.below_noise : m.above_noise);
+      case 'rarity_filter': return (rnd.float() < Math.fround(1 / m.chance)) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
+      case 'random_chance': return (rnd.float() < Math.fround(m.chance)) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
+      case 'in_square': { const a = rnd.int(16) + x; return this.spots(w, rnd, own, l, f, i + 1, a, y, rnd.int(16) + z); }
+      case 'offset': { const a = int(m.x, rnd), b = int(m.y, rnd); return this.spots(w, rnd, own, l, f, i + 1, x + a, y + b, z + int(m.z, rnd)); }
+      case 'height_range': return this.spots(w, rnd, own, l, f, i + 1, x, height(m.height, rnd, w), z);
+      case 'heightmap': { const h = w.top(m.heightmap, x, z); return h > w.chunk(x, z)!.min && this.spots(w, rnd, own, l, f, i + 1, x, h, z); }
+      case 'block_predicate_filter': return as.ok!(w, x, y, z) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
+      case 'surface_water_depth_filter': return (w.top('WORLD_SURFACE', x, z) - w.top('OCEAN_FLOOR', x, z) <= m.max_water_depth) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
+      case 'surface_relative_threshold_filter': { const h = w.top(m.heightmap, x, z); return (h + (m.min_inclusive ?? -1e9) <= y && y <= h + (m.max_inclusive ?? 1e9)) && this.spots(w, rnd, own, l, f, i + 1, x, y, z); }
+      case 'biome': return !!this.byBiome.get(w.biome(x, y, z))?.has(own!.name) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
+      case 'randomly_selected': return this.spots(w, rnd, own, l, f, i, x, y, z, as.any![rnd.int(as.any!.length)]);
       case 'environment_scan': {
         const { min, height } = w.chunk(x, z)!, d = m.direction_of_search === 'up' ? 1 : -1; if (!as.go!(w, x, y, z)) return false;
-        for (let n = 0; n < m.max_steps; n++) { if (as.ok!(w, x, y, z)) return go([x, y, z]); y += d; if (y < min || y >= min + height) return false; if (!as.go!(w, x, y, z)) break; }
-        return on(as.ok!(w, x, y, z));
+        for (let n = 0; n < m.max_steps; n++) { if (as.ok!(w, x, y, z)) return this.spots(w, rnd, own, l, f, i + 1, x, y, z); y += d; if (y < min || y >= min + height) return false; if (!as.go!(w, x, y, z)) break; }
+        return as.ok!(w, x, y, z) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
       }
       case 'cuboid': {
         const h = int(m.y_size, rnd), a = int(m.xz_size, rnd), b = int(m.xz_size, rnd), edges = m.include_edges ?? true, inner = m.include_interior ?? true; let any = false;
-        for (let i = 0; i <= a; i++) for (let j = 0; j <= h; j++) for (let k = 0; k <= b; k++) { const n = +(i === 0 || i === a) + +(j === 0 || j === h) + +(k === 0 || k === b); if ((edges || n < 2) && (inner || n)) any = go([x + i, y + j, z + k]) || any; } return any;
+        for (let e = 0; e <= a; e++) for (let j = 0; j <= h; j++) for (let k = 0; k <= b; k++) { const n = +(e === 0 || e === a) + +(j === 0 || j === h) + +(k === 0 || k === b); if ((edges || n < 2) && (inner || n)) any = this.spots(w, rnd, own, l, f, i + 1, x + e, y + j, z + k) || any; } return any;
       }
     }
     throw new Error('расстановка ' + m.type);
