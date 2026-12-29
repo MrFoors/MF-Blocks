@@ -57,6 +57,7 @@ export function openLines(count: number): MessagePort[] {
 /** есть свободный поток (по две просьбы: чтобы не ждал следующую) */
 const free = () => lines.reduce<Line | null>((b, l) => l.dead || l.jobs.size > 1 || b && b.jobs.size <= l.jobs.size ? b : l, null);
 /** для сверки: всё собирать на странице */ export const pageOnly = { on: false };
+/** есть ли кому отдать прямо сейчас */ export const idle = () => !!free();
 export const canSend = (k: number) => !pageOnly.on && !own.has(k) && lines.some(l => !l.dead);
 /** отдать клетки куска потоку; false — все заняты, спросить в другом кадре */
 export function send(w: World, k: number, cells: number[], s: Src, cutY: number, bare: Job['bare'], solid: number) {
