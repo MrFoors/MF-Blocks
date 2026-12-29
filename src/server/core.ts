@@ -536,7 +536,7 @@ export class Core {
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.timed(() => this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones)); break;
       case 'drop': this.timed(() => this.streamDrop(a.k)); break;
-      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live) } : { t: 'live', live }); return; }
+      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();

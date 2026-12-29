@@ -78,7 +78,7 @@ if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
 /** сколько раз что-то попросили у ядра (кроме того, что шлётся каждый тик) — по нему видно, сработал ли предмет в руке */
 export let asks = 0;
-const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
+const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; if (!/^(player|stab|rideInput|noise|breath|touch|land|chunk|drop|load|light|liveDump|perf|pause|watch|page|wild)$/.test(a.t)) simHooks.own(); syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
@@ -188,12 +188,13 @@ setInterval(syncRules, 500); // выключил течение в настро�
 export const noteOver = (s: string, x: number, y: number, z: number) => { if (/^minecraft:note_block\[/.test(s)) sparks.note?.(x + .5, y + 1.2, z + .5, +(/note=(\d+)/.exec(s)?.[1] ?? 0) / 24); };
 let liveWait: ((d: Live) => void)[] = [];
 /** сущности (вагонетки, предметы на земле…) появились, сдвинулись, пропали — сохранить (client/save.ts) */
-export const simHooks = { change: () => { } };
+export const simHooks = { change: () => { }, /** игрок что-то сделал: сохранить скоро, а не когда-нибудь */ own: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
 const perfWait: ((p: Perf) => void)[] = [];
 /** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = (on = false) => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf', on }); });
 /** то же готовым текстом: одиночный мир пишется раз в 3 с, а там и планы всех кусков, где игрок бывал, — распаковать и снова собрать в текст на странице стоило рывка */
 let textWait: ((s: string) => void)[] = []; export const liveText = () => new Promise<string>(r => { textWait.push(r); send({ t: 'liveDump', text: true }); });
+/** то же — сразу потоку диска, минуя страницу; сначала связать их */ export const linkDisk = (p: MessagePort) => { worker?.postMessage(p, [p]); return !!worker; }; export const liveToDisk = (key: string, tail: string) => send({ t: 'liveDump', text: true, to: [key, tail] });
 export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
 /** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
 const spinning = new Map<string, string>();
