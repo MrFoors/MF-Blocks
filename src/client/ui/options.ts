@@ -7,6 +7,7 @@ import { gfx } from '../../render/gfx.ts';
 import { st } from '../state.ts';
 import { $, T, t } from '../text.ts';
 import { G } from './dark.ts';
+import { frame } from './grid.ts';
 import { HINT, PRESETS, ROWS } from './rows.ts';
 
 export type Host = {
@@ -109,8 +110,8 @@ export function drawOpts(host: Host) {
   H = host; if (drag) return; el.hidden = false; const p = H.path().at(-1) ?? '', two = innerWidth > innerHeight, D = devicePixelRatio || 1; // стоя — одна кнопка в ряд
   const S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? el.querySelector('.ls')?.scrollTop ?? 0 : 0, tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
   const cols = `grid-template-columns:${two ? 'repeat(2,150px)' : '200px'}`;
-  el.style.setProperty('--s', String(S)); skinVars(el);
-  el.innerHTML = `<div class="op" style="width:${innerWidth / S}px;height:${innerHeight / S}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div><div class="ls"><div class="gr" style="${cols}">${body}</div></div>
+  const F = frame(S); el.style.setProperty('--s', String(S)); skinVars(el);
+  el.innerHTML = `<div class="op" style="left:${F.x}px;width:${F.W}px;height:${F.H}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div><div class="ls"><div class="gr" style="${cols}">${body}</div></div>
     <div class="ft" style="grid-template-columns:200px"><button class="mcB" data-back><span>${esc(N('gui.done', t('close')))}</span></button></div><div class="tip" hidden></div></div>`;
   el.querySelector('.ls')!.scrollTop = top; if (p === 'conf') fillTex(); fit(); if (tip) showTip(tip);
 }

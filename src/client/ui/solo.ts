@@ -13,13 +13,14 @@ import { ck } from '../../core/world/world.ts';
 import { spawnAt } from '../tiles.ts';
 import { plainLoading, unit } from '../loading.ts';
 import { paint } from '../titleArt.ts';
+import { frame } from './grid.ts';
 import { skinVars } from './options.ts';
 
 const el = $('solo');
 /** на ПК игра начинается с нажатия: только по нему браузер даёт захватить мышь и открыть полный экран */
 function show() {
-  el.className = 'mc'; el.style.setProperty('--s', String(unit())); skinVars(el);
-  el.innerHTML = `<div class="scn blur"></div><div class="go"><p>${esc(SOLO!.name)}</p><button class="mcB" data-go>${esc(t('soloGo'))}</button><button class="mcB" data-out>${esc(t('toTitle'))}</button></div>`; paint(el.firstElementChild as HTMLElement, st.dark); el.hidden = false; el.querySelector<HTMLElement>('[data-go]')!.focus({ preventScroll: true });
+  const S = unit(), F = frame(S); el.className = 'mc'; el.style.setProperty('--s', String(S)); skinVars(el);
+  el.innerHTML = `<div class="scn blur"></div><div class="go" style="left:${F.x + (F.W / 2 - 100) * S}px;top:${Math.floor(F.H / 2 - 34) * S}px"><p>${esc(SOLO!.name)}</p><button class="mcB" data-go>${esc(t('soloGo'))}</button><button class="mcB" data-out>${esc(t('toTitle'))}</button></div>`; paint(el.firstElementChild as HTMLElement, st.dark); el.hidden = false; el.querySelector<HTMLElement>('[data-go]')!.focus({ preventScroll: true });
 }
 /** записать всё и выйти в главное меню — из мира и из редактора */
 export async function toTitle() {
