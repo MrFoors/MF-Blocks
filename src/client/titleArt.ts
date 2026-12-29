@@ -1,4 +1,5 @@
 // Логотип и пейзаж главного меню — свои, рисуются на месте из квадратиков (картинок Minecraft здесь нет). Двигает слои сам браузер (CSS), страница при этом не работает
+import './scenery.css';
 const L: Record<string, string[]> = {
   M: ['#...#', '##.##', '#####', '#.#.#', '#...#', '#...#', '#...#'], F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'], '-': ['...', '...', '...', '###', '...', '...', '...'],
   B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'], L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'], O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
@@ -41,7 +42,7 @@ function clouds(col: string): Layer {
   return { url: c.toDataURL(), w, h, sec: 260 };
 }
 /** ночь — тёмная тема, день — светлая */
-export function scenery(night: boolean) {
+function scenery(night: boolean) {
   const d = (a: number[], k: number, to: number[]) => a.map((v, i) => v * k + to[i] * (1 - k)), sky = night ? [38, 48, 92] : [168, 206, 236], dim = night ? .42 : 1;
   const cols = (fog: number) => [[104, 176, 78], [134, 96, 67], [124, 124, 128], [62, 128, 52], [104, 80, 48]].map(a => d(a.map(v => v * dim), fog, sky));
   const { c, box } = paper(256, 160); if (night) for (let i = 0; i < 90; i++) box(`rgba(255,255,255,${.25 + rnd(i, 3) * .7})`, Math.floor(rnd(i, 1) * 256), Math.floor(rnd(i, 2) * 160));
@@ -49,4 +50,11 @@ export function scenery(night: boolean) {
     sky: night ? 'linear-gradient(#0b1026,#1d2752 55%,#3d4a7e)' : 'linear-gradient(#5b9be0,#a8ceec 60%,#e4eef2)', stars: night ? c.toDataURL() : '', sun: night ? '#e9ecf5' : '#fff4b8',
     layers: [clouds(night ? 'rgba(150,164,210,.22)' : 'rgba(255,255,255,.85)'), hills(1, 512, 120, 19, 7, cols(.35), .05, 220), hills(4, 512, 120, 11, 6, cols(.68), .13, 130), hills(9, 512, 120, 4, 4, cols(1), .16, 75)],
   };
+}
+const made = new Map<boolean, ReturnType<typeof scenery>>();
+/** нарисовать пейзаж в элементе с классом scn */
+export function paint(bg: HTMLElement, night: boolean) {
+  let art = made.get(night); if (!art) made.set(night, art = scenery(night)); const c = Math.max(2, Math.round(innerHeight / 210)); bg.style.setProperty('--c', String(c)); bg.style.background = art.sky;
+  bg.innerHTML = (art.stars ? `<i class="stars" style="background:url(${art.stars}) 0 0/${256 * c}px ${160 * c}px"></i>` : '') + `<i class="sun" style="background:${art.sun};color:${art.sun}"></i>`
+    + art.layers.map((l, i) => `<i class="ly" style="${i ? 'bottom:0' : 'top:7%'};width:calc(100% + ${l.w * c}px);height:${l.h * c}px;background:url(${l.url}) 0 0/${l.w * c}px ${l.h * c}px repeat-x;--go:${-l.w * c}px;animation-duration:${l.sec}s"></i>`).join('');
 }

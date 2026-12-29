@@ -11,13 +11,14 @@ import { giveFile } from './workerFiles.ts';
 import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
 import { liveToDisk, chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
-import { around, dirty } from '../render/chunks.ts';
+import { around, chunkMeshes, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
 import { dGet, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
+import { loadChunk, loadFocus, loadTile } from './loading.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
 let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
@@ -38,7 +39,7 @@ async function arrive(k: number, t: Tile) {
   const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await lootTable(file, loot.table), BigInt(loot.seed)) } })));
   if (t.area) t.area.seed = SOLO!.seed; const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ? { ...trialsOf(own), ...rec.b } : own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
   for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
-  chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
+  loadTile(...ckXZ(k) as [number, number], 3); chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
 }
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 // ─── СОЗДАННОЕ — на устройстве: зашёл снова — земля сразу на месте, а не создаётся заново (просил пользователь 2026-12-25). Правки игрока — отдельно, как и были ───
@@ -54,7 +55,7 @@ async function ask(k: number) {
   busy++; const [x, z] = ckXZ(k); worker!.postMessage({ k, x, z });
 }
 /** вход в мир: пока девять кусков вокруг игрока не нарисованы, дальних не берём — их распаковка и свет отнимали процессор у ближних: те были готовы на третьей секунде, а рисовались с восьмой */ let ring = true;
-/** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => around(home[0], home[1]);
+/** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => { if (ring) for (const k of world.chunks.keys()) if (chunkMeshes.has(k)) loadTile(...ckXZ(k) as [number, number], 4); return around(home[0], home[1]); };
 /** камеру — туда, где стоит игрок: рисуется то, что рядом с ней, а в новом мире она ещё в начале координат */
 export const lookHome = () => { cam.position.set(home[0], 100, home[1]); controls.target.set(home[0], 90, home[1] - 10); };
 /** ЗЕМЛЯ ОДНИМ ПОТОКОМ — на телефоне: быстрых ядер там два, и два потока земли отнимали их у картинки. Redmi, по очереди на одном пути: два — 27,2 FPS и 17 % кадров дольше 40 мс, один — 29,7 и 2 % (2026-12-27).
@@ -70,7 +71,7 @@ function pump() {
   if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   lanes(at); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96), have = gone.length ? inside() : null;
   for (const k of gone) { if (world.unsaved.has(k) || JSON.stringify(have!.get(k) ?? {}) !== wrote.get(k)) { jot(k, have!); world.unsaved.delete(k); saveWorld(); } leave(k); } // не записанное ждёт в late, а не держит в памяти весь кусок: запись — раз в 5 минут, за полёт их набрались бы сотни
-  if (ring && drawn() === 9) ring = false; const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
+  if (ring && drawn() === 9) { ring = false; worker.postMessage({ map: false }); /* карта загрузки больше не нужна */ } const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
     for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.includes(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
       const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
@@ -90,15 +91,15 @@ export async function openEndless(step: (done: number) => void) {
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {
-    if (giveFile(worker!, m, file)) return;
-    if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
+    if (giveFile(worker!, m, file)) return; if (m.at) return loadChunk(m.at[0], m.at[1], m.at[2]);
+    if (m.spawn) { home = m.spawn; loadFocus(home[0], home[1]); store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     const was = opened.get(m.k); if (was) { opened.delete(m.k); if (m.error) was[1](Error(m.error)); else was[0](m.t); return; }
     busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; for (const [q, v] of Object.entries(m.cost as Record<string, number>)) made.by[q] = (made.by[q] ?? 0) + v; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
   const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, opts: SOLO!.opts, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
-  if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
+  if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) { loadFocus(home[0], home[1]); pump(); }
   setInterval(pump, 200); await start;
 }
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)

@@ -1,13 +1,7 @@
 /* главное меню (client/title.ts). Размеры — в точках интерфейса игры, --s — сколько в точке пикселей экрана */
 #main { position: fixed; inset: 0; z-index: 40; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-#main .bg, #main .bg i { position: absolute; image-rendering: pixelated; }
-#main .bg { inset: 0; overflow: hidden; }
-#main .sun { width: calc(15px * var(--c)); height: calc(15px * var(--c)); left: 80%; top: 29%; box-shadow: 0 0 60px 10px currentColor; }
-#main .stars { inset: 0 0 30% 0; }
-#main .ly { left: 0; animation: tiGo linear infinite; will-change: transform; }
-@keyframes tiGo { to { transform: translate3d(var(--go), 0, 0); } }
-@media (prefers-reduced-motion: reduce) { #main .ly { animation: none; } #main .splash { animation: none; } }
-#main.sub .bg::after { content: ''; position: absolute; inset: 0; background: #0007; }
+@media (prefers-reduced-motion: reduce) { #main .splash { animation: none; } }
+#main.sub .scn::after { content: ''; position: absolute; inset: 0; background: #0007; }
 #main .ps { position: absolute; left: 50%; top: 0; width: 200px; margin-left: -100px; transform: scale(var(--s)); transform-origin: 50% 0; }
 #main .logo { position: absolute; left: 50%; image-rendering: pixelated; transform: translateX(-50%); }
 #main .splash { position: absolute; left: 100%; width: 0; font: 8px/10px 'MF Minecraft', 'Pixelify Sans', monospace; color: #ff0; text-shadow: 1px 1px #3f3f00; animation: tiPop 1s ease-in-out infinite alternate; }

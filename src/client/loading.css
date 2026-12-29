@@ -1,0 +1,15 @@
+/* загрузка мира (client/loading.ts). Размеры — в точках интерфейса игры, --s — сколько в точке пикселей экрана */
+#load.mc { gap: 0; padding: 0; overflow: hidden; z-index: 60; background: #101418; color: #fff; justify-items: center; font: calc(8px * var(--s))/calc(9px * var(--s)) 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: calc(1px * var(--s)) calc(1px * var(--s)) #3f3f3f; user-select: none; -webkit-user-select: none; }
+#load.mc > b { display: none; } #load.mc > :not(.scn) { position: relative; }
+/* размытый пейзаж стоит: двигать размытое — лишняя работа видеокарте, пока она готовит мир */
+.blur { filter: blur(calc(3px * var(--s, 2))); transform: scale(1.06); } .scn.blur .ly { animation-play-state: paused; will-change: auto; } .blur::after { content: ''; position: absolute; inset: 0; background: #0009; }
+#load.mc #loadT { max-width: min(94vw, calc(300px * var(--s))); overflow-wrap: anywhere; }
+#load.mc #prog { width: calc(200px * var(--s)); max-width: 92vw; height: calc(2px * var(--s)); margin: calc(3px * var(--s)) 0 calc(13px * var(--s)); border-radius: 0; background: #000; overflow: hidden; }
+#load.mc #prog i { display: block; width: 0; height: 100%; border-radius: 0; background: #00ff00; transition: width .25s linear; }
+#loadM { width: calc(84px * var(--s)); height: calc(84px * var(--s)); image-rendering: pixelated; }
+#loadD { min-height: calc(9px * var(--s)); margin-top: calc(8px * var(--s)); color: #a0a0a0; }
+#load.mc.still #prog, #load.mc.still #loadM, #load.mc.still #loadD { display: none; }
+#load.mc #retry { margin-top: calc(8px * var(--s)); }
+/* на ПК мир готов — «Играть» (client/ui/solo.ts) */
+#solo.mc { display: grid; place-content: center; padding: 0; overflow: hidden; z-index: 26; background: #101418; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; } #solo.mc[hidden] { display: none; }
+#solo.mc .go { position: relative; width: 200px; display: grid; gap: 4px; text-align: center; transform: scale(var(--s)); } #solo.mc .go p { margin: 0 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 11px; } #solo.mc .mcB { position: relative; width: 100%; }
