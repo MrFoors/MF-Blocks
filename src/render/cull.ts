@@ -16,38 +16,33 @@ import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** анимированные картинки по клеткам */ a?: Map<number, Set<THREE.Texture>>, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array, /** сколько номеров всего, со спрятанными: их рисует карта тени */ all: number, /** разложена с тенями: за видимым лежит спрятанное */ shade?: boolean, /** видимое по клеткам, тройками: клетка, с какого номера, сколько */ run: number[] };
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** анимированные картинки по клеткам */ a?: Map<number, Set<THREE.Texture>>, /** видимое по клеткам, тройками: клетка, с какой грани, сколько */ run: number[], /** оно же без разбора клеток, парами: с какой грани, сколько */ flat: number[], /** всё, что есть, парами (whole) */ whole?: number[] };
 export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { // циклом, а не Array.from: у большого куска тысячи записей, так втрое быстрее
   const k = l.length, s = new Uint16Array(k), d = new Uint8Array(k), h = new Uint8Array(k), q = new Uint32Array(k + 1); for (let i = 0; i < k; i++) { const e = l[i]; s[i] = e[0]; d[i] = 1 << (e[2] ?? 6); h[i] = e[3] ?? 0; q[i + 1] = q[i] + e[1]; }
-  return { s, d, q, n: q[k], on: null, all: 0, run: [], at: new Uint32Array(k), h };
+  return { s, d, q, n: q[k], on: null, run: [], flat: [], h };
 }
 
-let scratch = new Uint32Array(6 * 4096); /** место для номеров вершин — одно на всех: в видеокарту они уходят сразу */ export const room = (n: number) => scratch.length < n ? scratch = new Uint32Array(n * 2) : scratch;
-const OUT = 0xffffffff; // клетки в списке номеров вершин нет: не видна, а теней нет
+let scratch = new Uint32Array(6 * 4096); /** место для порядка граней воды (chunks.ts, sortCell): в видеокарту он уходит сразу */ export const room = (n: number) => scratch.length < n ? scratch = new Uint32Array(n * 2) : scratch;
 /** новая сетка: что из неё видно, скажет ближайший cull — тогда и разложим, один раз, а не сначала всю */
 export function raw(m: THREE.Mesh) { m.userData.raw = true; if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).count = 0; else m.geometry.drawRange.count = 0; }
-/** видимые клетки — в начало сетки; остальные — следом, только если есть тени. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
-export function order(m: THREE.Mesh, on: Uint8Array | null = null, /** переписать всё */ full = false) {
+/** какие отрезки сетки рисовать. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
+export function order(m: THREE.Mesh, on: Uint8Array | null = null, /** полупрозрачное — сортировать заново */ full = false) {
   const p = m.userData.part as Part; p.on = on; full ||= m.userData.raw || !m.userData.slot; m.userData.raw = false; m.userData.anims = null; if (p.a) { const s = m.userData.anims = new Set<THREE.Texture>(); for (const [c, l] of p.a) if (!on || on[c]) for (const t of l) s.add(t); } if (m.userData.tc) { m.userData.sorted = false; if (full) for (const e of m.userData.sea as Sea[]) e.at = null; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
-  if (!m.userData.slot) { const hid = !shows(m, on); if (hid || soft && laden() && away(m) > SOFT) { (hid ? dozing : debt).add(m); m.geometry.drawRange.count = 0; p.run = []; p.all = 0; return; } lay(m, ...m.userData.home as [number, number]); }
-  const slot = m.userData.slot as Slot, base = slot.q * 4, a = room(p.n * 6), cut = m.userData.twig || m.userData.deco ? p.cut : null; if (!full && !sunOn() && !p.shade && added(m, p, on, cut)) return; let k = 0, seen = 0; const run: number[] = p.run = [];
-  for (const want of sunOn() ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) { if (want) p.at[j] = OUT; continue; } p.at[j] = k; if (want) { const n = (p.q[j + 1] - p.q[j]) * 6, w = run.length - 3; if (w >= 0 && run[w] === p.s[j]) run[w + 2] += n; else run.push(p.s[j], k, n); }
-      for (let v = p.q[j] * 4 + base, e = p.q[j + 1] * 4 + base; v < e; v += 4, k += 6) face(a, k, v); }
-    if (want) seen = k; }
-  slot.r.index(slot.q, 0, a.subarray(0, k)); m.geometry.drawRange.count = seen; p.all = k; p.shade = sunOn();
+  if (!m.userData.slot) { const hid = !shows(m, on); if (hid || soft && laden() && away(m) > SOFT) { (hid ? dozing : debt).add(m); m.geometry.drawRange.count = 0; p.run = []; p.flat = []; return; } lay(m, ...m.userData.home as [number, number]); }
+  runs(m, p, on);
 }
-/** одна грань — шесть номеров вершин, с k-го места */
-const face = (a: Uint32Array, k: number, v: number) => { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; };
-/** ДОПИСАТЬ, А НЕ ПЕРЕПИСЫВАТЬ. Камера перешла в соседнюю клетку — у многих сеток стала видна ещё одна сторона, и номера вершин уходили заново целиком: в полёте столько же, сколько сами вершины (замер 2026-12-27). Место в буфере есть под все грани, поэтому новое кладём в конец.
- *  Лишнее рисуется дальше, пока его не больше пятой части. false — лишнего много: переписать */
-function added(m: THREE.Mesh, p: Part, on: Uint8Array | null, cut: Uint8Array | null | undefined) {
-  const slot = m.userData.slot as Slot, base = slot.q * 4, news: number[] = []; let need = 0, junk = 0;
-  for (let j = 0; j < p.s.length; j++) { const n = p.q[j + 1] - p.q[j], want = p.d[j] && !(on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j]); if (want) { need += n; if (p.at[j] === OUT) news.push(j); } else if (p.at[j] !== OUT) junk += n; }
-  if (junk * 5 > need) return false; if (!news.length) return true; const from = p.all, a = scratch; let k = 0;
-  for (const j of news) { const n = (p.q[j + 1] - p.q[j]) * 6, w = p.run.length - 3; p.at[j] = from + k; if (w >= 0 && p.run[w] === p.s[j] && p.run[w + 1] + p.run[w + 2] === from + k) p.run[w + 2] += n; else p.run.push(p.s[j], from + k, n); for (let v = p.q[j] * 4 + base, e = p.q[j + 1] * 4 + base; v < e; v += 4, k += 6) face(a, k, v); }
-  slot.r.index(slot.q, from, a.subarray(0, k)); p.all += k; m.geometry.drawRange.count = p.all; return true;
+/** ОТРЕЗКИ. Грани клетки лежат подряд по сторонам, клетки — подряд в сетке; порядок граней у всей земли один и тот же (ground.ts, pattern), поэтому показать или спрятать — значит только выбрать другие отрезки, видеокарте ничего не отправляется.
+ *  Спрятанное между двумя видимыми, если его мало (span.gap граней), рисуется заодно: отрезков меньше, а на картинке его не видно. Погашенное правкой (fade) и растаявшие растения (cut) — никогда */
+export const span = { gap: 48 };
+function runs(m: THREE.Mesh, p: Part, on: Uint8Array | null) {
+  const cut = m.userData.twig || m.userData.deco ? p.cut : null, run: number[] = p.run = [], flat: number[] = p.flat = [], { gap } = span; let seen = 0, end = -1, stop = true;
+  for (let j = 0; j < p.s.length; j++) { const s = p.s[j], a = p.q[j], b = p.q[j + 1]; if (!p.d[j] || cut && cut[s] > p.h[j]) { stop = true; continue; } if (on && !(on[s] & p.d[j])) continue;
+    const near = !stop && a - end <= gap, f = flat.length, w = run.length; if (near) flat[f - 1] = b - flat[f - 2]; else flat.push(a, b - a); if (near && run[w - 3] === s) run[w - 1] = b - run[w - 2]; else run.push(s, a, b - a); seen += b - a; end = b; stop = false; }
+  m.geometry.drawRange.count = seen * 6;
 }
+/** всё, кроме погашенного, — для карты тени */
+function whole(p: Part) { if (p.whole) return p.whole; const l: number[] = p.whole = []; let end = -1; for (let j = 0; j < p.s.length; j++) if (p.d[j]) { const a = p.q[j], b = p.q[j + 1]; if (a === end) l[l.length - 1] += b - a; else l.push(a, b - a); end = b; } return l; }
 /** СПРЯТАННОЕ НЕ ОТПРАВЛЯЕМ. Пещеры под игроком не рисовались, но их вершины уходили в видеокарту вместе с куском — 40–46 % всей собранной земли (заметил пользователь, замер 2026-12-27). Теперь сетка получает место в буфере (lay), когда хоть одна её клетка стала видна: вершины на странице уже готовы, поэтому в том же кадре. Сетки куска поделены снизу вверх (lots), и глубина — в своих.
  *  С тенями — всё сразу: спрятанный блок тень бросает */
 export function shows(m: THREE.Mesh, on: Uint8Array | null) { if (!on || sunOn()) return true; const p = m.userData.part as Part; for (let j = 0; j < p.s.length; j++) if (p.d[j] && on[p.s[j]] & p.d[j]) return true; return false; }
@@ -75,14 +70,12 @@ function catchUp() {
 }
 /** новый кусок: видимое — видеокарте понемногу, покажется, когда уйдёт всё. false — ещё не всё */
 function staged(k: number, on: Uint8Array | null) { for (const m of chunkMeshes.get(k) ?? []) if (m.userData.home && !m.userData.slot && shows(m, on)) { if (laden()) return false; lay(m, ...m.userData.home as [number, number]); } return true; }
-/** клетки (номера в куске) перестроены отдельно — погасить их здесь. Переписываем только их номера вершин, а не всю сетку; false — гасить больше нечего, сетка пуста */
+/** клетки (номера в куске) перестроены отдельно — погасить их здесь. Их отрезки больше не рисуются; false — гасить больше нечего, сетка пуста */
 export function fade(m: THREE.Mesh, gone: Set<number>): boolean {
   const p = m.userData.part as Part; let hit = false, left = false; for (let j = 0; j < p.s.length; j++) if (p.d[j]) if (gone.has(p.s[j])) hit = true; else left = true;
   if (!hit || !left) return left; const on = p.on; if (m.userData.raw || m.userData.home && !m.userData.slot) { for (let j = 0; j < p.s.length; j++) if (gone.has(p.s[j])) p.d[j] = 0; return true; }
   if ((m as any).isInstancedMesh || m.userData.tc) { for (let j = 0; j < p.s.length; j++) if (gone.has(p.s[j])) p.d[j] = 0; order(m, on, true); return true; }
-  const slot = m.userData.slot as Slot; let from = 0, n = 0; const wipe = () => { if (n) slot.r.index(slot.q, from, room(n).fill(0, 0, n).subarray(0, n)); };
-  for (let j = 0; j < p.s.length; j++) if (p.d[j] && gone.has(p.s[j])) { p.d[j] = 0; if (p.at[j] === OUT) continue; const c = (p.q[j + 1] - p.q[j]) * 6; if (p.at[j] !== from + n) { wipe(); from = p.at[j]; n = 0; } n += c; }
-  wipe(); return true;
+  for (let j = 0; j < p.s.length; j++) if (gone.has(p.s[j])) p.d[j] = 0; p.whole = undefined; runs(m, p, on); return true;
 }
 /** копии модели: место — три последних числа матрицы, остальное у всех одно */
 function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
@@ -155,9 +148,9 @@ let near: [number, number][] = [];
 export function compose() {
   const p = cam.position, X = Math.floor(p.x + .5) >> 4, Y = Math.floor(Math.floor(p.y + .5) / SLAB), Z = Math.floor(p.z + .5) >> 4, sea: [Slot, Sea][][] = [], shade = renderer.shadowMap.needsUpdate && sunOn(); for (const r of regions.values()) { r.draw.n = r.draw.total = r.shade.n = r.shade.total = 0; }
   near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64 - .5, z = v.z * 64 - .5; /* полблока: блок стоит серединой на целом числе. Без этого у стыка ближним считался чужой кусок, и сквозь лёд шла тёмная полоса */ near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
-  const run = (k: number) => { const v = views.get(k)!; for (const m of lands.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
-      if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue; if (v.vis === 1) { strip(s.r.draw, n, base); continue; }
-      const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(s.r.draw, run[j + 2], base + run[j + 1]); } };
+  const run = (k: number) => { const v = views.get(k)!; for (const m of lands.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q, d = s.r.draw, n = m.geometry.drawRange.count;
+      if (shade && m.castShadow) { const l = whole(q); for (let j = 0; j < l.length; j += 2) strip(s.r.shade, l[j + 1] * 6, (base + l[j]) * 6); } if (!m.visible || !v.vis || !n) continue; if (v.vis === 1) { const l = q.flat; for (let j = 0; j < l.length; j += 2) strip(d, l[j + 1] * 6, (base + l[j]) * 6); continue; }
+      const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(d, run[j + 2] * 6, (base + run[j + 1]) * 6); } };
   for (const [, k] of near) run(k); for (let i = sea.length - 1; i >= 0; i--) for (const [s, e] of sea[i] ?? []) strip(s.r.draw, e.seen * 6, (s.q + e.q) * 6);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
     if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - .5 - p.x, 0, p.x - r.x - 255.5), Math.max(r.z - .5 - p.z, 0, p.z - r.z - 255.5))); } // чуть меньше нуля: вода — раньше частиц, как в игре

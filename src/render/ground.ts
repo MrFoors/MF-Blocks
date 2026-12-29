@@ -29,11 +29,12 @@ export class Region {
     if (i + 1 < h.length && at + n === h[i + 1][0]) { h[i][1] += h[i + 1][1]; h.splice(i + 1, 1); } if (i && h[i - 1][0] + h[i - 1][1] === at) { h[i - 1][1] += h[i][1]; h.splice(i, 1); }
   }
   /** сколько граней помещается */ get size() { return this.cap; }
+  /** свой порядок граней — только у полупрозрачного: его сортируют. Остальным хватает общего (pattern) */ get own() { return (this.mesh.material as THREE.Material).transparent; }
   private grow(cap: number) {
-    cap = roomy(2 ** Math.ceil(Math.log2(cap))); /* размеры — степени двойки: освободившийся набор подойдёт другому участку */ flush(); /* что ждёт отправки — ещё в прежние буферы */ sent.grow += this.cap * 104; const gl = renderer.getContext() as WebGL2RenderingContext, g = this.mesh.geometry, old = this.cap, was = this.bufs; this.cap = cap; if (old) this.give(old, cap - old); else this.holes = [[0, cap]];
-    const now = this.bufs = claim(gl, cap); if (old) { BYTES.forEach((b, i) => { gl.bindBuffer(gl.COPY_READ_BUFFER, was[i]); gl.bindBuffer(gl.COPY_WRITE_BUFFER, now[i]); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, old * b); }); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); if (was.length) yieldUp(gl, old, was); }
+    cap = roomy(2 ** Math.ceil(Math.log2(cap)), this.own); /* размеры — степени двойки: освободившийся набор подойдёт другому участку */ flush(); /* что ждёт отправки — ещё в прежние буферы */ sent.grow += this.cap * (this.own ? 104 : 80); const gl = renderer.getContext() as WebGL2RenderingContext, g = this.mesh.geometry, old = this.cap, was = this.bufs; this.cap = cap; if (old) this.give(old, cap - old); else this.holes = [[0, cap]];
+    const now = this.bufs = claim(gl, cap, this.own); if (old) { now.forEach((_, i) => { const b = BYTES[i]; gl.bindBuffer(gl.COPY_READ_BUFFER, was[i]); gl.bindBuffer(gl.COPY_WRITE_BUFFER, now[i]); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, old * b); }); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); if (was.length) yieldUp(gl, old, was); }
     // новые GLBufferAttribute, а не прежние с другим буфером: по ним three.js видит, что привязку надо собрать заново
-    KIND.forEach(([name, items, size, type], i) => g.setAttribute(name, new THREE.GLBufferAttribute(now[i], gl[type], items, size as 1 | 2, cap * 4) as unknown as THREE.BufferAttribute)); g.setIndex(new THREE.GLBufferAttribute(now[4], gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
+    KIND.forEach(([name, items, size, type], i) => g.setAttribute(name, new THREE.GLBufferAttribute(now[i], gl[type], items, size as 1 | 2, cap * 4) as unknown as THREE.BufferAttribute)); g.setIndex(new THREE.GLBufferAttribute(this.own ? now[4] : pattern(gl, cap), gl.UNSIGNED_INT, 1, 4, cap * 6) as unknown as THREE.BufferAttribute);
   }
   fill(m: THREE.Mesh, q: number) { const l = m.userData.bits as Bits[]; sent.land += m.userData.part.n * 80; KIND.forEach(([, items, size], i) => { let at = q * 4 * items * size; for (const b of l) { send(this.bufs[i], false, at, b[i]); at += b[i].byteLength; } }); }
   /** номера вершин детали: с at-го */
@@ -47,15 +48,22 @@ function make(gl: WebGL2RenderingContext, elem: boolean) {
   const b = gl.createBuffer()!; if (!elem) { gl.bindBuffer(gl.ARRAY_BUFFER, b); return b; }
   const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(vao); return b;
 }
+/** ОБЩИЙ ПОРЯДОК ГРАНЕЙ — один на всю землю и никогда не меняется: грань i — вершины 4i, 4i+3, 4i+2, 4i, 4i+2, 4i+1. Что видно, выбирают отрезки (cull.ts, runs), как у Sodium. Раньше у каждого участка был свой список, и каждый шаг и поворот
+ *  переписывал его: до 162 МБ за минуту полёта, треть всего, что уходило видеокарте, кадрами по 1–2 МБ (замер 2026-12-29) */
+let all: { buf: WebGLBuffer, cap: number } | null = null;
+function pattern(gl: WebGL2RenderingContext, cap: number) {
+  if (all && all.cap >= cap) return all.buf; cap = Math.max(cap, PAGE); const a = new Uint32Array(cap * 6); for (let i = 0, k = 0, v = 0; i < cap; i++, k += 6, v += 4) { a[k] = a[k + 3] = v; a[k + 1] = v + 3; a[k + 2] = a[k + 4] = v + 2; a[k + 5] = v + 1; }
+  const buf = make(gl, true); gl.bindBuffer(gl.COPY_WRITE_BUFFER, buf); gl.bufferData(gl.COPY_WRITE_BUFFER, a, gl.STATIC_DRAW); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); all = { buf, cap }; return buf; // прежний, короче, ещё служит тем, кому хватает
+}
 /** байт на грань в каждом буфере */ const BYTES = [...KIND.map(([, items, size]) => 4 * items * size), 24];
 /** НАБОРЫ ПРО ЗАПАС. В пути участки всё время то заводятся, то уходят, и каждый раз видеокарта получала до 6,5 МБ новых буферов: браузер их ещё и забивает нулями. Ушедший участок оставляет свои следующему; держим не больше SPARE граней (91 МБ). Было 40: в полёте игра выбрасывала набор и тут же просила такой же — 16 раз в минуту по 6,5 МБ (замер 2026-12-29); пик памяти от большего запаса не вырос */
-const spare: { cap: number, bufs: WebGLBuffer[] }[] = [], SPARE = 14 << 16;
-/** в запасе есть набор побольше (до двух раз) — берём его: и новый не нужен, и расти реже */ const roomy = (cap: number) => { let b = Infinity; for (const s of spare) if (s.cap >= cap && s.cap <= cap * 2) b = Math.min(b, s.cap); return b < Infinity ? b : cap; };
-function claim(gl: WebGL2RenderingContext, cap: number) {
-  const i = spare.findIndex(s => s.cap === cap); if (i >= 0) return spare.splice(i, 1)[0].bufs; sent.fresh += cap * 104;
-  return BYTES.map((b, i) => { const o = make(gl, i === 4); gl.bindBuffer(gl.COPY_WRITE_BUFFER, o); gl.bufferData(gl.COPY_WRITE_BUFFER, cap * b, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); return o; });
+const spare: { cap: number, own: boolean, bufs: WebGLBuffer[] }[] = [], SPARE = 14 << 16;
+/** в запасе есть набор побольше (до двух раз) — берём его: и новый не нужен, и расти реже */ const roomy = (cap: number, own: boolean) => { let b = Infinity; for (const s of spare) if (s.own === own && s.cap >= cap && s.cap <= cap * 2) b = Math.min(b, s.cap); return b < Infinity ? b : cap; };
+function claim(gl: WebGL2RenderingContext, cap: number, own: boolean) {
+  const i = spare.findIndex(s => s.own === own && s.cap === cap); if (i >= 0) return spare.splice(i, 1)[0].bufs; sent.fresh += cap * (own ? 104 : 80);
+  return BYTES.slice(0, own ? 5 : 4).map((b, i) => { const o = make(gl, i === 4); gl.bindBuffer(gl.COPY_WRITE_BUFFER, o); gl.bufferData(gl.COPY_WRITE_BUFFER, cap * b, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); return o; });
 }
-function yieldUp(gl: WebGL2RenderingContext, cap: number, bufs: WebGLBuffer[]) { spare.push({ cap, bufs }); let n = 0; for (const s of spare) n += s.cap; while (n > SPARE) { const s = spare.shift()!; n -= s.cap; for (const b of s.bufs) gl.deleteBuffer(b); } }
+function yieldUp(gl: WebGL2RenderingContext, cap: number, bufs: WebGLBuffer[]) { spare.push({ cap, own: bufs.length > 4, bufs }); let n = 0; for (const s of spare) n += s.cap; while (n > SPARE) { const s = spare.shift()!; n -= s.cap; for (const b of s.bufs) gl.deleteBuffer(b); } }
 let stage: [WebGLBuffer, WebGLBuffer] | null = null;
 /** сколько байт ушло видеокарте: вершины, порядок граней, рост буферов, новые буферы — для замера */ export const sent = { land: 0, order: 0, grow: 0, fresh: 0 };
 /** ОТПРАВКА — раз в кадр, одним куском: вершины и порядок граней копятся здесь, перед кадром уходят в промежуточный буфер, а из него видеокарта сама раскладывает по местам. Писать прямо в тот, из которого она ещё рисует прошлый кадр, — значит ждать её или копировать его целиком.
@@ -104,5 +112,5 @@ function hook() {
     const s = next; next = null; if (!s) return draw.call(gl, mode, n, type, at); if (!s.n) return; flush();
     if (multi) multi.multiDrawElementsWEBGL(mode, s.c, 0, type, s.o, 0, s.n); else for (let i = 0; i < s.n; i++) draw.call(gl, mode, s.c[i], type, s.o[i]);
   };
-  renderer.domElement.addEventListener('webglcontextrestored', () => { for (const q of wait) { q.n = 0; q.list = []; } spare.length = 0; multi = gl.getExtension('WEBGL_multi_draw'); stage = null; for (const r of regions.values()) r.lost(); onLost.f?.(); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { for (const q of wait) { q.n = 0; q.list = []; } spare.length = 0; all = null; multi = gl.getExtension('WEBGL_multi_draw'); stage = null; for (const r of regions.values()) r.lost(); onLost.f?.(); });
 }
