@@ -4,7 +4,8 @@ import * as mc from '../../core/assets/mc.ts';
 import { exitWalk, guiS, hold, walker } from '../walk.ts';
 import { flushWorld } from '../save.ts';
 import { sound } from '../sound.ts';
-import { st } from '../state.ts';
+import { SOLO, st } from '../state.ts';
+import { bench } from '../../render/scene.ts';
 import { $ } from '../text.ts';
 import { G } from './hotbar.ts';
 
@@ -27,6 +28,8 @@ export function openPause() {
   if (!walker || walker.life?.dead || !pauseEl.hidden) return;
   pauseEl.hidden = false; since = performance.now(); hold(true); draw(); flushWorld(); if (document.pointerLockElement) document.exitPointerLock(); // сохранить — тем, на чём встали
 }
+// игру свернули, экран погас, вкладка другая — пауза: мобы не нападают, пока игрока нет, телефон не греется, а записано ровно то, на чём встали (в игре — pauseOnLostFocus). Раньше записи в save.ts: ему остаётся редактор
+document.addEventListener('visibilitychange', () => { if (document.hidden && SOLO && !bench.on) openPause(); }, true);
 export function closePause() { if (pauseEl.hidden) return; $('set').hidden = true; pauseEl.hidden = true; hold(false); }
 pauseEl.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-p]'); if (!b) return; sound('ui.button.click', .25);

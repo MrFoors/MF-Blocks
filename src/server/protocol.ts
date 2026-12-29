@@ -176,7 +176,7 @@ export type Action =
   | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area, /** жильцы построек: родятся, когда игрок придёт сюда впервые */ mobs?: Mob[], /** зоны построек, что здесь начинаются */ zones?: [string, Zone][] } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
   /** замер: сколько занимали тики с прошлого раза */ | { t: 'perf', /** дальше — ещё и по видам мобов */ on?: boolean }
-  | { /** text — ответить текстом (JSON): так сохраняется одиночный мир */ t: 'liveDump', text?: boolean }
+  | { /** text — ответить текстом (JSON): так сохраняется одиночный мир */ t: 'liveDump', text?: boolean, /** и не странице, а сразу потоку диска: под каким именем и чем закончить */ to?: [key: string, tail: string] }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
   | { t: 'assets', blocks?: Record<string, { props: Record<string, string[]>, def: Record<string, string> }>, palette?: string[], dataVersion?: number,
@@ -264,7 +264,7 @@ export type Event =
   | { t: 'perf' } & Perf
   /** карта: поменялись точки at (новые номера — v) и флаги */
   | { t: 'chart', id: number, at: number[], v: number[], flags?: Flag[] }
-  | { t: 'live', live: Live } | { t: 'liveText', text: string };
+  | { t: 'live', live: Live } | { t: 'liveText', text: string, to?: [key: string, tail: string] };
 
 /** сообщение можно передать в поток и по сети: только простые данные */
 export function plain(v: unknown): boolean {

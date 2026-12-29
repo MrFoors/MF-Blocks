@@ -10,12 +10,12 @@ import { threads } from '../core/worldgen/pool.ts';
 import { giveFile } from './workerFiles.ts';
 import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
-import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
+import { liveToDisk, chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { around, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
-import { dGet, dPut, dataBox } from './ui/projects.ts';
+import { dGet, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 
@@ -112,12 +112,18 @@ export async function genSpeed(threads: number) {
 }
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
-/** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
-export async function flushEndless(/** готовый JSON (liveText) */ live: string, besDirty: boolean) {
+/** что изменилось с прошлого раза: в late — кусками, наружу — хвост записи «/s» (начало её — живое состояние, `{"live":…,`) */
+function journal(besDirty: boolean) {
   const now = new Set(world.unsaved); world.unsaved.clear(); const have = inside(); if (besDirty) for (const k of world.chunks.keys()) if (JSON.stringify(have.get(k) ?? {}) !== (born.get(k) ?? '{}')) now.add(k);
   for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
     const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); wrote.set(k, JSON.stringify(b)); late.set(k, s); edits.add(k); } // late — пока не записано: кусок мог уйти и вернуться раньше
-  let ok = await dPut(WKEY + '/s', `{"live":${live},` + JSON.stringify({ i: [...edits], d: [...late] }).slice(1)); if (ok) store.set('mfb-made', '1');
+  return JSON.stringify({ i: [...edits], d: [...late] }).slice(1);
+}
+/** страница вот-вот пропадёт (вопрос «закрыть сайт?» её замораживает): ядро отдаст запись прямо потоку диска, без неё. false — так нельзя */
+export function flushFast(besDirty: boolean) { if (!directDisk()) return false; liveToDisk(WKEY + '/s', journal(besDirty)); store.set('mfb-made', '1'); return true; }
+/** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
+export async function flushEndless(/** готовый JSON (liveText) */ live: string, besDirty: boolean) {
+  let ok = await dPut(WKEY + '/s', `{"live":${live},` + journal(besDirty)); if (ok) store.set('mfb-made', '1');
   for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
   if (!ok) saveWorld();
 }

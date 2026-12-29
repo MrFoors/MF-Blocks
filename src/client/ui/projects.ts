@@ -5,7 +5,7 @@ import * as mc from '../../core/assets/mc.ts';
 import { $, t } from '../text.ts';
 import { store } from '../state.ts';
 import { cam, controls, ghost, renderer, scene } from '../../render/scene.ts';
-import { P, liveDump, world } from '../../editor/edit.ts';
+import { P, linkDisk, liveDump, world } from '../../editor/edit.ts';
 import { replaceWorld } from '../save.ts';
 import { frameAll } from '../input.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
@@ -31,6 +31,8 @@ function storing() {
   writer.onmessage = ({ data: [id, ok] }: MessageEvent<[number, boolean]>) => { puts.get(id)?.(ok); puts.delete(id); };
   writer.onerror = e => { mc.noteErr(e); writer = null; for (const f of puts.values()) f(null); puts.clear(); }; return writer;
 }
+/** связать ядро с потоком записи напрямую (tiles.ts, flushFast); false — некого */
+let linked = false; export function directDisk() { const w = storing(); if (!w || linked) return !!w && linked; const { port1, port2 } = new MessageChannel(); if (!linkDisk(port1)) return false; w.postMessage(port2, [port2]); return linked = true; }
 export async function dPut(k: string, v: string) { // false — не записалось (нет места, зависло…)
   const w = document.hidden || !await dataBox ? null : storing(); if (!w) return putHere(k, v);
   const id = ++putN, ok = await mc.timed(new Promise<boolean | null>(r => { puts.set(id, r); w.postMessage([id, k, v]); }).then(q => q ?? putHere(k, v)), 15000); puts.delete(id); return !!ok;
