@@ -113,11 +113,11 @@ export async function genSpeed(threads: number) {
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
 /** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
-export async function flushEndless(live: Live, besDirty: boolean) {
+export async function flushEndless(/** готовый JSON (liveText) */ live: string, besDirty: boolean) {
   const now = new Set(world.unsaved); world.unsaved.clear(); const have = inside(); if (besDirty) for (const k of world.chunks.keys()) if (JSON.stringify(have.get(k) ?? {}) !== (born.get(k) ?? '{}')) now.add(k);
   for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
     const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); wrote.set(k, JSON.stringify(b)); late.set(k, s); edits.add(k); } // late — пока не записано: кусок мог уйти и вернуться раньше
-  let ok = await dPut(WKEY + '/s', JSON.stringify({ live, i: [...edits], d: [...late] })); if (ok) store.set('mfb-made', '1');
+  let ok = await dPut(WKEY + '/s', `{"live":${live},` + JSON.stringify({ i: [...edits], d: [...late] }).slice(1)); if (ok) store.set('mfb-made', '1');
   for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
   if (!ok) saveWorld();
 }

@@ -192,6 +192,8 @@ export const simHooks = { change: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
 const perfWait: ((p: Perf) => void)[] = [];
 /** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = (on = false) => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf', on }); });
+/** то же готовым текстом: одиночный мир пишется раз в 3 с, а там и планы всех кусков, где игрок бывал, — распаковать и снова собрать в текст на странице стоило рывка */
+let textWait: ((s: string) => void)[] = []; export const liveText = () => new Promise<string>(r => { textWait.push(r); send({ t: 'liveDump', text: true }); });
 export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
 /** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
 const spinning = new Map<string, string>();
@@ -252,6 +254,7 @@ function onEvent(e: Event) {
     case 'sky': coreHooks.sky?.(e.sky, !!e.now); break;
     case 'light': coreHooks.light?.(e); break;
     case 'perf': perfWait.splice(0).forEach(f => f(e)); break;
+    case 'liveText': textWait.splice(0).forEach(f => f(e.text)); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
