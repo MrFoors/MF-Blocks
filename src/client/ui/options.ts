@@ -107,12 +107,14 @@ $('packFile').onchange = async e => { // новый пак — наверх сп
 };
 
 // ─── БЕЗ ИНТЕРНЕТА (offline.ts) ───
-let seen: Record<off.Kind, off.State> | null = null, lack = '';
-function net() {
+let seen: Record<off.Kind, off.State> | null = null, lack = '', kept = false, asking = false;
+/** сайт сохраняется сам, вскоре после захода: спрашиваем, пока открыта эта страница */
+const askSite = () => { if (kept || asking) return; asking = true; off.site().then(v => { asking = false; kept = v; if (v) return showNet(); setTimeout(() => { if (!el.hidden && H?.path().at(-1) === 'net') askSite(); }, 2000); }); };
+function net() { askSite();
   if (!off.fits) return `<p>${esc(t('ofVer'))}</p>`; if (!seen && !lack) off.look().then(s => { seen = s; }, () => { lack = t(navigator.onLine ? 'ofFail' : 'ofNoNet'); }).then(() => showNet());
   const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0), one = (k: off.Kind, name: string) => { const s = off.work.kind === k ? off.work.state : seen?.[k]; if (!s) return btn('', name + ': …', true, true); const full = s.have >= s.files;
     return btn(`data-off="${k}"`, off.work.kind === k ? `${name}: ${Math.floor(s.got / s.all * 100)}% — ${t('ofStop')}` : full ? `${name}: ${t('ofHave')} ✓` : `${name}: ${t(s.have > s.files / 2 ? 'ofMore' : 'ofGet').replace('%', mb(s.all - s.got))}`, true, full || !!off.work.kind && off.work.kind !== k); };
-  return `<p>${esc(t('ofHint'))}</p>` + (lack ? `<p>${esc(lack)}</p>` : one('game', t('ofGame')) + one('sound', t('ofSound'))) + (off.work.bad ? `<p>${esc(t('ofBad').replace('%', String(off.work.bad)))}</p>` : '');
+  return `<p>${esc(t('ofHint'))}</p>` + (lack ? `<p>${esc(lack)}</p>` : btn('', `${t('ofSite')}: ${kept ? t('ofHave') + ' ✓' : t('ofSaving')}`, true, true) + one('game', t('ofGame')) + one('sound', t('ofSound'))) + (off.work.bad ? `<p>${esc(t('ofBad').replace('%', String(off.work.bad)))}</p>` : '');
 }
 const showNet = () => { if (!el.hidden && H?.path().at(-1) === 'net') drawOpts(H); };
 async function netKey(k: off.Kind) { if (off.work.kind) return off.halt(); lack = ''; await off.grab(k, showNet).catch(e => { console.error(e); lack = t(navigator.onLine ? 'ofFail' : 'ofNoNet'); }); seen = await off.look().catch(() => seen); showNet(); }
