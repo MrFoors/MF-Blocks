@@ -8,7 +8,7 @@ import { arrMat, flushArr, layerOf, leafLayer } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
 import { appear } from './lit.ts';
-import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
+import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist, bench } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
 import { ui } from '../editor/tools.ts';
@@ -157,7 +157,7 @@ function missing() {
   if (lag.length) lag = lag.filter(i => !has(p[i])); const miss = lag.filter(i => world.cnt[i] > 0).map(i => p[i]); for (const s of [WATER, STONE]) if (!has(s)) miss.push(s); /* вода — и для залитых блоков */ return miss;
 }
 export function rebuild() {
-  queued = false;
+  queued = false; if (bench.hold) return; // проверка скорости: потом позовёт сама (deep.ts, runFlight)
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
     const miss = missing();
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
