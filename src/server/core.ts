@@ -113,7 +113,7 @@ import { cells, supports, survives, type Ent, type Variant } from '../core/world
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
 import { ORE_XP } from '../core/world/gen/items.ts';
-import type { Action, Cell, Change, Event, Fx, Guard, Nap, Perf, Rules } from './protocol.ts';
+import type { Live, Action, Cell, Change, Event, Fx, Guard, Nap, Perf, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
 export type Env = {
@@ -536,7 +536,7 @@ export class Core {
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.timed(() => this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones)); break;
       case 'drop': this.timed(() => this.streamDrop(a.k)); break;
-      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) } }); return;
+      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live) } : { t: 'live', live }); return; }
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();

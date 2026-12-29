@@ -3,7 +3,7 @@ import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
 import { SOLO, st, store } from './state.ts';
 import { flushEndless, openEndless } from './tiles.ts';
-import { liveDump, loadCore, simHooks, world } from '../editor/edit.ts';
+import { liveDump, liveText, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
@@ -33,7 +33,7 @@ let loaded = !SOLO;
 async function flush() {
   if (!loaded) return;
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
-  if (world.endless) { const b = besDirty; besDirty = false; return flushEndless(await liveDump(), b); }
+  if (world.endless) { const b = besDirty; besDirty = false; return flushEndless(await liveText(), b); }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
   if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef, z: [...world.zones] }))) world.bioDirty = true; } // биомы — отдельной записью
   // Блоки и тики редстоуна — снимок одного момента: повторитель без своего тика застыл бы навсегда. Поэтому до записи кусков — без await,

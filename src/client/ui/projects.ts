@@ -23,7 +23,18 @@ export const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(
 export const pkey = (id: string) => 'https://mfb.local/project/' + id;
 // проекты и картинки — в своём хранилище браузера, общем для всех версий игры (раньше проекты лежали в кэше версии и «пропадали» при её смене)
 export const dataBox = mc.cacheOpen('mfb-data');
-export const dPut = async (k: string, v: string) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, new Response(v)).then(() => true), 10000); }; // false — не записалось (нет места, зависло…)
+const putHere = async (k: string, v: string) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, new Response(v)).then(() => true), 10000); };
+/** пишет отдельный поток (storeWorker.ts); страницу сворачивают или закрывают — пишем сами: поток могут остановить раньше. Поток не поднялся — тоже сами */
+let writer: Worker | null | undefined, putN = 0; const puts = new Map<number, (ok: boolean | null) => void>();
+function storing() {
+  if (writer !== undefined) return writer; try { writer = new Worker(new URL('../storeWorker.ts', import.meta.url), { type: 'module' }); } catch { return writer = null; }
+  writer.onmessage = ({ data: [id, ok] }: MessageEvent<[number, boolean]>) => { puts.get(id)?.(ok); puts.delete(id); };
+  writer.onerror = e => { mc.noteErr(e); writer = null; for (const f of puts.values()) f(null); puts.clear(); }; return writer;
+}
+export async function dPut(k: string, v: string) { // false — не записалось (нет места, зависло…)
+  const w = document.hidden || !await dataBox ? null : storing(); if (!w) return putHere(k, v);
+  const id = ++putN, ok = await mc.timed(new Promise<boolean | null>(r => { puts.set(id, r); w.postMessage([id, k, v]); }).then(q => q ?? putHere(k, v)), 15000); puts.delete(id); return !!ok;
+}
 export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k)); return r ? r.text() : null; };
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };
 export const pGet = async (id: string) => (await dGet(pkey(id))) ?? (await mc.cacheGet(pkey(id))) ?? store.get('mfb-p-' + id); // старые — в кэше версии

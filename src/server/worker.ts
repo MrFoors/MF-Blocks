@@ -10,7 +10,7 @@ import type { Action } from './protocol.ts';
 const shapes = new Map<string, Shape>(); let variants = new Map<string, Variant>();
 setModels(s => shapes.get(s)); // опора, соединения — по тем же формам
 import { BIOMES } from '../core/world/biomes.ts';
-const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants), e => (self as any).postMessage(e));
+const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants), e => (self as any).postMessage(e, e.t === 'light' ? [e.bytes.buffer] : []));
 (self as any).onmessage = (m: { data: Action }) => {
   const a = m.data;
   if (a.t === 'assets') {
