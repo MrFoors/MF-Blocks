@@ -3,7 +3,8 @@ import * as mc from '../../core/assets/mc.ts';
 import { closePause } from './pause.ts';
 import { st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
-import { Gfx, applyGfx, gfx } from '../../render/scene.ts';
+import { GROUPS, ROWS, catHTML, head, preset, rowOf } from './rows.ts';
+import { applyGfx, gfx } from '../../render/scene.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../../editor/brush.ts';
@@ -24,66 +25,16 @@ import { rainFar } from '../../render/rain.ts';
 import { sendSky, sendTime, turning } from '../../editor/edit.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
-// тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
-export const PRESETS: Record<string, Partial<Gfx>> = { pFast: { dist: 128, res: .75, shadow: 'off', deco: 'near', leaves: 'fast' }, pBal: { dist: 0, res: 0, shadow: 'auto', deco: 'near' }, pHi: { dist: 0, res: 1, shadow: 'on', deco: 'all' } };
-export const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
-  ['sLang', 'lang', [['ru', 'Русский'], ['uk', 'Українська'], ['en', 'English']]],
-  ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
-  ['sVer', 'ver', mc.VERSIONS.map(v => [v, v])],
-  ['sDist', 'dist', [[64, '64'], [128, '128'], [256, '256'], [0, 'all2']]],
-  ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
-  ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
-  ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
-  ['sDyn', 'dyn', [[true, 'on'], [false, 'off']]],
-  ['sLeaves', 'leaves', [['fast', 'lFast'], ['own', 'lOwn'], ['pack', 'lPack']]],
-  ['sGui', 'gui', [[0, 'auto'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]],
-  ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
-  ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
-  ['sGrav', 'grav', [[true, 'on'], [false, 'off']]],
-  ['sDrops', 'drops', [[true, 'on'], [false, 'off']]],
-  ['sVol', 'vol', [[0, 'off'], [.25, '25%'], [.5, '50%'], [.75, '75%'], [1, '100%']]],
-  ['sFlow', 'flow', [[true, 'on'], [false, 'off']]],
-  ['sFire', 'fire', [[true, 'on'], [false, 'off']]],
-  ['sDragon', 'dragon', [[false, 'off'], [true, 'on']]], // дракон ломает блоки на пути
-  ['sGrow', 'grow', [[3, 'grow1'], [30, 'grow10'], [300, 'grow100'], [0, 'off']]], // randomTickSpeed: как в игре, ×10, ×100
-  ['sWeather', 'weather', [[false, 'wClear'], [true, 'wSnow'], ['storm', 'wStorm']]], // осадки: снег в холодных биомах
-  ['sTurns', 'turns', [[true, 'on'], [false, 'off']]], // погода меняется сама — в одиночном мире
-  ['sRain', 'rain', [[0, 'off'], [5, 'rNear'], [10, 'rFar']]],
-  ['sTime', 'time', [['morning', 'nMorn'], ['noon', 'nNoon'], ['evening', 'nEve'], ['night', 'nNight'], ['midnight', 'nMid']]], // часы мира — вперёд, до этого времени
-  ['sCycle', 'cycle', [[true, 'on'], [false, 'off']]],
-  ['sClouds', 'clouds', [[true, 'on'], [false, 'off']]],
-  ['sAniso', 'aniso', [[0, 'auto'], [1, 'off'], [4, '×4'], [8, '×8']]], // земля вдали чётче, но дороже: в игре — «Фильтрация текстур»
-  ['sEven', 'even', [[false, 'off'], [true, 'on']]], // не успевает на 60 — ровные 30 вместо скачков
-  ['sLight', 'light', [[true, 'on'], [false, 'off']]], // темнота ночью и в пещерах, свет факелов — только в «Прогулке»
-  ['sGlow', 'glow', [[true, 'on'], [false, 'off']]],
-  ['sDiff', 'diff', [[0, 'dif0'], [1, 'dif1'], [2, 'dif2'], [3, 'dif3']]],
-  ['sMode', 'mode', [['creative', 'gmC'], ['survival', 'gmS']]],
-  ['sSkin', 'skin', [['steve', 'Steve'], ['alex', 'Alex'], ['ari', 'Ari'], ['efe', 'Efe'], ['kai', 'Kai'], ['makena', 'Makena'], ['noor', 'Noor'], ['sunny', 'Sunny'], ['zuri', 'Zuri'], ['own', 'skOwn'], ['nick', 'skNick']]], // скины игры (DefaultPlayerSkin) и свой файл
-  ['sArms', 'arms', [['wide', 'aWide'], ['slim', 'aSlim']]],
-  ['sSkin3d', 'skin3d', [[true, 'on'], [false, 'off']]], // объёмный второй слой (как мод 3D Skin Layers)
-];
-// разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
-// Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'vol', 'ver', 'grav', 'drops', 'flow', 'fire', 'dragon', 'grow', 'weather', 'turns', 'time', 'cycle', 'mode', 'diff', 'skin', 'arms', 'skin3d']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'clouds', 'rain', 'light', 'glow', 'aniso', 'even', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
-const HINT = { aniso: 'sAnisoH', light: 'sLightH', glow: 'sGlowH', gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', dragon: 'sDragonH', grow: 'sGrowH', weather: 'sWeatherH', turns: 'sTurnsH', rain: 'sRainH', time: 'sTimeH', cycle: 'sCycleH', mode: 'sModeH', diff: 'sDiffH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ver' ? version : key === 'time' ? markNow() : key === 'weather' && turning() ? skyNow() : key === 'rain' ? rainFar() : key === 'cycle' || key === 'turns' || key === 'clouds' || key === 'light' || key === 'glow' ? gfx[key] !== false  : key === 'aniso' ? gfx.aniso ?? 0 : gfx[key];
 /** какое сейчас время из списка (рядом с меткой — в пределах получаса игры) */
 const markNow = () => Object.entries(MARKS).find(([, m]) => Math.abs(at(dayTime()) - m) < 500)?.[0];
 for (const on of [onDay, onSky]) on(() => { if (!$('set').hidden && view.startsWith('cat:')) showSet(); });
-function rowHTML(key: string) {
-  if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
-    return `<div class="row"><span>${esc(t('sPreset'))}</span><div class="seg">${Object.keys(PRESETS).map(k => `<button data-pre="${k}"${k === pre ? ' class="on"' : ''}>${esc(t(k))}</button>`).join('')}</div></div>`; }
-  if (key === 'pack') return `<div class="row"><button class="pkOpen" data-pk="open"><span>${esc(mc.packName || t('packOff'))}</span><b>›</b></button><small>${esc(t('packH'))}</small></div>`;
-  const r = ROWS.findIndex(x => x[1] === key), [name, , opts] = ROWS[r];
-  return `<div class="row"><span>${esc(t(name))}</span><div class="seg${key === 'time' ? ' wrap g3' : ''}">${opts.map(([v, l], i) =>
-    `<button data-r="${r}" data-i="${i}"${cur(key) === v ? ' class="on"' : ''}>${esc(T[st.lang][l] ?? l)}</button>`).join('')}</div>${HINT[key] ? `<small>${esc(t(HINT[key]).replace('%h', wall(dayTime())).replace('%d', String(dayOf(dayTime()))))}</small>` : ''}</div>`;
-}
+const rowHTML = (key: string) => rowOf(key, cur, h => h.replace('%h', wall(dayTime())).replace('%d', String(dayOf(dayTime()))));
 // ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
 // как в игре: список паков (вкл/выкл, ↑↓ — порядок, верхний главный, ✕ — удалить) и «Конфликты» — спорные текстуры,
 // у каждой выбираешь пак. Меняется сразу в списке, в мире — после «Применить» (страница перезапускается)
 let view: string = 'set', // set — список разделов, cat:<раздел> — страница раздела, packs / conf — ресурспаки
    pkDirty = false, urls: string[] = [];
-const head = (title: string) => `<div class="ph"><button data-back aria-label="${esc(t('back'))}">‹</button><b>${esc(title)}</b><button data-x aria-label="close">✕</button></div>`;
 const applyBtn = () => pkDirty ? `<button class="pkApply" data-pk="apply">${esc(t('pkApply'))}</button>` : '';
 function packsHTML() {
   const l = mc.packList(), nc = conflicts(mc.loadedPacks()).length;
@@ -114,28 +65,10 @@ export function showSet() {
   const g = view.startsWith('cat:') && GROUPS.find(([k]) => k === view.slice(4));
   $('setBox').innerHTML = g // страница раздела
     ? head(t(g[0])) + `<section class="sg">${g[1].map(rowHTML).join('')}</section>`
-    : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => `<button class="catB" data-cat="${k}"><svg viewBox="0 0 24 24">${CAT_ICON[k]}</svg><span><b>${esc(t(k))}</b><small>${esc(catNow(k))}</small></span><i>›</i></button>`).join('')}</section>`
+    : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => catHTML(k, cur)).join('')}</section>`
       + `<button class="benchB" data-bench><b>${esc(t('sBench'))}</b><small>${esc(t('sBenchH'))}</small></button>` // замер на этом телефоне: графика, сборка мира, ядро
       + `<p class="build">${esc(BUILD)}</p>`; // какая версия сайта открыта (проверить, что обновилась)
   $('set').hidden = false;
-}
-// подпись под разделом в списке — что сейчас выбрано (коротко)
-const CAT_ICON = {
-  gGen: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-  gGfx: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
-  pkTitle: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-  gUi: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>',
-};
-function catNow(g: string) {
-  if (g === 'pkTitle') return mc.packName || t('packOff');
-  const keys = GROUPS.find(([k]) => k === g)![1], out: string[] = [];
-  for (const key of keys) {
-    if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0]; if (pre) out.push(t(pre)); continue; }
-    const r = ROWS.find(x => x[1] === key); if (!r) continue;
-    const o = r[2].find(([v]) => v === cur(key)); if (!o) continue;
-    out.push(o[1] === 'on' || o[1] === 'off' ? t(r[0]) + (o[0] ? ' ✓' : ' ✗') : T[st.lang][o[1]] ?? o[1]); // вкл/выкл — «Счётчик FPS ✓», остальное — само значение
-  }
-  return out.slice(0, 4).join(' · ');
 }
 $('setB').onclick = () => { menu.hidden = true; view = 'set'; showSet(); };
 $('set').onclick = async e => {
@@ -165,7 +98,7 @@ $('set').onclick = async e => {
     }
     return showSet();
   }
-  if (b.dataset.pre) { const was = gfx.leaves; Object.assign(gfx, was === 'fast' && { leaves: 'own' }, PRESETS[b.dataset.pre]); if (gfx.leaves !== was) dirtyAll(); } // «Быстро» — простая листва, остальные возвращают пышную; листву из пака не трогают
+  if (b.dataset.pre) { const was = gfx.leaves; preset(b.dataset.pre); if (gfx.leaves !== was) dirtyAll(); } // «Быстро» — простая листва, остальные возвращают пышную; листву из пака не трогают
   else { const [, key, opts] = ROWS[+b.dataset.r], v = opts[+b.dataset.i][0];
     if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }

@@ -7,6 +7,7 @@ import { liveDump, liveText, loadCore, simHooks, world } from '../editor/edit.ts
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
+import { soloUrl } from './worlds.ts';
 import { cam, controls } from '../render/scene.ts';
 import { dumpEnts, hooks, loadEnts } from '../render/ents.ts';
 import { beHooks, dumpBes, loadBes } from '../core/world/bes.ts';
@@ -17,8 +18,6 @@ simHooks.change = () => saveWorld(); // вагонетки, предметы н�
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout> | undefined;
-/** где лежит мир с таким номером (у редактора свой адрес — старый) */
-export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 export const WKEY = SOLO ? soloUrl(SOLO.id) : 'https://mfb.local/world';
 let since = 0, own = 0, saving: Promise<void> | null = null;
 /** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с.

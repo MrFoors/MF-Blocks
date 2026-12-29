@@ -1,0 +1,28 @@
+// Список одиночных миров: создать, удалить, открыть. Без отрисовки и ядра — этим пользуется и главное меню
+import { cacheOpen } from '../core/assets/mc.ts';
+import { GEN } from '../core/worldgen/gen.ts';
+import { parseSeed } from '../core/worldgen/seed.ts';
+import { soloKeys, soloList, soloSave, type SoloWorld } from './state.ts';
+
+/** хранилище миров, построек и картинок — общее для всех версий игры */
+export const dataBox = cacheOpen('mfb-data');
+/** где лежит мир с таким номером (у редактора свой адрес — старый) */
+export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
+/** новый мир — первым в списке; без краёв (решил пользователь 2026-12-25). Земля создастся, когда его откроют */
+export function makeWorld(name: string, seed: string): SoloWorld {
+  const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(seed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN }; soloSave([w, ...soloList()]); return w;
+}
+export async function dropWorld(w: SoloWorld) {
+  soloSave(soloList().filter(x => x.id !== w.id)); try { for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
+  // и записи миров, которых в списке уже нет: прошлое удаление могли прервать
+  const box = await dataBox, all = soloUrl(''), left = new Set(soloList().map(x => x.id)); for (const r of await box?.keys() ?? []) if (r.url.startsWith(all) && !left.has(r.url.slice(all.length).split('/')[0])) await box!.delete(r);
+}
+/** уже уходим на другой адрес: кнопка «Назад» и касания ничего не делают */
+export const going = { on: false };
+/** главное меню ('') , редактор ('?edit'), мир ('?world=…'). Не переходом, а перезагрузкой на новом адресе: страницу, с которой перешли, Chrome целиком держит в памяти на случай «Назад» (bfcache) — вместе с потоками, видеопамятью и миром.
+ *  Каждый заход в мир прибавлял по игре: на компьютере после пяти переходов вкладка падала (замер 2026-12-27). Заодно «сторожа» прежнего места (ui/back.ts) уходят из истории. Записать мир — дело того, кто зовёт */
+export async function goTo(query: string) {
+  if (going.on) return; going.on = true; const n = history.state?.mfb;
+  if (n) await new Promise<void>(ok => { addEventListener('popstate', e => { e.stopImmediatePropagation(); ok(); }, { capture: true, once: true }); history.go(-n); setTimeout(ok, 1000); });
+  history.replaceState(null, '', location.pathname + query); location.reload();
+}

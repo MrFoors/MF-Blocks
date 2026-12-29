@@ -22,7 +22,8 @@ export const projList = (): Proj[] => { try { return JSON.parse(store.get('mfb-p
 export const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(l));
 export const pkey = (id: string) => 'https://mfb.local/project/' + id;
 // проекты и картинки — в своём хранилище браузера, общем для всех версий игры (раньше проекты лежали в кэше версии и «пропадали» при её смене)
-export const dataBox = mc.cacheOpen('mfb-data');
+import { dataBox } from '../worlds.ts';
+export { dataBox };
 const putHere = async (k: string, v: string) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, new Response(v)).then(() => true), 10000); };
 /** пишет отдельный поток (storeWorker.ts); страницу сворачивают или закрывают — пишем сами: поток могут остановить раньше. Поток не поднялся — тоже сами */
 let writer: Worker | null | undefined, putN = 0; const puts = new Map<number, (ok: boolean | null) => void>();
