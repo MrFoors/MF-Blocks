@@ -1,6 +1,7 @@
 // Дождь и снегопад (WeatherEffectRenderer, ClientLevel.tickWeatherEffects): по плоскости на столбец вокруг камеры, от земли или крыши вверх, и брызги под дождём.
 // Всё одной командой отрисовки: столбцы — копиями одного квадрата, картинки сведены в одну, а падение, качание и брызги считает видеокарта по времени.
 // Процессор трогает столбцы, только когда камера сменила клетку или рядом поменялись блоки. Ясно — ничего не считается и не рисуется
+import { rainFar } from './gfx.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { fallsIn } from '../core/world/weather.ts';
@@ -16,7 +17,7 @@ import { particle } from './particles.ts';
 
 /** на телефоне ближе: прозрачные плоскости во весь экран дороги (в игре «Быстрая» графика — тоже 5 блоков) */
 const COARSE = matchMedia('(pointer:coarse)').matches;
-/** на сколько блоков вокруг видно осадки; 0 — выключены */ export const rainFar = () => gfx.rain ?? (COARSE ? 5 : 10);
+/** на сколько блоков вокруг видно осадки; 0 — выключены */ export { rainFar };
 
 const MAX = 21 * 21 * 3, SIZE = 9, data = new Float32Array(MAX * SIZE), buf = new THREE.InstancedInterleavedBuffer(data, SIZE).setUsage(THREE.DynamicDrawUsage), geo = new THREE.InstancedBufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 1, 0, 1, 1, 0, 1, 0, 0, -1, 0, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
