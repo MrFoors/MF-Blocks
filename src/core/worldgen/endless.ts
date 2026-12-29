@@ -61,7 +61,7 @@ export class Lands implements LandSource {
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
 type Part = { order: number, from: number, /** правки с a до b */ log: Uint16Array, a: number, b: number, /** постройка: встаёт поверх всего, что было раньше */ must?: boolean }; type Mark = [number, number, number];
 /** журнал правок для памяти — по 6 байт на клетку вместо 12, и один массив на соседа, а не по одному на каждое украшение: таких журналов помним до тысячи чанков. Место в чанке — 17 бит, старший лежит у «было»: номеров блоков в мире меньше 32768 */
-function squeeze(l: number[]) { const o = new Uint16Array(l.length); for (let i = 0; i < l.length; i += 3) { o[i] = l[i] & 65535; o[i + 1] = l[i + 1] | l[i] >> 16 << 15; o[i + 2] = l[i + 2]; } return o; }
+function squeeze(l: Int32Array) { const o = new Uint16Array(l.length); for (let i = 0; i < l.length; i += 3) { o[i] = l[i] & 65535; o[i + 1] = l[i + 1] | l[i] >> 16 << 15; o[i + 2] = l[i + 2]; } return o; }
 const place = (l: Uint16Array, i: number) => l[i] | l[i + 1] >> 15 << 16, before = (l: Uint16Array, i: number) => l[i + 1] & 32767;
 type Deco = { parts: Part[], data: [string, Data, /** блок, чьи это данные */ id: number][], marks: Mark[] }[] & { /** жильцы: деревня */ mobs?: Mob[] };
 /** таблицы, где лежит карта сокровищ */ const MAPS = /shipwreck_map|underwater_ruin/;
@@ -92,10 +92,10 @@ export class Endless {
   private lean = new Map<number, boolean>(); /** нужна ли опора */ private leans(id: number) { if (id < 2) return false; let v = this.lean.get(id); if (v === undefined) this.lean.set(id, v = needsSupport(this.pal.list[id]) || this.caves && DRIP.test(this.pal.list[id])); return v; }
   /** украсить чанк на чистой толще: запомнить правки и убрать их */
   private decorate(cx: number, cz: number, near: Chunk[], put: Built[], live: Start[]): Deco {
-    const t0 = performance.now(), cut: number[][] = near.map(() => []), order: number[] = [], mobs: Mob[] = [], own = near[4], marks = near.map(c => c.marks.length); for (const c of near) c.log = [];
+    const t0 = performance.now(), cut: number[][] = near.map(() => []), order: number[] = [], mobs: Mob[] = [], own = near[4], marks = near.map(c => c.marks.length); for (const c of near) c.record();
     const keep = (l: Iterable<[string, Data]>) => { for (const [k, d] of l) own.data.set(k, d); }, todo = [...put.map(b => ({ step: b.step, index: b.index, go: () => { for (const [x, y, z, s] of b.cells) { own.set(x, y, z, s); if (b.kind === 'stronghold' && s === SEA_WATER) own.marks.push([x, y, z]); /* фонтан потечёт */ } keep(b.data); } })),
       ...live.map(s => ({ step: KINDS[s.kind].step, index: KINDS[s.kind].index, go: () => { const w = lay(s, r, this.decor.extra); keep(w.data); mobs.push(...w.mobs); } }))].sort((a, b) => a.step - b.step || a.index - b.index);
-    const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.log!.length)); };
+    const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.logged)); };
     this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } });
     const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo()), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }

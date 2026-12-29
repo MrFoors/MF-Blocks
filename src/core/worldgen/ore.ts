@@ -31,6 +31,13 @@ function fits(r: Rule, name: string, y: number, tags: Record<string, Set<string>
   return tri(r, name, tags) === 1;
 }
 
+/** черновики клубка — одни на все: их тысячи на чанк, и новые массивы на каждый были самым большим мусором при создании земли */
+const X = new Float64Array(256), Y = new Float64Array(256), Z = new Float64Array(256), R = new Float64Array(256); let seen = new Uint8Array(4096);
+/** шары клубка вдоль отрезка; тот, что целиком внутри другого, — радиус −1. Отдельно от мира: движок не сбрасывает быстрый код, когда рядом встретился новый вид блока */
+function balls(n: number, rnd: GameRandom, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+  for (let i = 0; i < n; i++) { const t = f(i / n); X[i] = x0 + t * (x1 - x0); Y[i] = y0 + t * (y1 - y0); Z[i] = z0 + t * (z1 - z0); const s = rnd.double() * n / 16; R[i] = (f(msin(f(PI * t)) + 1) * s + 1) / 2; }
+  for (let i = 0; i < n - 1; i++) if (R[i] > 0) for (let j = i + 1; j < n; j++) if (R[j] > 0) { const dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j], dr = R[i] - R[j]; if (dr * dr > dx * dx + dy * dy + dz * dz) { if (dr > 0) R[j] = -1; else R[i] = -1; } }
+}
 export class Ore {
   readonly size: number; private lose: number; private targets: { state: string, rule: Rule }[]; private tags: Record<string, Set<string>>;
   /** номер состояния → ответ каждой замены (палитра одна на мир) */
@@ -45,12 +52,11 @@ export class Ore {
     return false; // весь шар выше земли
   }
   private fill(w: Region, rnd: GameRandom, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, xs: number, ys: number, zs: number, sx: number, sy: number) {
-    const n = this.size, X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), R = new Float64Array(n);
-    for (let i = 0; i < n; i++) { const t = f(i / n); X[i] = x0 + t * (x1 - x0); Y[i] = y0 + t * (y1 - y0); Z[i] = z0 + t * (z1 - z0); const s = rnd.double() * n / 16; R[i] = (f(msin(f(PI * t)) + 1) * s + 1) / 2; }
-    for (let i = 0; i < n - 1; i++) if (R[i] > 0) for (let j = i + 1; j < n; j++) if (R[j] > 0) { const dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j], dr = R[i] - R[j]; if (dr * dr > dx * dx + dy * dy + dz * dz) { if (dr > 0) R[j] = -1; else R[i] = -1; } }
+    const n = this.size;
+    balls(n, rnd, x0, x1, y0, y1, z0, z1);
     const c0 = w.chunk(w.cx * 16, w.cz * 16)!, pal = c0.pal, min = c0.min, top = min + c0.height; if (this.pal !== pal) { this.pal = pal; this.known = []; this.out = this.targets.map(t => pal.id(t.state)); }
     // номер клетки — ровно по формуле игры: на дальнем краю клетки делят один номер, и вторая из них пропускается
-    const seen = new Uint8Array((sx + 2) * (sy + 2) * (sx + 2)); let any = false;
+    const size = (sx + 2) * (sy + 2) * (sx + 2); if (seen.length < size) seen = new Uint8Array(size); else seen.fill(0, 0, size); let any = false;
     for (let i = 0; i < n; i++) { const r = R[i]; if (r < 0) continue; const xx = X[i], yy = Y[i], zz = Z[i];
       const ax = Math.max(Math.floor(xx - r), xs), ay = Math.max(Math.floor(yy - r), ys), az = Math.max(Math.floor(zz - r), zs), bx = Math.max(Math.floor(xx + r), ax), by = Math.max(Math.floor(yy + r), ay), bz = Math.max(Math.floor(zz + r), az);
       for (let x = ax; x <= bx; x++) { const dx = (x + .5 - xx) / r, qx = dx * dx; if (!(qx < 1)) continue;

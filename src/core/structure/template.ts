@@ -23,7 +23,7 @@ export function template(root: any): Template {
 }
 
 /** StructureTemplate.transform без зеркала: поворот вокруг pivot; half — точка внутри клетки (моб), а не клетка */
-export function spin([x, y, z]: Pos, r: number, [px, , pz]: Pos, half = 0): Pos {
+export function spin(p: Pos, r: number, v: Pos, half = 0): Pos { const x = p[0], y = p[1], z = p[2], px = v[0], pz = v[2]; // по номерам: разбор массива в скобках здесь стоил мусора на каждую клетку
   return r === 3 ? [px - pz + z, y, px + pz + half - x] : r === 1 ? [px + pz + half - z, y, pz - px + x] : r === 2 ? [px + px + half - x, y, pz + pz + half - z] : [x, y, z];
 }
 /** зеркало до поворота; half — точка внутри клетки */
@@ -44,7 +44,7 @@ export type Hide = { from: string, to: string, table: string, limit: number, see
 const UP_FIRST: Pos[] = [[0, 1, 0], [0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]], FACES: Pos[] = [...UP_FIRST, [0, -1, 0]];
 /** placeInWorld: клетки шаблона, которые попали в чанк, в воде — с водой внутри. Возвращает метки (DATA) — что в них, решает постройка */
 export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: Box, rnd: GameRandom, o: Stamp = {}): { p: Pos, what: string }[] {
-  const put: Pos[] = [], marks: { p: Pos, what: string }[] = [], move = (p: Pos, half = 0): Pos => { const q = spin(flipped(p, o.flip, half), r, pivot, half); return [q[0] + at[0], q[1] + at[1], q[2] + at[2]]; };
+  const put: Pos[] = [], marks: { p: Pos, what: string }[] = [], move = (p: Pos, half = 0): Pos => { const q = spin(o.flip ? flipped(p, o.flip, half) : p, r, pivot, half); q[0] += at[0]; q[1] += at[1]; q[2] += at[2]; return q; };
   const cells = t.pals[legacyAt(0n, at[0], w.ry(at[1]), at[2]).int(t.pals.length)], own = new Set<string>(), joints: [Pos, string | null][] = [], face = (s: string) => rotate(mirror(s, o.flip ?? null), r); let dry: Pos[] = [];
   const found = new Map<Cell, Hide>(), hides = o.hide ?? []; // считается по всему шаблону, а не по чанку: в каждом чанке выйдет то же
   if (hides.length) { const all: Cell[] = [], now: string[] = []; for (const cell of cells) { let { s } = cell; if (!s && o.air === false || s?.startsWith('minecraft:structure_block')) continue; const q = move(cell.p); if (o.keep && !o.keep(q[0], w.ry(q[1]), q[2], s)) continue;
