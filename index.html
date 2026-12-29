@@ -11,7 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>MF-Blocks</title>
 <!-- меню и мир рисуют свои экраны сами: до них — просто тёмный фон, без мелькания загрузки редактора -->
-<script>/[?&]edit\b/.test(location.search) || document.documentElement.classList.add('quiet')</script>
+<script>try { const turn = sessionStorage.getItem('mfb-turn'); turn && screen.orientation.lock(turn).catch(() => {}) } catch {} /* поворот, выбранный кружком: ui/rotate.ts */
+/[?&]edit\b/.test(location.search) || document.documentElement.classList.add('quiet')</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans&display=swap">
 </head>
 <body>

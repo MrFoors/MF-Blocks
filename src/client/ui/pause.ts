@@ -9,18 +9,19 @@ import { bench } from '../../render/scene.ts';
 import { $ } from '../text.ts';
 import { G } from './hotbar.ts';
 import { openSet } from './settings.ts';
+import { frame } from './grid.ts';
 
 export const pauseEl = document.createElement('div'); pauseEl.id = 'pauseW'; pauseEl.hidden = true; document.body.append(pauseEl);
 const N = (k: string, d: string) => (mc.NAMES as Record<string, string>)[k] || d, esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 let since = 0;
 /** GridLayout: две колонки по 98, сверху 50, строка — 24; вся сетка — на четверти свободной высоты */
 function draw() {
-  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(guiS(), innerWidth / 212, innerHeight / 172) * D)) / D, /* точка интерфейса — целое число точек экрана: иначе на кнопках видны швы */ H = innerHeight / S, y0 = Math.max(18, (H - 166) / 4 + 50), row = (n: number) => y0 + n * 24;
+  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(guiS(), innerWidth / 212, innerHeight / 172) * D)) / D, /* точка интерфейса — целое число точек экрана: иначе на кнопках видны швы */ { W, H, x: X } = frame(S), y0 = Math.floor(Math.max(18, (H - 166) / 4 + 50)), row = (n: number) => y0 + n * 24;
   const btn = (id: string, x: number, n: number, w: number, text: string) => `<button ${id ? `data-p="${id}"` : 'disabled'} style="left:${x}px;top:${row(n)}px;width:${w}px">${esc(text)}</button>`;
   const icon = (i: number, pic: string, text: string) => `<button disabled title="${esc(text)}" aria-label="${esc(text)}" style="left:${56 + i * 24}px;top:${row(2)}px;width:20px"><img src="${G('sprites/' + pic)}" alt=""></button>`;
   for (const n of ['', '_highlighted', '_disabled']) pauseEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
   pauseEl.style.setProperty('--s', String(S)); pauseEl.style.setProperty('--bg', `url("${G('inworld_menu_background')}")`);
-  pauseEl.innerHTML = `<div class="ps"><h1 style="top:${Math.min(40, y0 - 14)}px">${esc(N('menu.game', 'Game Menu'))}</h1>`
+  pauseEl.innerHTML = `<div class="ps" style="left:${X + (W / 2 - 102) * S}px"><h1 style="top:${Math.min(40, y0 - 14)}px">${esc(N('menu.game', 'Game Menu'))}</h1>`
     + btn('back', 0, 0, 204, N('menu.returnToGame', 'Back to Game')) + btn('', 0, 1, 98, N('gui.advancements', 'Advancements')) + btn('', 106, 1, 98, N('gui.stats', 'Statistics'))
     + icon(0, 'pause_menu/bug', N('menu.reportBugs', 'Report Bugs')) + icon(1, 'pause_menu/social_interactions', N('menu.sendFeedback', 'Give Feedback')) + icon(2, 'friends/friends', N('gui.friends.open', 'Friends')) + icon(3, 'pause_menu/player_reporting', N('menu.playerReporting', 'Player Reporting'))
     + btn('set', 0, 3, 98, N('menu.options', 'Options...')) + btn('world', 106, 3, 98, N('options.worldOptions.button', 'World Options...')) + btn('quit', 0, 4, 204, N('menu.returnToMenu', 'Save and Quit to Title')) + '</div>';

@@ -54,7 +54,7 @@ function scenery(night: boolean) {
 const made = new Map<boolean, ReturnType<typeof scenery>>();
 /** нарисовать пейзаж в элементе с классом scn */
 export function paint(bg: HTMLElement, night: boolean) {
-  let art = made.get(night); if (!art) made.set(night, art = scenery(night)); const c = Math.max(2, Math.round(innerHeight / 210)); bg.style.setProperty('--c', String(c)); bg.style.background = art.sky;
+  let art = made.get(night); if (!art) made.set(night, art = scenery(night)); const D = devicePixelRatio || 1, c = Math.max(2, Math.round(innerHeight / 210 * D) / D); bg.style.setProperty('--c', String(c)); bg.style.background = art.sky;
   bg.innerHTML = (art.stars ? `<i class="stars" style="background:url(${art.stars}) 0 0/${256 * c}px ${160 * c}px"></i>` : '') + `<i class="sun" style="background:${art.sun};color:${art.sun}"></i>`
     + art.layers.map((l, i) => `<i class="ly" style="${i ? 'bottom:0' : 'top:7%'};width:calc(100% + ${l.w * c}px);height:${l.h * c}px;background:url(${l.url}) 0 0/${l.w * c}px ${l.h * c}px repeat-x;--go:${-l.w * c}px;animation-duration:${l.sec}s"></i>`).join('');
 }

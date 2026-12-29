@@ -9,6 +9,8 @@ import { openLoading } from './loading.ts';
 import { $, t, version } from './text.ts';
 import { G, makeDark } from './ui/dark.ts';
 import { loadFont, quickFont } from './ui/font.ts';
+import { frame } from './ui/grid.ts';
+import './ui/rotate.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
@@ -33,14 +35,14 @@ const theme = () => { document.documentElement.classList.toggle('light', !st.dar
 function draw() {
   const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
   if (a && a !== 'set') return drawSaves(saves), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
-  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 196) * D)) / D, H = innerHeight / S, W = innerWidth / S; // точка интерфейса — целое число точек экрана: иначе на кнопках швы
-  const lw = Math.min(256, W - 20), lh = lw * 66 / 428, y0 = Math.max(lh + 20, Math.min(H / 4 + 48, H - 136)), ly = Math.max(6, Math.min(30, (y0 - lh) / 2)), row = (n: number) => y0 + n * 24;
+  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
+  const lw = 214, lh = 33 /* картинка — 428×66: по две точки на клеточку, без дробей */, y0 = Math.floor(Math.max(lh + 20, Math.min(H / 4 + 48, H - 136))), ly = Math.floor(Math.max(6, Math.min(30, (y0 - lh) / 2))), row = (n: number) => y0 + n * 24;
   main.style.setProperty('--s', String(S)); main.style.setProperty('--f', String(Math.max(1.25, S * .75)));
   skinVars(main);
   const btn = (id: string, x: number, n: number, w: number, text: string) => `<button class="mcB" ${id ? `data-m="${id}"` : 'disabled'} style="left:${x}px;top:${row(n)}px;width:${w}px">${esc(text)}</button>`;
   const icon = (id: string, i: number, pic: string, text: string) => `<button class="mcB" ${id ? `data-m="${id}"` : 'disabled'} title="${esc(text)}" aria-label="${esc(text)}" style="left:${66 + i * 24}px;top:${row(3)}px;width:20px">${main.classList.contains('raw') ? '' : `<img src="${G('sprites/' + pic)}" alt="">`}</button>`;
   const lines = t('tiSpl').split('|');
-  face.innerHTML = `<div class="ps"><img class="logo" src="${LOGO}" alt="MF-Blocks" style="top:${ly}px;width:${lw}px"><div class="splash" style="left:${100 + lw / 2 - 34}px;top:${ly + lh + 1}px"><b>${esc(lines[Math.floor(splash * lines.length)])}</b></div>`
+  face.innerHTML = `<div class="ps" style="left:${x + (W / 2 - 100) * S}px"><img class="logo" src="${LOGO}" alt="MF-Blocks" style="top:${ly}px;width:${lw}px"><div class="splash" style="left:${100 + lw / 2 - 34}px;top:${ly + lh + 1}px"><b>${esc(lines[Math.floor(splash * lines.length)])}</b></div>`
     + btn('worlds', 0, 0, 200, N('menu.singleplayer', t('tiOne'))) + btn('edit', 0, 1, 200, t('tiEd')) + btn('', 0, 2, 200, N('menu.multiplayer', t('tiMulti')))
     + icon('', 0, 'friends/friends', N('gui.friends.open', 'Friends')) + icon('lang', 1, 'icon/language', N('options.language.title', 'Language')) + icon('', 2, 'icon/accessibility', N('options.accessibility.title', 'Accessibility'))
     + btn('set', 0, 4, 98, N('menu.options', t('set'))) + btn('', 102, 4, 98, N('menu.quit', t('tiQuit'))) + `</div><footer><span>MF-Blocks · ${esc(version)} · ${esc(BUILD)}</span><span>${esc(t('tiOff'))}</span></footer>`;

@@ -9,6 +9,7 @@ import { GAME_RULES, LIVE, changed, parseRule, ruleOf, type RuleSet } from '../.
 import { dropWorld, makeWorld, renameWorld } from '../worlds.ts';
 import { RULE_NAMES } from '../ruleNames.ts';
 import { G } from './dark.ts';
+import { frame } from './grid.ts';
 import { N, esc, fit, skinVars } from './options.ts';
 
 export type Saves = { /** ['worlds'], ['worlds','create'], ['create'], ['worlds','edit'], ['worlds','delete'], ['create','rules'] */ path(): string[], go(p: string): void, back(): void, open(id: string): void };
@@ -31,7 +32,7 @@ const icon = (id: string) => { try { return localStorage.getItem(soloKey('mfb-ic
 // ─── СПИСОК ──────────────────────────────────────────────────────────────
 function rows() {
   const q = find.trim().toLowerCase(), l = soloList().sort((a, b) => b.t - a.t), hit = l.filter(w => !q || w.name.toLowerCase().includes(q) || w.seed.includes(q)); if (!hit.some(w => w.id === sel)) sel = '';
-  return hit.map(w => `<div class="wr${w.id === sel ? ' sel' : ''}" role="button" tabindex="0" data-w="${esc(w.id)}"><div class="wi" style="background-image:url(${icon(w.id) || mc.texUrl('block/grass_block_side')})"></div>
+  return hit.map(w => `<div class="wr${w.id === sel ? ' sel' : ''}" role="button" tabindex="0" data-w="${esc(w.id)}"><div class="wi" style="background-image:url(${icon(w.id) || mc.texUrl('misc/unknown_server')})"><i></i></div>
     <div><p>${esc(w.name)}</p><p>${new Date(w.t).toLocaleString(st.lang, { dateStyle: 'short', timeStyle: 'short' })}${w.size ? ` · ${w.size}×${w.size}` : ''}</p><p>${w.hard ? `<span style="color:#f55">${esc(N('gameMode.hardcore', 'Hardcore'))}</span>` : esc(modeName(w.mode))}, ${esc(t('svSeed'))}: ${esc(w.seed)}</p></div></div>`).join('') || `<p style="text-align:center;margin:12px 0">${esc(t(l.length ? 'svSearch' : 'svNone'))}</p>`;
 }
 const foot = () => btn('data-a="play"', N('selectWorld.select', t('soloGo')), two ? '2' : '4', !sel) + btn('data-a="create"', N('selectWorld.create', t('soloGo')), two ? '2' : '4') + (['edit', 'delete', 'recreate'] as const).map((k, i) => btn(`data-a="${k}"`, N('selectWorld.' + k, ['✎', '✕', '↻'][i]), two ? '' : '2', !sel)).join('') + btn('data-a="back"', N('gui.back', t('back')), two ? '' : '2');
@@ -61,7 +62,7 @@ export function drawSaves(host: Saves) {
   if (p === 'create') { if (fresh) { const n = N('selectWorld.newWorld', 'New World'), used = new Set(soloList().map(w => w.name)); let i = 1; while (used.has(i > 1 ? `${n} (${i})` : n)) i++; form = empty(i > 1 ? `${n} (${i})` : n); tab = 0; } fresh = false; } else if (p !== 'rules') fresh = true;
   two = innerWidth > innerHeight; const w = two ? 308 : 200, W = `width:${w}px`, top = el.querySelector('.ls')?.scrollTop ?? 0, same = el.dataset.p === p + tab; el.dataset.p = p + tab;
   const cols = (n: number) => `grid-template-columns:repeat(${n},${(w - 8 * (n - 1)) / n}px)`, name = now()?.name ?? '', pack = (hd: string, body: string, ft: string, n: number) => `<div class="hd">${hd}</div><div class="ls">${body}</div><div class="ft" style="${cols(n)}">${ft}</div>`, h = (k: string, d: string) => `<h1>${esc(N(k, d))}</h1>`;
-  skinVars(el); for (const [v, n] of [['tb', 'tab'], ['tb_s', 'tab_selected']]) el.style.setProperty('--' + v, `url("${G('sprites/widget/' + n)}")`);
+  skinVars(el); for (const [v, n] of [['jo', 'join'], ['jo_h', 'join_highlighted']]) el.style.setProperty('--' + v, `url("${G('sprites/world_list/' + n)}")`); for (const [v, n] of [['tb', 'tab'], ['tb_s', 'tab_selected']]) el.style.setProperty('--' + v, `url("${G('sprites/widget/' + n)}")`);
   el.innerHTML = '<div class="op">' + (p === 'worlds' ? pack(h('selectWorld.title', t('tiOne')) + field('svFind', find, N('gui.selectWorld.search', '…')), `<div class="wl" style="width:${two ? 270 : 204}px">${rows()}</div>`, foot(), 4)
     : p === 'create' ? pack(`<div class="tabs" style="grid-auto-columns:${two ? 110 : 68}px">${TABS.map(([k, d], i) => `<button class="tab${i === tab ? ' sel' : ''}" data-tab="${i}"><span>${esc(N(k, d))}</span></button>`).join('')}</div>`, `<div class="form" style="${two && tab === 1 ? W : `width:${two ? 210 : 200}px`}">${create()}</div>`, btn('data-a="make"', N('selectWorld.create', t('soloGo'))) + btn('data-a="back"', N('gui.cancel', t('back'))), two ? 2 : 1)
     : p === 'rules' ? pack(h('editGamerule.title', 'Game Rules') + field('svRule', rq, N('gui.selectWorld.search', '…')), `<div class="rules" style="width:${two ? 260 : 204}px">${rulesHTML()}</div>`, btn('data-a="keep"', N('gui.done', 'OK')) + btn('data-a="back"', N('gui.cancel', t('back'))), 2)
@@ -72,7 +73,7 @@ export function drawSaves(host: Saves) {
 /** масштаб и размер — отдельно от рисования: клавиатура телефона меняет размер окна, а поле, в котором печатают, трогать нельзя */
 function size() {
   const op = el.querySelector<HTMLElement>('.op')!, D = devicePixelRatio || 1, typing = (document.activeElement as HTMLElement)?.matches?.('#sv input'), S = typing && el.style.getPropertyValue('--s') ? +el.style.getPropertyValue('--s') : Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D;
-  el.style.setProperty('--s', String(S)); op.style.width = innerWidth / S + 'px'; op.style.height = innerHeight / S + 'px'; op.style.paddingTop = `calc(env(safe-area-inset-top) / ${S})`; op.style.paddingBottom = `calc(env(safe-area-inset-bottom) / ${S})`; op.style.boxSizing = 'border-box';
+  el.style.setProperty('--s', String(S)); const F = frame(S); op.style.left = F.x + 'px'; op.style.width = F.W + 'px'; op.style.height = F.H + 'px'; op.style.paddingTop = `calc(env(safe-area-inset-top) / ${S})`; op.style.paddingBottom = `calc(env(safe-area-inset-bottom) / ${S})`; op.style.boxSizing = 'border-box';
 }
 addEventListener('resize', () => { if (el.hidden || !H) return; if ((document.activeElement as HTMLElement)?.matches?.('#sv input') || innerWidth > innerHeight === two) size(); else drawSaves(H); });
 
