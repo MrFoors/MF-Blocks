@@ -45,7 +45,7 @@ function meter() {
   return { by, stop() { for (const [, names] of SENDS) for (const name of names) delete g[name]; } };
 }
 function parts(): [string, THREE.Object3D[]][] {
-  const l = [...chunkMeshes.values()].flat(), known = new Set<THREE.Object3D>([...l, shadowFloor, grid, sun, sun.target]), mat = matOf, beasts = [...mobs.values()].map(v => v.obj), named = (n: string) => scene.children.filter(o => o.name === n); for (const o of [...beasts, ...named('sky'), ...named('clouds'), ...named('particles')]) known.add(o);
+  const l = [...chunkMeshes.values()].flat(), known = new Set<THREE.Object3D>([...l, shadowFloor, grid, sun, sun.target]), mat = matOf, beasts = [...mobs.values()].map(v => v.obj), named = (n: string) => scene.children.filter(o => o.name === n); for (const o of [...beasts, ...named('sky'), ...named('clouds'), ...named('particles'), ...named('куски'), /* общие буферы земли: её строки уже есть выше, а тут она считалась второй раз */ ...[...regions.values()].map(r => r.mesh)]) known.add(o);
   const plain = l.filter(m => !m.userData.deco && !m.userData.twig);
   return [['Земля, камни, блоки листвы', plain.filter(m => !mat(m).transparent && !(mat(m).alphaTest > 0))], ['Блоки с вырезами: лианы, бока травы', plain.filter(m => !mat(m).transparent && mat(m).alphaTest > 0)], ['Трава, цветы, факелы', l.filter(m => m.userData.deco)], ['Веточки пышной листвы', l.filter(m => m.userData.twig)], ['Вода и стекло', plain.filter(m => mat(m).transparent)],
     ['Мобы', beasts], ['Небо, солнце, звёзды', named('sky')], ['Облака', named('clouds')], ['Частицы', named('particles')], ['Пол сцены и сетка', [shadowFloor, grid]], ['Предметы, рамки, надписи и прочее', scene.children.filter(o => !known.has(o) && !(o as THREE.Light).isLight)]];

@@ -88,6 +88,7 @@ const rid = s => String(s).replace('minecraft:', '');
 // ресурспаки игрока (.zip из Minecraft), как в игре: несколько, каждый вкл/выкл, порядок (верхний главный), ручной выбор
 // спорных текстур — packs.ts. Сами паки — в хранилище браузера, список и выбор — в localStorage
 const PACK_URL = 'https://mfb.local/pack', pkey = (id: string) => PACK_URL + '/' + encodeURIComponent(id);
+/** включён ли хоть один ресурспак */ export const hasPack = () => !!PACK;
 let PACK: Map<string, () => Promise<Blob>> | null = null, OWNER = new Map<string, string>(), PACKS: { id: string, name: string, files: Files }[] = [];
 export let packName = '', packId = '';
 async function readPack(f: Blob): Promise<Files> {

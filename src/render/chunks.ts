@@ -126,6 +126,7 @@ function toWorker(k: number, ys: Set<number> | null | undefined, /** не все
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
 const tab = { T: [] as any[], O: new Uint8Array(0), C: new Uint8Array(0), Lv: new Uint8Array(0), first: new Map<string, number>() };
 const more = (a: Uint8Array, n: number, from: number, f: (i: number) => unknown) => { const b = new Uint8Array(n); b.set(a.subarray(0, from)); for (let i = from; i < n; i++) b[i] = Number(f(i) || 0); return b; };
+/** у ресурспака соединённые картинки смотрят и на закрытых соседей — с ним пересобираем всё */ world.solid = id => !mc.hasPack() && !!tab.O[id];
 function tables() { if (world.endless) { world.id(WATER); world.id(STONE); } // вода — и для залитых блоков: потоку она нужна в таблице; камень — край, за которым земли ещё нет
   const pal = world.pal, n = pal.length, T = pal.map(s => mc.READY.get(s)), old = tab.T; let from = old.length; if (from > n) from = 0; for (let i = 0; i < from; i++) if (T[i] !== old[i]) { from = 0; break; }
   tab.T = T; if (from === n) return; if (!from) { jobs.forget(); tab.first.clear(); Nm = []; Pp = []; Lk = []; }
@@ -325,7 +326,9 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && (now || !was.redo) && (ys?.size || done?.size) && fresh.length && fresh.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(fresh.map(q => keys.indexOf(q))) : null;
   // правят обычно одно место — клетки ложатся в ту же заплатку (до 16 клеток); не влезли — в новую, а после четвёртой кусок склеивается целиком: сеток немного, сколько бы ни копали и ни текла вода
   // Участок рисуется одной командой, сколько бы в нём ни было сеток, поэтому правка — своя маленькая заплатка: видеокарте уходят только изменившиеся клетки, а не вся прежняя заплатка (до 16 клеток) ради одной. Копии моделей (заборы, сундуки) — всё ещё команда на сетку: с ними заплатки объединяем, как раньше
-  const alone = fit && was!.over.length < OVER && was!.over.filter(o => o.list.some(inst1)).length < 4, patch = !fit || alone ? undefined : was!.over.find(o => new Set([...o.cells, ...fit]).size <= 16), hot = fit && (alone || patch) ? new Set([...patch?.cells ?? [], ...fit]) : null;
+  const alone = fit && was!.over.length < OVER && was!.over.filter(o => o.list.some(inst1)).length < 4, one = !fit || alone ? undefined : was!.over.find(o => new Set([...o.cells, ...fit]).size <= 16),
+    // Мелких заплаток накопилось — склеиваем их между собой, а не весь кусок: рост бамбука и листвы гонял видеокарте по 4 МБ одной и той же земли каждые три секунды, хотя игрок стоял на месте (замер 2026-12-29: 55 МБ за 40 с)
+    small = alone ? was!.over.filter(o => o.cells.size <= 5) : [], pals = one ? [one] : small.length > 5 ? small : [], hot = fit && (alone || one) ? new Set([...pals.flatMap(o => [...o.cells]), ...fit]) : null;
   let part = half.get(k); if (part && (hot || part.slabs.length !== slabs.length || part.slabs.some((s, i) => s !== slabs[i]))) { unhalf(k); part = undefined; }
   const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
   const inst = new Map<number, number[]>(), instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = [] as number[]); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
@@ -361,15 +364,15 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
     m.computeBoundingSphere(); raw(m); m.castShadow = casts(m); m.receiveShadow = true;
     m.userData.still = true; standOf(k).add(m); list.push(m);
   }
-  if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
-    const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); keepMeshes(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.over = was!.over.filter(o => o.cells.size); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
+  if (hot) { const old = new Set(pals.flatMap(o => o.list)), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
+    const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); keepMeshes(k, rest.concat(list)); was!.over = [...was!.over.filter(o => !pals.includes(o)), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.over = was!.over.filter(o => o.cells.size); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
   keepMeshes(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys, !!had);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
 const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number, /** в памяти клетки уже новее, чем в сетках: склеить целиком (правка рукой всё же ляжет заплаткой) */ redo?: boolean }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
-/** заплаток на кусок, не больше */ const OVER = 12, inst1 = (m: THREE.Mesh) => !!(m as any).isInstancedMesh;
+/** заплаток на кусок, не больше */ const OVER = 18, inst1 = (m: THREE.Mesh) => !!(m as any).isInstancedMesh;
 /** правки в куске утихли — заплатки вклеить, если их много или в них копии моделей (каждая сетка копий — команда видеокарте): склеить — значит отправить кусок заново. По одному куску за раз */
-function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const now = performance.now(); let wait = false; for (const [k, j] of joined) if (j.over.length > OVER / 2 || j.over.filter(o => o.list.some(inst1)).length > 1) { wait = true; if (now - j.at > 3000 && !pending.has(k)) { addPending(k, new Set()); dirty(); break; } } if (wait) mergeLater(); }, 2000); }
+function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const now = performance.now(); let wait = false; for (const [k, j] of joined) if (j.over.length > OVER * 2 / 3 || j.over.filter(o => o.list.some(inst1)).length > 1) { wait = true; if (now - j.at > 3000 && !pending.has(k)) { addPending(k, new Set()); dirty(); break; } } if (wait) mergeLater(); }, 2000); }
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
 // ─── ПОЛУПРОЗРАЧНОЕ ПО УДАЛЁННОСТИ (как в игре) ──────────────────────────
 // Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
