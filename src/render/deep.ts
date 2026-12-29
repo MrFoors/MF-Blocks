@@ -89,13 +89,13 @@ function report(out: string[]) {
 /** тап по счётчику FPS: какую проверку */
 export function askCheck() {
   if (bench.on || roaming || !me.w) return; const box = $('bench'); box.onclick = null; box.classList.remove('deep', 'walk'); box.textContent = 'Проверка скорости\n'; box.hidden = false;
-  for (const [name, f] of [['Поиграть самому, 30 секунд', () => runWalk()], ['Как на сервере, 30 секунд', () => runWalk(true)], ['Полная, 1–2 минуты, сама', runDeep], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
+  for (const [name, f] of [['Поиграть самому, 1 минута', () => runWalk()], ['Как на сервере, 1 минута', () => runWalk(true)], ['Полная, 1–2 минуты, сама', runDeep], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
 }
 let roaming = false;
 /** игрок играет как обычно, проверка только записывает (просил пользователь 2026-12-27: в полной управление отключено, а без касаний телефон снижает частоту экрана) */
 /** fed — телефон только рисует: ядро стоит (мобы, вода, механизмы), земля — готовая, с устройства, как если бы её прислал сервер. Вопрос пользователя 2026-12-27: пойдёт ли на сервере быстрее */
 async function runWalk(fed = false) {
-  const w = me.w; if (bench.on || roaming || !w) return; roaming = true; const box = $('bench'), out: string[] = [], LEN = 30000; let way = 0, x = w.x, z = w.z, sec = -1; box.classList.add('walk');
+  const w = me.w; if (bench.on || roaming || !w) return; roaming = true; const box = $('bench'), out: string[] = [], LEN = 60000; let way = 0, x = w.x, z = w.z, sec = -1; box.classList.add('walk');
   try { if (fed) { bench.fed = true; sendPause(true); for (let i = 0; making() && i < 40; i++) { box.textContent = 'Подожди, доделывается земля…'; await new Promise(r => setTimeout(r, 250)); } }
     await measure(out, fed ? 'Как на сервере' : 'Играешь сам', LEN, k => { way += Math.hypot(w.x - x, w.z - z); x = w.x; z = w.z; const s = Math.ceil(LEN / 1000 * (1 - k)); if (s !== sec) box.textContent = `${fed ? 'Лети назад, где уже был. Блоки не трогай: мир стоит' : 'Играй как обычно: ходи, смотри вокруг, ломай'}. Ещё ${sec = s} с`; }); out.push(`  пройдено ${Math.round(way)} блоков, чёткость ${Math.round(renderer.getPixelRatio() / MAXR * 100)}%`, ...footer([w.x, w.y, w.z])); }
   catch (e) { out.push('Ошибка: ' + ((e as Error)?.message ?? e)); } finally { sums.on = null; void corePerf(); if (fed) { bench.fed = false; sendPause(false); } roaming = false; }

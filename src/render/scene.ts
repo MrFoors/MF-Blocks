@@ -172,6 +172,12 @@ renderer.setAnimationLoop(t => { try { if (!gfx.even) even.step = 0; /* по у�
 } });
 /** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
 export const frameHooks: (((now: number) => boolean) & { tag?: string })[] = []; // tag — имя для замера
+/** счётчик: FPS — раз в секунду, а где стоишь — в том же кадре, как перешёл на другой блок (раньше — вместе с FPS, с опозданием до секунды; заметил пользователь 2026-12-29). Остальное — третьим */
+const fpsOut = [0, 1, 2].map(() => document.createTextNode('')); let spot = [NaN, NaN, NaN];
+function whereabouts() {
+  if (!fpsOut[0].isConnected) fpsEl.replaceChildren(...fpsOut); const w = walker; if (!w) { if (fpsOut[1].data) { fpsOut[1].data = ''; spot = [NaN, NaN, NaN]; } return; }
+  const x = Math.floor(w.x + .5 + 1e-4), y = Math.floor(w.y + .5 + 1e-4), z = Math.floor(w.z + .5 + 1e-4); if (x !== spot[0] || y !== spot[1] || z !== spot[2]) { spot = [x, y, z]; fpsOut[1].data = ` · ${x} ${y} ${z}`; } // те же числа, что у /tp
+}
 function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now(); if (st.paused && now > st.redraw && !bench.on) { fpsLast = fpsT = now; fpsN = 0; return; } // пауза: на экране — последний кадр
   for (const h of frameHooks) { const t = performance.now(); if (h(now)) active = now; took(h.tag ?? 'мелочи', t); }
@@ -179,7 +185,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
-  if (now - fpsT >= 1000) { // кадров за последнюю секунду
+  if (now - fpsT >= 1000) { whereabouts(); // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
     // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже PRMIN; 6 с подряд 58+ — на ступень выше, но не выше
     // «потолка»: чёткости, на которой уже не тянуло (иначе качели: поднял — упало — опустил). Потолок раз в 30 спокойных секунд — на ступень выше.
@@ -193,10 +199,10 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
     }
     if (fps < 58 || idleSec) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (walker ? ' · ' + [walker.x + .5, walker.y + .5, walker.z + .5].map(n => Math.floor(n + 1e-4)).join(' ') : '') /* где стоишь — те же числа, что у /tp */ + (SOLO && walker ? ' · проверить ▸' : '') + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
+    fpsOut[0].data = fps + ' FPS'; fpsOut[2].data = (SOLO && walker ? ' · проверить ▸' : '') + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
-  t0 = performance.now(); if (walker) { walkFrame(at); took('игрок', t0); } else { controls.update(); keepAbove(); }
+  t0 = performance.now(); if (walker) { walkFrame(at); whereabouts(); took('игрок', t0); } else { controls.update(); keepAbove(); }
   if (shadowsOn) walkSun();
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
