@@ -4,13 +4,13 @@
 // Куски вне экрана отбрасываем по коробке видимых клеток: общая сфера куска высотой 384 блока попадает в кадр почти всегда.
 // Карта тени рисует всё: спрятанный от глаз блок тень бросает (compose, shade). Сетки кусков лежат в общих буферах участков — ground.ts
 import * as THREE from 'three';
-import { SLAB, ckXZ } from '../core/world/world.ts';
+import { SLAB, ck, ckXZ } from '../core/world/world.ts';
 import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells, type Sea } from './chunks.ts';
 import { live } from './texarr.ts';
-import { laden, lay, onLost, regions, ship, strip, type Slot } from './ground.ts';
+import { idle, laden, lay, onLost, regions, ship, strip, type Slot } from './ground.ts';
 import { me } from '../client/item/item.ts';
 import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
@@ -30,7 +30,7 @@ export function raw(m: THREE.Mesh) { m.userData.raw = true; if ((m as any).isIns
 export function order(m: THREE.Mesh, on: Uint8Array | null = null, /** переписать всё */ full = false) {
   const p = m.userData.part as Part; p.on = on; full ||= m.userData.raw || !m.userData.slot; m.userData.raw = false; m.userData.anims = null; if (p.a) { const s = m.userData.anims = new Set<THREE.Texture>(); for (const [c, l] of p.a) if (!on || on[c]) for (const t of l) s.add(t); } if (m.userData.tc) { m.userData.sorted = false; if (full) for (const e of m.userData.sea as Sea[]) e.at = null; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
-  if (!m.userData.slot) { if (!shows(m, on)) { m.geometry.drawRange.count = 0; p.run = []; p.all = 0; return; } lay(m, ...m.userData.home as [number, number]); }
+  if (!m.userData.slot) { const hid = !shows(m, on); if (hid || soft && laden() && away(m) > SOFT) { (hid ? dozing : debt).add(m); m.geometry.drawRange.count = 0; p.run = []; p.all = 0; return; } lay(m, ...m.userData.home as [number, number]); }
   const slot = m.userData.slot as Slot, base = slot.q * 4, a = room(p.n * 6), cut = m.userData.twig || m.userData.deco ? p.cut : null; if (!full && !sunOn() && !p.shade && added(m, p, on, cut)) return; let k = 0, seen = 0; const run: number[] = p.run = [];
   for (const want of sunOn() ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) { if (want) p.at[j] = OUT; continue; } p.at[j] = k; if (want) { const n = (p.q[j + 1] - p.q[j]) * 6, w = run.length - 3; if (w >= 0 && run[w] === p.s[j]) run[w + 2] += n; else run.push(p.s[j], k, n); }
       for (let v = p.q[j] * 4 + base, e = p.q[j + 1] * 4 + base; v < e; v += 4, k += 6) face(a, k, v); }
@@ -58,6 +58,21 @@ export function seenNow(k: number, x: number, z: number, cells: number[]): ((cel
     for (const c of cells) { const y = Math.floor(c / 16); if (y <= a[1] || y >= b[1]) return null; sight.set(X + (c & 3), y, Z + (c >> 2 & 3), cache?.get(c)?.see ?? OPEN); }
     const p = cam.position; sight.look(Math.floor(p.x + .5) >> 4, Math.floor(Math.floor(p.y + .5) / SLAB), Math.floor(p.z + .5) >> 4); const l = new Set(cells.filter(c => sight.sees(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3)))); return c => l.has(c); }
   if (!v.on) return () => true; const s = new Set<number>(), all = new Set(v.cells); v.cells.forEach((c, i) => { if (v.on![i]) s.add(c); }); return c => s.has(c) || !all.has(c); }
+// ОТКРЫЛОСЬ СРАЗУ МНОГО. Вылетел из-за холма или к каньону — всё, что было спрятано, уходило видеокарте в одном кадре: до 7 МБ при пределе 0,4 (замер 2026-12-29), и через кадр-два телефон замирал на 100 мс.
+// Теперь спрятанное у поверхности уходит заранее, по детали за кадр, пока видеокарта свободна; а если открылось раньше — ближнее сразу, дальнее в следующих кадрах, от ближних к дальним. Пещеры внизу по-прежнему не отправляем
+/** спрятано, места в буфере нет */ const dozing = new Set<THREE.Mesh>(); /** видно, но ждёт следующего кадра */ const debt = new Set<THREE.Mesh>(); export const owing = () => debt.size > 0; /** дальнее (больше SOFT блоков) может и подождать */ let soft = false; const SOFT = 32;
+const keyOf = (m: THREE.Mesh) => ck(...m.userData.home as [number, number]), alive = (m: THREE.Mesh) => !m.userData.slot && !!chunkMeshes.get(keyOf(m))?.includes(m), away = (m: THREE.Mesh) => { const [x, z] = m.userData.home, p = cam.position; const [lo, hi] = tall(m); return Math.hypot(Math.max(x * 64 - p.x, 0, p.x - x * 64 - 64), Math.max(lo - p.y, 0, p.y - hi), Math.max(z * 64 - p.z, 0, p.z - z * 64 - 64)); };
+/** от какой до какой высоты деталь */ function tall(m: THREE.Mesh): [number, number] { let h = m.userData.tall as [number, number] | undefined; if (h) return h; const v = views.get(keyOf(m)); if (!v) return [-Infinity, Infinity]; h = [Infinity, -Infinity]; for (const s of (m.userData.part as Part).s) { const y = Math.floor(v.cells[s] / 16) * SLAB; h[0] = Math.min(h[0], y); h[1] = Math.max(h[1], y + SLAB); } return m.userData.tall = h; }
+/** деталь не глубже 16 блоков под самым низким местом куска */
+function high(m: THREE.Mesh) {
+  let h = m.userData.high as boolean | undefined; if (h !== undefined) return h; const [x, z] = m.userData.home, v = views.get(keyOf(m)); if (!v) return false; let top = Infinity; for (const [a, b] of [[32, 32], [12, 12], [52, 12], [12, 52], [52, 52]]) top = Math.min(top, world.top(x * 64 + a, z * 64 + b));
+  return m.userData.high = tall(m)[1] > top - 16;
+}
+function catchUp() {
+  if (debt.size) for (const m of [...debt].sort((a, b) => away(a) - away(b))) { if (alive(m)) { if (laden()) break; order(m, views.get(keyOf(m))?.on ?? null); } debt.delete(m); }
+  if (dozing.size && !debt.size && !sunOn() && idle()) { let best: THREE.Mesh | null = null, d = Infinity; for (const m of dozing) { if (!alive(m)) { dozing.delete(m); continue; } if (!high(m)) continue; const q = away(m); if (q < d) { d = q; best = m; } }
+    if (best) { dozing.delete(best); lay(best, ...best.userData.home as [number, number]); raw(best); } } // raw: вершины на месте, порядок граней запишет order(), когда станет видно
+}
 /** новый кусок: видимое — видеокарте понемногу, покажется, когда уйдёт всё. false — ещё не всё */
 function staged(k: number, on: Uint8Array | null) { for (const m of chunkMeshes.get(k) ?? []) if (m.userData.home && !m.userData.slot && shows(m, on)) { if (laden()) return false; lay(m, ...m.userData.home as [number, number]); } return true; }
 /** клетки (номера в куске) перестроены отдельно — погасить их здесь. Переписываем только их номера вершин, а не всю сетку; false — гасить больше нечего, сетка пуста */
@@ -174,7 +189,7 @@ export function cull(whole = false) {
       cullStats.cells += v.cells.length; cullStats.seen += n; if (grow || v.raw) must.set(c, { on, box: boxOf(v.x, v.z, v.cells, on) }); else if (soon || extra > 12 && extra * 4 > bits) later.set(c, on); } wakeCells(); } // появилось новое — до того, как попадёт в кадр; лишнее убираем понемногу, а мелочь не трогаем
   if (whole) for (const [c, v] of views) if (v.raw) apply(c, null); // снимок сразу после сборки
   cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-  for (const [c, m] of must) if (sunOn() || fr.intersectsBox(m.box) || performance.now() - t0 < 3) { const v = views.get(c); if (v?.raw && !v.again && !staged(c, m.on)) continue; must.delete(c); apply(c, m.on); } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
+  catchUp(); const late = !whole && !sunOn(); for (const [c, m] of must) if (sunOn() || fr.intersectsBox(m.box) || performance.now() - t0 < 3 && !laden()) { const v = views.get(c); if (v?.raw && !v.again && !staged(c, m.on)) continue; must.delete(c); soft = late; apply(c, m.on); soft = false; } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
   thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot);
   for (const [c, on] of later) { if (laden()) break; later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   frame(whole); const shade = renderer.shadowMap.needsUpdate; // тень бросает и то, что за краем
