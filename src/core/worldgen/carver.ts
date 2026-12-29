@@ -41,26 +41,43 @@ const reaches = (m: Mask, x: number, z: number, left: number, w: number) => { co
 const turn = (r: CarveRandom, k: number) => { const a = f(r.float() - r.float()); return f(f(a * r.float()) * k); };
 
 /** вырезатель: chance — доля чанков, где начинаются ходы */
-export interface Carver { chance: number; carve(r: CarveRandom, sx: number, sz: number, m: Mask): void }
-type Height = (r: CarveRandom, m: Mask) => number;
-function level(v: any): Height { const y = (a: any, m: Mask) => a.absolute ?? (a.above_bottom !== undefined ? m.min + a.above_bottom : m.min + m.height - 1 - a.below_top); if (bare(v.type) !== 'uniform') throw new Error('высота ' + v.type); return (r, m) => { const a = y(v.min_inclusive, m), b = y(v.max_inclusive, m); return a > b ? a : a + r.int(b - a + 1); }; }
+export interface Carver { chance: number; carve(r: CarveRandom, sx: number, sz: number, m: Trail): void }
+/** Ходы, начатые одним чанком, — шаг за шагом. От того, для кого считаем, они не зависят, а спрашивают их 289 чанков вокруг: прокладываем раз, вырезаем много (числа и обрывы — как в игре).
+ *  Участок — ход до развилки; у ветки — чей он, и начинается она, только если тот дошёл до конца */
+type Leg = { skip: Skip, from: number, w: number, /** в шагах */ a: number, b: number, /** что задевает, в блоках */ x0: number, x1: number, z0: number, z1: number };
+class Trail {
+  readonly min: number; readonly height: number; private legs: Leg[] = []; private p: number[] = []; private steps: Float64Array | null = null;
+  constructor(min: number, height: number) { this.min = min; this.height = height; }
+  leg(skip: Skip, w: number, from = -1) { const n = this.p.length / 6; return this.legs.push({ skip, from, w, a: n, b: n, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }) - 1; }
+  /** шаг последнего участка; left — сколько ещё идти (Infinity — вырезать, не спрашивая, достанет ли) */
+  step(x: number, y: number, z: number, h: number, v: number, left: number) { this.p.push(x, y, z, h, v, left); const l = this.legs[this.legs.length - 1]; l.b++; l.x0 = Math.min(l.x0, x - h); l.x1 = Math.max(l.x1, x + h); l.z0 = Math.min(l.z0, z - h); l.z1 = Math.max(l.z1, z + h); }
+  /** дошёл ли ход до конца для этого чанка: игра бросает его, как только решит, что не достанет */
+  private whole(n: number, m: Mask): boolean { if (n < 0) return true; const l = this.legs[n], p = this.steps!; if (!this.whole(l.from, m)) return false; for (let i = l.a * 6; i < l.b * 6; i += 6) if (!reaches(m, p[i], p[i + 2], p[i + 5], l.w)) return false; return true; }
+  dig(m: Mask) {
+    const p = this.steps ??= Float64Array.from(this.p), X = m.cx * 16, Z = m.cz * 16; if (this.p.length) this.p = [];
+    for (const l of this.legs) { if (l.x1 < X - 1 || l.x0 > X + 17 || l.z1 < Z - 1 || l.z0 > Z + 17 || !this.whole(l.from, m)) continue;
+      for (let i = l.a * 6; i < l.b * 6; i += 6) { if (!reaches(m, p[i], p[i + 2], p[i + 5], l.w)) break; ellipsoid(m, p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], l.skip); } }
+  }
+}
+type Height = (r: CarveRandom, m: Trail) => number;
+function level(v: any): Height { const y = (a: any, m: Trail) => a.absolute ?? (a.above_bottom !== undefined ? m.min + a.above_bottom : m.min + m.height - 1 - a.below_top); if (bare(v.type) !== 'uniform') throw new Error('высота ' + v.type); return (r, m) => { const a = y(v.min_inclusive, m), b = y(v.max_inclusive, m); return a > b ? a : a + r.int(b - a + 1); }; }
 
 function cave(o: any): Carver {
   const height = level(o.y), count = whole(o.count), wide = frac(o.horizontal_radius_multiplier), tall = frac(o.vertical_radius_multiplier), first = frac(o.start_vertical_radius_multiplier ?? 1), bed = frac(o.floor_level), room = frac(o.room_vertical_radius_multiplier), width = frac(o.thickness);
-  const tunnel = (m: Mask, seed: bigint, x: number, y: number, z: number, hm: number, vm: number, w: number, yaw: number, pitch: number, step: number, end: number, ys: number, skip: Skip): void => {
-    const r = new CarveRandom(seed), split = r.int(end >> 1) + (end >> 2), steep = f(r.int(6) === 0 ? .92 : .7); let dyaw = 0, dpitch = 0;
+  const tunnel = (m: Trail, from: number, seed: bigint, x: number, y: number, z: number, hm: number, vm: number, w: number, yaw: number, pitch: number, step: number, end: number, ys: number, skip: Skip): void => {
+    const r = new CarveRandom(seed), split = r.int(end >> 1) + (end >> 2), steep = f(r.int(6) === 0 ? .92 : .7); let dyaw = 0, dpitch = 0; const me = m.leg(skip, w, from);
     for (let i = step; i < end; i++) {
       const h = 1.5 + f(msin(f(f(PI * i) / end)) * w), c = mcos(pitch); x += f(mcos(yaw) * c); y += msin(pitch); z += f(msin(yaw) * c);
       pitch = f(f(pitch * steep) + f(dpitch * f(.1))); yaw = f(yaw + f(dyaw * f(.1))); dpitch = f(f(dpitch * f(.9)) + turn(r, 2)); dyaw = f(f(dyaw * .75) + turn(r, 4));
-      if (i === split && w > 1) { for (const side of [-HALF, HALF]) { const s = r.long(), t = f(f(r.float() * .5) + .5); tunnel(m, s, x, y, z, hm, vm, t, f(yaw + side), f(pitch / 3), i, end, 1, skip); } return; }
-      if (r.int(4) === 0) continue; if (!reaches(m, x, z, end - i, w)) return; ellipsoid(m, x, y, z, h * hm, h * ys * vm, skip);
+      if (i === split && w > 1) { for (const side of [-HALF, HALF]) { const s = r.long(), t = f(f(r.float() * .5) + .5); tunnel(m, me, s, x, y, z, hm, vm, t, f(yaw + side), f(pitch / 3), i, end, 1, skip); } return; }
+      if (r.int(4) === 0) continue; m.step(x, y, z, h * hm, h * ys * vm, end - i);
     }
   };
   return { chance: f(o.probability), carve(r, sx, sz, m) {
     for (let n = count(r); n > 0; n--) {
       const x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), hm = wide(r), vm = tall(r), ys = first(r), floor = bed(r), skip: Skip = (r2, yd) => yd <= floor || r2 + yd * yd >= 1; let tunnels = 1;
-      if (r.int(4) === 0) { const k = room(r), h = 1.5 + f(msin(HALF) * f(1 + f(r.float() * 6))); ellipsoid(m, x + 1, y, z, h, h * k, skip); tunnels += r.int(4); }
-      while (tunnels--) { const yaw = f(r.float() * TURN), pitch = f(f(r.float() - .5) / 4); let w = width(r); if (o.weird_thickness_bias && r.int(10) === 0) { const a = f(r.float() * r.float()); w = f(w * f(f(a * 3) + 1)); } const end = FAR - r.int(FAR >> 2); tunnel(m, r.long(), x, y, z, hm, vm, w, yaw, pitch, 0, end, ys, skip); }
+      if (r.int(4) === 0) { const k = room(r), h = 1.5 + f(msin(HALF) * f(1 + f(r.float() * 6))); m.leg(skip, 0); m.step(x + 1, y, z, h, h * k, Infinity); tunnels += r.int(4); }
+      while (tunnels--) { const yaw = f(r.float() * TURN), pitch = f(f(r.float() - .5) / 4); let w = width(r); if (o.weird_thickness_bias && r.int(10) === 0) { const a = f(r.float() * r.float()); w = f(w * f(f(a * 3) + 1)); } const end = FAR - r.int(FAR >> 2); tunnel(m, -1, r.long(), x, y, z, hm, vm, w, yaw, pitch, 0, end, ys, skip); }
     }
   } };
 }
@@ -69,11 +86,11 @@ function canyon(o: any): Carver {
   return { chance: f(o.probability), carve(r, sx, sz, m) {
     let x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), yaw = f(r.float() * TURN), pitch = tilt(r), dyaw = 0, dpitch = 0; const ys = scale(r), w = width(r), end = Math.trunc(f(FAR * long(r))); r = new CarveRandom(r.long());
     const ledge = new Float32Array(m.height); for (let i = 0, k = 1; i < m.height; i++) { if (i === 0 || r.int(s.width_smoothness) === 0) { const a = r.float(); k = f(1 + f(a * r.float())); } ledge[i] = f(k * k); } // уступы стен
-    const skip: Skip = (r2, yd, i) => r2 * ledge[i - 1] + yd * yd / 6 >= 1;
+    const skip: Skip = (r2, yd, i) => r2 * ledge[i - 1] + yd * yd / 6 >= 1; m.leg(skip, w);
     for (let i = 0; i < end; i++) {
       let h = 1.5 + f(msin(f(f(i * PI) / end)) * w), v = h * ys; h *= wide(r); const k = f(1 - f(Math.abs(f(.5 - f(i / end))) * 2)), q = f(base + f(mid * k)); v = q * v * f(f(r.float() * .25) + .75);
       const c = mcos(pitch); x += f(mcos(yaw) * c); y += msin(pitch); z += f(msin(yaw) * c); pitch = f(f(pitch * f(.7)) + f(dpitch * f(.05))); yaw = f(yaw + f(dyaw * f(.05))); dpitch = f(f(dpitch * f(.8)) + turn(r, 2)); dyaw = f(f(dyaw * .5) + turn(r, 4));
-      if (r.int(4) === 0) continue; if (!reaches(m, x, z, end - i, w)) return; ellipsoid(m, x, y, z, h, v, skip);
+      if (r.int(4) === 0) continue; m.step(x, y, z, h, v, end - i);
     }
   } };
 }
@@ -87,11 +104,16 @@ export class Carvers {
     const made = new Map<string, Promise<Carver>>(), one = (n: string) => { let c = made.get(n); if (!c) made.set(n, c = get(`worldgen/carver/${n}.json`).then(o => KINDS[bare(o.type)](o))); return c; };
     return new Carvers(new Map(await Promise.all(biomes.map(async b => { const l = (await get(`worldgen/biome/${b}.json`)).carvers ?? []; return [b, await Promise.all([l].flat().map((n: string) => one(bare(n))))] as const; }))));
   }
+  /** ходы по чанкам, где они начались; null — не начались. Помним последние: соседним чанкам нужны те же */ private trails = new Map<Carver, Map<number, Trail | null>>(); private world = '';
   /** карта чанка. biome — биом угла чанка на высоте 0, без размытия; only — номер одного вырезателя (для сверки) */
   mask(seed: bigint, cx: number, cz: number, biome: (cx: number, cz: number) => string, only = -1, min = -64, height = 384): Mask {
     const m = new Mask(cx, cz, min, height), r = new CarveRandom(0n), keys: [bigint, bigint, bigint][] = [], key = (i: number) => { if (!keys[i]) { const s = BigInt.asIntN(64, seed + BigInt(i)); r.seed(s); keys[i] = [r.long(), r.long(), s]; } return keys[i]; };
+    if (this.world !== (this.world = seed + ' ' + min + ' ' + height)) this.trails.clear();
     for (let x = cx - 8; x <= cx + 8; x++) for (let z = cz - 8; z <= cz + 8; z++) { const l = this.byBiome.get(biome(x, z)) ?? [];
-      for (let i = 0; i < l.length; i++) { if (only >= 0 && i !== only) continue; const [a, b, s] = key(i); r.seed(BigInt.asIntN(64, BigInt(x) * a ^ BigInt(z) * b ^ s)); if (r.float() <= l[i].chance) l[i].carve(r, x, z, m); } }
+      for (let i = 0; i < l.length; i++) { if (only >= 0 && i !== only) continue; let kept = this.trails.get(l[i]); if (!kept) this.trails.set(l[i], kept = new Map()); const at = ((x + 2097152) * 4194304 + z + 2097152) * 8 + i; let q = kept.get(at);
+        if (q === undefined) { const [a, b, s] = key(i); r.seed(BigInt.asIntN(64, BigInt(x) * a ^ BigInt(z) * b ^ s)); q = null; if (r.float() <= l[i].chance) l[i].carve(r, x, z, q = new Trail(min, height));
+          if (kept.size >= 2048) { let n = 512; for (const k of kept.keys()) { kept.delete(k); if (!--n) break; } } kept.set(at, q); }
+        q?.dig(m); } }
     return m;
   }
 }

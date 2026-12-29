@@ -13,7 +13,11 @@ export const MIN_Y = -64, HEIGHT = 384;
 export class Palette {
   readonly list: string[] = ['', CAVE]; private ids = new Map(this.list.map((s, i) => [s, i]));
   id(s: string | null | undefined) { if (!s) return 0; let i = this.ids.get(s); if (i === undefined) this.ids.set(s, i = this.list.push(s) - 1); return i; }
+  private traits = new Uint8Array(1024);
+  /** что за блок для карт высот — битами (SOLID…), по номеру: строку разбираем один раз */
+  is(i: number) { if (i >= this.traits.length) { const a = new Uint8Array(Math.max(i + 1, this.traits.length * 2)); a.set(this.traits); this.traits = a; } const v = this.traits[i]; if (v) return v; const s = this.list[i]; return this.traits[i] = ANY | (solid(s) ? SOLID : 0) | (blocks(s) ? BLOCKS : 0) | (walks(s) ? WALKS : 0) | (/^minecraft:(water|lava)\b/.test(s) ? LIQUID : 0); }
 }
+const ANY = 1, SOLID = 2, BLOCKS = 4, WALKS = 8, LIQUID = 16;
 
 /** карты высот игры. _WG — земля до украшений: после freeze() не меняются */
 export type HeightMap = 'WORLD_SURFACE_WG' | 'OCEAN_FLOOR_WG' | 'WORLD_SURFACE' | 'OCEAN_FLOOR' | 'MOTION_BLOCKING' | 'MOTION_BLOCKING_NO_LEAVES';
@@ -21,9 +25,9 @@ const memo = (f: (s: string) => boolean) => { const m = new Map<string, boolean>
 // в игре — тег blocks_motion_in_heightmap: почти то же, что форма для столкновений; исключения — ниже, сверены со всем тегом (tests/worldgen-plants.test.ts)
 const LOW = /(^|_)carpet$|^(ladder|repeater|comparator|lily_pad|cocoa|shelf_mushroom|end_rod|chorus_plant|chorus_flower|pitcher_crop|sea_pickle|scaffolding|(flowering_)?azalea|big_dripleaf|heavy_core|flower_pot)$|^potted_|candle$|_skull$|(?<!piston)_head$|copper_golem_statue$/, FLAT = /^(moving_piston|sculk_vein)$|_hanging_sign$|_pressure_plate$|_banner$|^dead_\w+_coral/;
 /** считается ли блок твёрдым в картах высот */
-export const solid = memo(s => { const n = s.replace(/^minecraft:|\[.*/g, ''); return FLAT.test(n) || !!info(s)?.collision.length && !LOW.test(n); }), blocks = memo(s => solid(s) || wet(s)), walks = memo(s => blocks(s) && !/_leaves\b/.test(s)), any = () => true;
-const TEST: Record<HeightMap, (s: string) => boolean> = { WORLD_SURFACE_WG: any, OCEAN_FLOOR_WG: solid, WORLD_SURFACE: any, OCEAN_FLOOR: solid, MOTION_BLOCKING: blocks, MOTION_BLOCKING_NO_LEAVES: walks };
-const NONE = 32767;
+export const solid = memo(s => { const n = s.replace(/^minecraft:|\[.*/g, ''); return FLAT.test(n) || !!info(s)?.collision.length && !LOW.test(n); }), blocks = memo(s => solid(s) || wet(s)), walks = memo(s => blocks(s) && !/_leaves\b/.test(s));
+const TEST: Record<HeightMap, number> = { WORLD_SURFACE_WG: ANY, OCEAN_FLOOR_WG: SOLID, WORLD_SURFACE: ANY, OCEAN_FLOOR: SOLID, MOTION_BLOCKING: BLOCKS, MOTION_BLOCKING_NO_LEAVES: WALKS };
+const NONE = 32767, SPARE: Int32Array[] = [];
 /** биомы чанка клетками 4×4×4 — с каймой в одну клетку, она нужна размытым границам: 6×6×(высота / 4), порядок z, x, y; names — имена по номерам */
 export type Zones = { ids: Uint8Array, names: string[], zoom: Zoom };
 
@@ -33,9 +37,9 @@ export class Chunk {
   readonly ids: Uint16Array;
   /** сундуки, рассадники: «x,y,z» → данные; мобы; что подстроить под соседей, когда чанк готов (markPosForPostProcessing) */
   readonly data = new Map<string, Data>(); readonly mobs: Mob[] = []; readonly marks: [number, number, number][] = [];
-  private maps = new Map<HeightMap, Int16Array>(); private frozen = false;
+  private maps = new Map<HeightMap, Int16Array>(); /** те же карты подряд: base — «_WG», после freeze() не меняется */ private live: { base: boolean, m: Int16Array }[] = []; private frozen = false;
   zones: Zones | null = null; private all: Set<string> | null = null;
-  /** какие биомы есть в чанке и сразу за краем */ get around() { if (!this.all) { this.all = new Set(); if (!this.zones) this.all.add('plains'); else for (const i of new Set(this.zones.ids)) this.all.add(this.zones.names[i]); } return this.all; }
+  /** какие биомы есть в чанке и сразу за краем */ get around() { if (!this.all) { this.all = new Set(); if (!this.zones) this.all.add('plains'); else { const { ids, names } = this.zones; for (let i = 0, was = -1; i < ids.length; i++) if (ids[i] !== was) this.all.add(names[was = ids[i]]); } } return this.all; }
   /** какие биомы в самом чанке */ get biomes() { const o = new Set<string>(), q = this.zones, n = this.height >> 2; if (!q) return this.around; for (let c = 0; c < 36; c++) if (c % 6 % 5 && Math.floor(c / 6) % 5) for (let y = 0; y < n; y++) o.add(q.names[q.ids[c * n + y]]); return o; }
   /** биом клетки, граница размыта (zoom.ts) */
   biome(x: number, y: number, z: number): string {
@@ -51,21 +55,22 @@ export class Chunk {
   /** поставить; null — воздух. Данные клетки стираются: новые класть после. Выше и ниже мира — ничего */
   set(x: number, y: number, z: number, s: string | null) {
     const i = this.index(x, y, z); if (i < 0) return; this.put(i, this.pal.id(s)); if (this.data.size) this.data.delete(x + ',' + y + ',' + z);
-    for (const [k, m] of this.maps) { const c = i & 255; if (m[c] !== NONE && y >= m[c] - 1 && !(this.frozen && k.endsWith('_WG'))) m[c] = NONE; }
+    const c = i & 255; for (let n = 0; n < this.live.length; n++) { const { base, m } = this.live[n]; if (m[c] !== NONE && y >= m[c] - 1 && !(base && this.frozen)) m[c] = NONE; }
   }
   /** записать номер в клетку ids. Пока открыт журнал — помнит, что было: место, было, стало */
-  put(i: number, id: number) { this.log?.push(i, this.ids[i], id); this.ids[i] = id; }
-  /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; for (const m of this.maps.values()) m[i & 255] = NONE; }
+  put(i: number, id: number) { let l = this.log; if (l) { const n = this.logged; if (n + 3 > l.length) { this.log = new Int32Array(l.length * 2); this.log.set(l); l = this.log; } l[n] = i; l[n + 1] = this.ids[i]; l[n + 2] = id; this.logged = n + 3; } this.ids[i] = id; }
+  /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; for (let n = 0; n < this.live.length; n++) this.live[n].m[i & 255] = NONE; }
   /** заменить клетку, пока строится земля: карты высот живые, жидкость потом потечёт */
-  paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (/^minecraft:(water|lava)\b/.test(this.pal.list[id])) this.marks.push([x, y, z]); }
-  log: number[] | null = null;
-  /** вернуть, как было до журнала: чанк снова без украшений */
-  undo() { const l = this.log!; this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
+  paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (id && this.pal.is(id) & LIQUID) this.marks.push([x, y, z]); }
+  /** журнал правок; память под него — одна на все чанки по очереди: руда меняет в чанке десятки тысяч клеток */ private log: Int32Array | null = null; logged = 0;
+  record() { this.log = SPARE.pop() ?? new Int32Array(49152); this.logged = 0; }
+  /** вернуть, как было до журнала: чанк снова без украшений. Ответ годен до следующего record() */
+  undo() { const l = this.log!.subarray(0, this.logged); SPARE.push(this.log!); this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
   /** первый сверху свободный y столбика (Heightmap.getFirstAvailable); пусто — min */
   top(k: HeightMap, x: number, z: number) {
-    let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); this.maps.set(k, m = new Int16Array(256).fill(NONE)); }
+    let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); this.maps.set(k, m = new Int16Array(256).fill(NONE)); this.live.push({ base: k.endsWith('_WG'), m }); }
     const c = (z & 15) << 4 | x & 15; if (m[c] !== NONE) return m[c]; let y = this.height;
-    for (; y > 0; y--) { const v = this.ids[y - 1 << 8 | c]; if (v > 1 && TEST[k](this.pal.list[v])) break; }
+    const bit = TEST[k]; for (; y > 0; y--) { const v = this.ids[y - 1 << 8 | c]; if (v > 1 && this.pal.is(v) & bit) break; }
     return m[c] = y + this.min;
   }
   /** земля готова (шаг А): карты _WG снимаются и больше не меняются */
