@@ -16,7 +16,7 @@ import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
 import { going, goTo } from './worlds.ts';
 
-const main = document.createElement('div'); main.id = 'main'; main.className = 'raw'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
+const main = document.createElement('div'); main.id = 'main'; main.className = 'raw wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
 const worlds = savesEl, set = $('set'); main.append(bg, face, worlds, set); document.body.append(main);
 const LOGO = logo(), splash = Math.random();
 
@@ -45,12 +45,16 @@ function draw() {
   face.innerHTML = `<div class="ps" style="left:${x + (W / 2 - 100) * S}px"><img class="logo" src="${LOGO}" alt="MF-Blocks" style="top:${ly}px;width:${lw}px"><div class="splash" style="left:${100 + lw / 2 - 34}px;top:${ly + lh + 1}px"><b>${esc(lines[Math.floor(splash * lines.length)])}</b></div>`
     + btn('worlds', 0, 0, 200, N('menu.singleplayer', t('tiOne'))) + btn('edit', 0, 1, 200, t('tiEd')) + btn('', 0, 2, 200, N('menu.multiplayer', t('tiMulti')))
     + icon('', 0, 'friends/friends', N('gui.friends.open', 'Friends')) + icon('lang', 1, 'icon/language', N('options.language.title', 'Language')) + icon('', 2, 'icon/accessibility', N('options.accessibility.title', 'Accessibility'))
-    + btn('set', 0, 4, 98, N('menu.options', t('set'))) + btn('', 102, 4, 98, N('menu.quit', t('tiQuit'))) + `</div><footer><span>MF-Blocks · ${esc(version)} · ${esc(BUILD)}</span><span>${esc(t('tiOff'))}</span></footer>`;
+    + btn('set', 0, 4, 98, N('menu.options', t('set'))) + btn('quit', 102, 4, 98, N('menu.quit', t('tiQuit'))) + `<p class="say" style="top:${row(5) + 2}px" hidden></p>` + `</div><footer><span>MF-Blocks · ${esc(version)} · ${esc(BUILD)}</span><span>${esc(t('tiOff'))}</span></footer>`;
+  // жёлтая надпись целиком на экране: длинная — левее, а не влезает и так — мельче
+  const sp = face.querySelector<HTMLElement>('.splash')!, b = sp.firstElementChild as HTMLElement, half = b.offsetWidth / 2 * .98 + 3, k = Math.min(1, (W - 8) / 2 / half); sp.style.left = 100 + Math.min(lw / 2 - 34, W / 2 - 4 - half * k) + 'px'; b.style.scale = String(k);
 }
+/** закрыть приложение. Браузер разрешает это странице, только пока за ней нет других записей истории: сразу после запуска — закроется, а после захода в мир — уже нет, и тогда подсказываем жест */
+function quit() { window.close(); setTimeout(() => { const p = face.querySelector<HTMLElement>('.say'); if (!p) return; p.textContent = t(matchMedia('(pointer:coarse)').matches ? 'tiBack' : 'tiTab'); p.hidden = false; setTimeout(() => { p.hidden = true; }, 5000); }, 400); }
 /** уходим: экран загрузки поверх меню до самой перезагрузки */
 const leave = (query: string) => { if (query.startsWith('?world')) { openLoading(); return void goTo(query); } document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
-  if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
+  if (id === 'quit') quit(); else if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
 
 // ─── МИРЫ ────────────────────────────────────────────────────────────────
 const saves: Saves = { path, go: p => push(p), back: () => up(), open: id => leave('?world=' + id) };
@@ -66,7 +70,7 @@ const host: Host = { path: () => path().slice(1), go: p => push(p), back: () => 
     saveGfx();
   } };
 
-addEventListener('resize', () => { scene(); if (!path().length) draw(); }); // экраны поверх следят за размером сами main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
+addEventListener('resize', () => { scene(); if (!path().length) draw(); }); /* экраны поверх следят за размером сами */ main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && path().length && !going.on) up(); });
 
 // щелчок кнопок — как в игре; звук скачивается один раз, при первом нажатии
@@ -74,6 +78,11 @@ let click: Promise<string | null> | null = null;
 main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement).closest('button')) return;
   (click ??= mc.soundFile('random/click_stereo').then(b => b && URL.createObjectURL(new Blob([b], { type: 'audio/ogg' })), () => null)).then(u => { if (!u) return; const a = new Audio(u); a.volume = Math.min(1, gfx.vol * .25); a.play().catch(() => {}); }); }, true);
 
-// сразу — с запасными кнопками и словами: меню не ждёт сеть. Картинки и шрифт игры — следом
-theme(); draw(); quickFont(); $('load').hidden = true;
-mc.loadLight(version, st.lang).then(() => Promise.all([st.dark ? makeDark(PICS) : null, loadFont().catch(mc.noteErr)])).then(() => { main.classList.remove('raw'); draw(); });
+// сразу — пейзаж и логотип; кнопки — когда скачаны их картинки, слова и шрифт: раньше сперва мигали запасные, серые (заметил пользователь 2026-12-29).
+// Сеть не отвечает 8 с — показываем запасные, чтобы меню не осталось пустым
+const ready = () => { if (!main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); };
+/** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */
+const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().catch(() => { }); };
+theme(); draw(); quickFont(); $('load').hidden = true; setTimeout(ready, 8000);
+mc.loadLight(version, st.lang).then(() => Promise.all([st.dark ? makeDark(PICS) : null, loadFont().catch(mc.noteErr)])).then(() => Promise.all(['widget/button', 'widget/button_highlighted', 'widget/button_disabled', 'friends/friends', 'icon/language', 'icon/accessibility'].map(look)))
+  .catch(mc.noteErr).then(() => { main.classList.remove('raw'); if (main.classList.contains('wait')) ready(); else draw(); });
