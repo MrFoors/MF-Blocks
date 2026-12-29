@@ -64,11 +64,13 @@ function play() {
   el.hidden = true; if (walker) return; controls.target.set(0, 0, 0); enterWalk(land()); const w = walker!;
   try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
 }
+const check = () => import('../../render/deep.ts');
 /** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */
 export function soloStart() {
   if (!SOLO) return;
   soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, t: Date.now() } : w)); document.title = SOLO.name + ' — MF-Blocks';
-  addEventListener('pointerdown', async e => { const r = $('fps').getBoundingClientRect(); if (!walker || st.paused || document.pointerLockElement || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 6 || e.clientY > r.bottom + 10 || $('fps').hidden || !el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); (await import('../../render/deep.ts')).askCheck(); }, true); // тап по счётчику FPS (над ним — слой управления) — выбор проверки скорости; пока окна закрыты
+  addEventListener('pointerdown', async e => { const r = $('fps').getBoundingClientRect(); if (!walker || st.paused || document.pointerLockElement || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 6 || e.clientY > r.bottom + 10 || $('fps').hidden || !el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); try { (await check()).askCheck(); } catch (err) { // файла проверки на сайте уже нет: сайт обновился, а здесь открыта прежняя версия. Раньше тап молча ничего не делал (заметил пользователь 2026-12-29)
+    console.error(err); const box = $('bench'); box.onclick = null; box.textContent = t('oldGame') + '\n'; box.hidden = false; for (const [name, f] of [[t('oldGameGo'), async () => { await flushWorld(); leave.ok = true; location.reload(); }], [t('close'), () => { box.hidden = true; }]] as [string, () => void][]) { const b = document.createElement('button'); b.textContent = name; b.onclick = ev => { ev.stopPropagation(); f(); }; box.append(b); } } }, true); setTimeout(() => check().catch(() => { }), 20000); /* заранее: пока файл этой версии на месте */ // тап по счётчику FPS (над ним — слой управления) — выбор проверки скорости; пока окна закрыты
   const p = spawnAt(); sendWild(SOLO.seed, world.endless ? [Math.round(p[0]), Math.round(p[2] ?? 63), Math.round(p[1])] : null, DESK.matches ? 8 : 5);
   el.classList.add('in'); shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499;
   walkEnd.f = w => { place(w); show(); }; addEventListener('pagehide', () => place()); document.addEventListener('visibilitychange', () => document.hidden && place()); setInterval(() => place(), 3000);

@@ -59,6 +59,13 @@ function swap() {
 const forget = () => { front?.t.dispose(); back?.t.dispose(); front = back = tex = null; idle = null; drop(fresh); drop(owe); W = 0; };
 const inside = (bx: number, by: number, bz: number, c = mid) => !!c && bx >= c[0] - W / 2 / B && bx < c[0] + W / 2 / B && by >= c[1] - H / 2 / B && by < c[1] + H / 2 / B && bz >= c[2] - W / 2 / B && bz < c[2] + W / 2 / B;
 const want = (x: number, y: number, z: number) => { const a = x >> 4, b = y >> 4, c = z >> 4; if (inside(a, b, c)) flag(cell(a, b, c)); };
+/** НА КАКОЙ ВЫСОТЕ ОКНО СВЕТА. Точный свет — на 47 блоков вверх и вниз от его середины, дальше — догадка по столбцу: под кронами и на дне оврагов она чёрная. Летишь высоко — вся земля оказывалась ниже окна, и лес был в чёрных пятнах (заметил пользователь 2026-12-29).
+ *  Поэтому чем выше камера над самым высоким местом рядом, тем ниже под неё уходит окно: выше земли света считать незачем, там открытое небо */
+let roofAt = '', roofT = 0, roof = 0;
+function low(eye: THREE.Vector3) {
+  const x = Math.round(eye.x / 16), z = Math.round(eye.z / 16), k = x + ',' + z; if (k !== roofAt || last - roofT > 2000) { roofAt = k; roofT = last; roof = -Infinity; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) roof = Math.max(roof, world.top((x + i) * 16, (z + j) * 16)); }
+  const over = eye.y - roof - 4; return over > 0 && roof > -Infinity ? Math.max(roof - 24, roof + 4 - over * 1.5) : eye.y;
+}
 function window(c: number[], from: number[] | null) { // все коробки окна, которых в прежнем не было
   mid = c; const r = W / 2 / B, h = H / 2 / B; // не вошедшие в новое окно коробки забывать не надо: на их местах теперь новые, и они помечены
   for (let x = c[0] - r; x < c[0] + r; x++) for (let y = c[1] - h; y < c[1] + h; y++) for (let z = c[2] - r; z < c[2] + r; z++) if (!from || !inside(x, y, z, from)) flag(cell(x, y, z));
@@ -123,7 +130,7 @@ frameHooks.push(Object.assign(now => {
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
     [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, H, W); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
     tex = front.t; lit.litT.value = tex; lit.litSize.value.set(W, H, W); mid = null; }
-  const eye = grid.force ? controls.target : cam.position, c = [eye.x, eye.y, eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
+  const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   // вдали новое подождёт: в полёте окно едет всё время, и 4 мс каждый кадр — это рывки
   if (left) { const t0 = performance.now(), on1 = lit.litOn.value > 0; for (let i = 0; i < order.length && left; i += 3) { const x = c[0] + order[i], y = c[1] + order[i + 1], z = c[2] + order[i + 2], k = cell(x, y, z); if (!todo[k]) continue; todo[k] = 0; left--; const was = fresh.get(k); if (was?.data) spare.push(was.data); fresh.set(k, take(x, y, z)); grid.boxes++; if (performance.now() - t0 > (!on1 ? 12 : i < 1000 ? 4 : 2)) break; } grid.ms += performance.now() - t0; }
   swap();
