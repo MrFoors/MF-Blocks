@@ -251,6 +251,7 @@ export class LightCopy {
       let l = c.get(y); if (!l || l === DARK) c.set(y, l = (l ?? FULL).slice()); const to = (q >> 2) * 1024 + (q & 3) * 16; for (let j = 0; j < 16; j++) if (at < 0) l.fill(0, to + j * 64, to + j * 64 + 16); else l.set(e.bytes.subarray(at + j * 16, at + j * 16 + 16), to + j * 64);
     }
   }
+  /** свет куска уже прислан */ has(cx: number, cz: number) { return this.L.has(ck(cx, cz)); }
   layer(cx: number, cz: number, y: number) { return this.L.get(ck(cx, cz))?.get(y); }
   /** глухой блок сломан: пока ядро не прислало свет, в клетке — догадка по соседям. Внутри блока было темно, и место на кадр чернело (заметил пользователь 2026-12-26) */
   open(x: number, y: number, z: number) {
