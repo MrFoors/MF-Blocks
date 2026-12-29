@@ -5,7 +5,7 @@ import { guess, profile, SOFT } from '../src/render/litCols.ts';
 
 const K = Uint8Array.from([0, 1, 2, 2 | SOFT]), AIR = 0, STONE = 1, WATER = 2, LEAF = 3;
 /** один столбец снизу вверх: [блок, свет неба] */
-const column = (cells: [number, number][], lit = true) => { const out = new Uint8Array(4); profile(cells.length - 1, 0, y => [cells[y][0]], y => [cells[y][1] << 4], lit, K, out, 0, 1); return (h: number) => guess(out, 0, h + 1); }; // h + 1 — от дна мира, как в шейдере
+const column = (cells: [number, number][], lit = true) => { const out = new Uint8Array(4); profile(cells.length - 1, 0, y => [cells[y][0]], y => [cells[y][1] << 4], lit, K, out, [0]); return (h: number) => guess(out, 0, h + 1); }; // h + 1 — от дна мира, как в шейдере
 const rows = (n: number, b: number, l: number) => Array.from({ length: n }, (): [number, number] => [b, l]);
 
 test('под кроной над обрывом — тень, а не чернота', () => {

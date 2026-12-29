@@ -8,7 +8,7 @@ import { SLAB, ck, ckXZ } from '../core/world/world.ts';
 import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
-import { chunkMeshes, slabCache, wakeCells, type Sea } from './chunks.ts';
+import { chunkMeshes, lands, stands, slabCache, wakeCells, type Sea } from './chunks.ts';
 import { live } from './texarr.ts';
 import { idle, laden, lay, onLost, regions, ship, strip, type Slot } from './ground.ts';
 import { me } from '../client/item/item.ts';
@@ -90,7 +90,7 @@ function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
   for (const want of on && sunOn() ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; if (on && (on[p.s[j]] ? 1 : 0) !== want) continue;
       for (let i = p.q[j] * 3, e = p.q[j + 1] * 3; i < e; i += 3, k++) { const o = k * 16 + 12, q = k * 3; M[o] = ps[i]; M[o + 1] = ps[i + 1]; M[o + 2] = ps[i + 2]; if (col) { ic[q] = col[i]; ic[q + 1] = col[i + 1]; ic[q + 2] = col[i + 2]; } } }
     if (want) seen = k; }
-  m.count = seen; m.instanceMatrix.needsUpdate = true; if (ic) m.instanceColor!.needsUpdate = true;
+  m.count = seen; m.userData.none = !k; m.visible = !!k && m.userData.on !== false; /* рисовать нечего — и не обходим */ m.instanceMatrix.needsUpdate = true; if (ic) m.instanceColor!.needsUpdate = true;
   m.onBeforeShadow = () => { m.count = k; }; m.onAfterShadow = () => { m.count = seen; };
 }
 
@@ -155,7 +155,7 @@ let near: [number, number][] = [];
 export function compose() {
   const p = cam.position, X = Math.floor(p.x + .5) >> 4, Y = Math.floor(Math.floor(p.y + .5) / SLAB), Z = Math.floor(p.z + .5) >> 4, sea: [Slot, Sea][][] = [], shade = renderer.shadowMap.needsUpdate && sunOn(); for (const r of regions.values()) { r.draw.n = r.draw.total = r.shade.n = r.shade.total = 0; }
   near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64 - .5, z = v.z * 64 - .5; /* полблока: блок стоит серединой на целом числе. Без этого у стыка ближним считался чужой кусок, и сквозь лёд шла тёмная полоса */ near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
-  const run = (k: number) => { const v = views.get(k)!; for (const m of chunkMeshes.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
+  const run = (k: number) => { const v = views.get(k)!; for (const m of lands.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || m.userData.raw) continue; if (m.userData.tc) { if (m.visible && v.vis) for (const e of m.userData.sea as Sea[]) if (e.seen && (v.vis === 1 || v.part![e.s])) (sea[Math.abs(e.x - X) + Math.abs(e.y - Y) + Math.abs(e.z - Z)] ??= []).push([s, e]); continue; } const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
       if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue; if (v.vis === 1) { strip(s.r.draw, n, base); continue; }
       const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(s.r.draw, run[j + 2], base + run[j + 1]); } };
   for (const [, k] of near) run(k); for (let i = sea.length - 1; i >= 0; i--) for (const [s, e] of sea[i] ?? []) strip(s.r.draw, e.seen * 6, (s.q + e.q) * 6);
@@ -193,8 +193,8 @@ export function cull(whole = false) {
   thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot);
   for (const [c, on] of later) { if (laden()) break; later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   frame(whole); const shade = renderer.shadowMap.needsUpdate; // тень бросает и то, что за краем
-  for (const [c, v] of views) for (const m of chunkMeshes.get(c) ?? []) if (whole) m.visible = m.userData.on ?? m.visible; else if (!v.vis && !shade && !m.userData.slot) m.visible = false; // копии моделей — сами по себе, общим сеткам хватит v.vis
+  for (const [c, g] of stands) g.visible = whole || shade || !!views.get(c)?.vis; // копии моделей; общим сеткам хватит v.vis
   const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
-  live.clear(); for (const [c, v] of views) if (v.vis) for (const m of chunkMeshes.get(c) ?? []) if (m.visible && m.userData.anims) for (const t of m.userData.anims) live.add(t);
+  live.clear(); for (const [c, v] of views) if (v.vis) for (const m of lands.get(c) ?? []) if (m.visible && m.userData.anims) for (const t of m.userData.anims) live.add(t);
   cullStats.ms = performance.now() - t0;
 }
