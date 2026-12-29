@@ -144,7 +144,9 @@ export class Density {
   /** шум по имени в одной точке */ point(name: string, x: number, y: number, z: number) { return at(this.noise(name), x, y, z); }
 
   /** посчитать часть формулы на объёме. Числа живут до reset() */
-  sample(root: Json, v: Volume) { return get(this.node(root), v, this.arena); }
+  sample(root: Json, v: Volume) { let n = this.tops.get(root); if (!n) { n = this.node(root); n.uses++; /* спросят ещё: числа помнить */ this.tops.set(root, n); } return get(n, v, this.arena); }
+  /** части, которые спрашивают снаружи: ключ — сам объект, а не его текст */ private tops = new Map<Json, Node>();
+  /** часть — выбор по высоте: от и до (не включая); нет — null */ heights(part: string): [number, number] | null { const o = this.json.get('density_function/' + bare(part)); return o?.type && bare(o.type) === 'range_choice' && typeof o.input === 'string' && bare(o.input) === 'y' ? [o.min_inclusive, o.max_exclusive] : null; }
   value(root: Json, x: number, y: number, z: number) { return this.sample(root, volume(1, 1, 1, x, y, z))[0]; }
   /** чанк посчитан: память — следующему */
   reset() { this.arena.reset(); }
