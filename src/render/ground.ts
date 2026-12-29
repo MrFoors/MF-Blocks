@@ -48,9 +48,9 @@ function make(gl: WebGL2RenderingContext, elem: boolean) {
   const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(vao); return b;
 }
 /** байт на грань в каждом буфере */ const BYTES = [...KIND.map(([, items, size]) => 4 * items * size), 24];
-/** НАБОРЫ ПРО ЗАПАС. В пути участки всё время то заводятся, то уходят, и каждый раз видеокарта получала до 6,5 МБ новых буферов: браузер их ещё и забивает нулями. Ушедший участок оставляет свои следующему; держим не больше SPARE граней (40 МБ) */
-const spare: { cap: number, bufs: WebGLBuffer[] }[] = [], SPARE = 6 << 16;
-/** в запасе есть набор побольше (до четырёх раз) — берём его: и новый не нужен, и расти реже */ const roomy = (cap: number) => { let b = Infinity; for (const s of spare) if (s.cap >= cap && s.cap <= cap * 4) b = Math.min(b, s.cap); return b < Infinity ? b : cap; };
+/** НАБОРЫ ПРО ЗАПАС. В пути участки всё время то заводятся, то уходят, и каждый раз видеокарта получала до 6,5 МБ новых буферов: браузер их ещё и забивает нулями. Ушедший участок оставляет свои следующему; держим не больше SPARE граней (91 МБ). Было 40: в полёте игра выбрасывала набор и тут же просила такой же — 16 раз в минуту по 6,5 МБ (замер 2026-12-29); пик памяти от большего запаса не вырос */
+const spare: { cap: number, bufs: WebGLBuffer[] }[] = [], SPARE = 14 << 16;
+/** в запасе есть набор побольше (до двух раз) — берём его: и новый не нужен, и расти реже */ const roomy = (cap: number) => { let b = Infinity; for (const s of spare) if (s.cap >= cap && s.cap <= cap * 2) b = Math.min(b, s.cap); return b < Infinity ? b : cap; };
 function claim(gl: WebGL2RenderingContext, cap: number) {
   const i = spare.findIndex(s => s.cap === cap); if (i >= 0) return spare.splice(i, 1)[0].bufs; sent.fresh += cap * 104;
   return BYTES.map((b, i) => { const o = make(gl, i === 4); gl.bindBuffer(gl.COPY_WRITE_BUFFER, o); gl.bufferData(gl.COPY_WRITE_BUFFER, cap * b, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); return o; });
