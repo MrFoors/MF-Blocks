@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Endless } from '../src/core/worldgen/endless.ts';
 import { used, W, without } from '../src/core/worldgen/fast.ts';
+import { R } from '../src/core/worldgen/rust.ts';
 import { gameFile } from './worldgenData.ts';
 
 const load = () => Endless.load(20261225n, gameFile).catch(e => { console.error(String(e)); return null; });
 const sum = (r: any) => createHash('md5').update(JSON.stringify([r.pal, r.data, r.area])).digest('hex');
 test('участки земли — те же, что прежним кодом; память занята один раз', async t => {
-  const a = await load(); if (!a) return t.skip('нет сети'); assert.ok(W, 'модуль запустился'); const at = [[3, -2], [4, -2], [-20, 31], [90, 7]];
+  const a = await load(); if (!a) return t.skip('нет сети'); assert.ok(W && R, 'модули запустились'); const at = [[3, -2], [4, -2], [-20, 31], [90, 7]];
   const fast: string[] = []; for (const [x, z] of at) fast.push(sum(await a.tile(x, z)));
   const was = used(); for (let i = 0; i < 4; i++) await a.tile(200 + i * 9, i * 5); assert.ok(used() < 60e6, `память выросла: ${was} → ${used()}`); console.log('занято, МБ', (used() / 1e6).toFixed(1));
   const b = (await load())!; let off = false; const slow = (x: number, z: number) => without(async () => { const r = await b.tile(x, z); off = W === null; return sum(r); });

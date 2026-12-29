@@ -1,0 +1,118 @@
+// Создание земли на Rust: насыпи под постройками (beard.ts) и вода под землёй (aquifer.ts) — те же действия и округления, что там, клетка в клетку.
+// Без сборки игры не нужен: готовый модуль лежит в land.wasm.ts. Поменял — собери заново: bash tools/land-wasm.sh. Сверка: tests/worldgen-fast.test.ts, bench/land.ts
+// Числа чанка JS кладёт в P, ответ забирает из IDS и MARKS. Что считается редко и требует формул мира (уровень водоёма, перегородка), спрашиваем у JS
+#![no_std]
+#![allow(static_mut_refs)]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { core::arch::wasm32::unreachable() }
+
+/** клеток в чанке: 16 × 16 × 384 */ const CELLS: usize = 98304;
+/** ячеек водоёмов: 3 × 3 по горизонтали, с запасом по высоте */ const PONDS: usize = 1024;
+static mut P: [f32; CELLS] = [0.; CELLS]; // плотность: (z · 16 + x) · высота + h
+static mut SUM: [f32; CELLS] = [0.; CELLS]; // добавка от построек
+static mut IDS: [u16; CELLS] = [0; CELLS]; // блоки: h << 8 | z << 4 | x
+static mut MARKS: [u32; CELLS] = [0; CELLS]; // жидкость, что потечёт
+static mut KERNEL: [f32; 13824] = [0.; 13824];
+static mut AT: [i32; PONDS * 3] = [0; PONDS * 3]; // центры ячеек
+static mut KNOWN: [u8; PONDS] = [0; PONDS]; // 1 — центр известен, 2 — и уровень
+static mut LEVEL: [i32; PONDS] = [0; PONDS];
+static mut KIND: [i32; PONDS] = [0; PONDS];
+
+#[link(wasm_import_module = "env")]
+extern "C" { fn place(i: i32, gx: i32, gy: i32, gz: i32); fn decide(i: i32); fn wall(x: i32, y: i32, z: i32) -> f64; }
+
+#[no_mangle] pub extern "C" fn p() -> *const f32 { unsafe { P.as_ptr() } }
+#[no_mangle] pub extern "C" fn ids() -> *const u16 { unsafe { IDS.as_ptr() } }
+#[no_mangle] pub extern "C" fn marks() -> *const u32 { unsafe { MARKS.as_ptr() } }
+#[no_mangle] pub extern "C" fn kernel() -> *const f32 { unsafe { KERNEL.as_ptr() } }
+#[no_mangle] pub extern "C" fn at() -> *const i32 { unsafe { AT.as_ptr() } }
+#[no_mangle] pub extern "C" fn level() -> *const i32 { unsafe { LEVEL.as_ptr() } }
+#[no_mangle] pub extern "C" fn kind() -> *const i32 { unsafe { KIND.as_ptr() } }
+
+// ─── НАСЫПИ (beardify) ───
+struct Land { x: i32, min: i32, z: i32, h: i32 }
+static mut L: Land = Land { x: 0, min: 0, z: 0, h: 0 };
+/** чей чанк; добавка — с нуля */
+#[no_mangle] pub unsafe extern "C" fn begin(x: i32, min: i32, z: i32, h: i32) { L = Land { x, min, z, h }; SUM[..(h * 256) as usize].fill(0.); }
+#[inline(always)] fn sqrt(v: f32) -> f32 { core::arch::wasm32::f32x4_extract_lane::<0>(core::arch::wasm32::f32x4_sqrt(core::arch::wasm32::f32x4_splat(v))) }
+/** Mth.fastInvSqrt */
+#[inline(always)] fn inv(x: f64) -> f64 { let v = f64::from_bits(0x5fe6eb50c7b537aa_u64.wrapping_sub(x.to_bits() >> 1)); v * (1.5 - 0.5 * x * v * v) }
+#[inline(always)] unsafe fn push(dx: i32, dy: i32, dz: i32, up: i32) -> f32 {
+    let y = up as f64 + 0.5; let q = ((dx * dx) as f64 + y * y + (dz * dz) as f64) as f32 / 2.; let v = (-y * (inv(q as f64) as f32) as f64) as f32 / 2.;
+    v * *KERNEL.get_unchecked((((dz + 12) * 24 + dx + 12) * 24 + dy + 12) as usize)
+}
+#[inline(always)] unsafe fn add(i: i32, v: f32) { *SUM.get_unchecked_mut(i as usize) += v; }
+#[no_mangle] pub unsafe extern "C" fn each(x0: i32, z0: i32, x1: i32, z1: i32, floor: i32, k: f32, solid: i32) {
+    let Land { x: ox, min, z: oz, h } = L;
+    for z in 0.max(z0 - 12 - oz)..=15.min(z1 + 11 - oz) { for x in 0.max(x0 - 12 - ox)..=15.min(x1 + 11 - ox) {
+        let (dx, dz) = if solid != 0 { (0.max(x0 - ox - x).max(ox + x - x1), 0.max(z0 - oz - z).max(oz + z - z1)) } else { (ox + x - x0, oz + z - z0) };
+        if dx >= 12 || dz >= 12 { continue; } let col = (z * 16 + x) * h;
+        for y in 0.max(floor - 12 - min)..=(h - 1).min(floor + 11 - min) { let dy = min + y - floor; add(col + y, push(dx, dy, dz, dy) * k); }
+    } }
+}
+#[inline(always)] fn off(a: i32, b: i32, v: i32) -> i32 { 0.max(a - v).max(v - b) }
+#[inline(always)] unsafe fn soft(i: i32, dx: f64, dy: f64, dz: f64, k: f32) { let far = (dx * dx + dy * dy + dz * dz) as f32; if far < 36. { add(i, (1. - sqrt(far) / 6.) * k); } }
+#[no_mangle] pub unsafe extern "C" fn bury(x0: i32, z0: i32, x1: i32, z1: i32, floor: i32) {
+    let Land { x: ox, min, z: oz, h } = L;
+    for z in 0.max(z0 - 5 - oz)..=15.min(z1 + 5 - oz) { for x in 0.max(x0 - 5 - ox)..=15.min(x1 + 5 - ox) { let (dx, dz, col) = (off(x0, x1, ox + x), off(z0, z1, oz + z), (z * 16 + x) * h);
+        for y in 0.max(floor - 11 - min)..=(h - 1).min(floor + 11 - min) { soft(col + y, dx as f64, (min + y - floor) as f64 / 2., dz as f64, 1.); } } }
+}
+#[no_mangle] pub unsafe extern "C" fn cave(x0: i32, z0: i32, x1: i32, z1: i32, floor: i32, top: i32, k: f32) {
+    let Land { x: ox, min, z: oz, h } = L;
+    for z in 0.max(z0 - 11 - oz)..=15.min(z1 + 11 - oz) { for x in 0.max(x0 - 11 - ox)..=15.min(x1 + 11 - ox) { let (dx, dz, col) = (off(x0, x1, ox + x), off(z0, z1, oz + z), (z * 16 + x) * h);
+        for y in 0.max(floor - 11 - min)..=(h - 1).min(top + 11 - min) { let v = min + y; add(col + y, push(dx, off(floor, top, v), dz, v - floor) * k); } } }
+}
+#[no_mangle] pub unsafe extern "C" fn wrap(x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, k: f32) {
+    let Land { x: ox, min, z: oz, h } = L;
+    for z in 0.max(z0 - 11 - oz)..=15.min(z1 + 11 - oz) { for x in 0.max(x0 - 11 - ox)..=15.min(x1 + 11 - ox) { let (dx, dz, col) = (off(x0, x1, ox + x) as f64 / 2., off(z0, z1, oz + z) as f64 / 2., (z * 16 + x) * h);
+        for y in 0.max(y0 - 11 - min)..=(h - 1).min(y1 + 11 - min) { soft(col + y, dx, off(y0, y1, min + y) as f64 / 2., dz, k); } } }
+}
+/** добавку — к плотности: одним разом в конце, от порядка зависит последний знак */
+#[no_mangle] pub unsafe extern "C" fn end() { for i in 0..(L.h * 256) as usize { if SUM[i] != 0. { P[i] += SUM[i]; } } }
+
+// ─── ВОДА (Aquifer) ───
+const STONE: i32 = 0; const AIR: i32 = 1; const WATER: i32 = 2; const LAVA: i32 = 3; const DEEP: i32 = -54; const FLOW: f64 = 1. - 44. / 25.; const FAR: i32 = i32::MAX;
+#[derive(Clone, Copy, PartialEq)] struct Fluid { level: i32, kind: i32 }
+impl Fluid { #[inline(always)] fn at(self, y: i32) -> i32 { if y < self.level { self.kind } else { AIR } } }
+#[inline(always)] fn near(a: i32, b: i32) -> f64 { 1. - (b as f64 - a as f64) / 25. }
+struct Aquifer { gx: i32, gy: i32, gz: i32, high: i32, sea: i32, group: i32, cx: i32, cz: i32, near: [i32; 12], flat: [i32; 12], up: [i32; 12], wall: f64, flows: bool }
+static mut A: Aquifer = Aquifer { gx: 0, gy: 0, gz: 0, high: 0, sea: 0, group: -1, cx: 0, cz: 0, near: [0; 12], flat: [0; 12], up: [0; 12], wall: f64::NAN, flows: false };
+/** новый чанк: gx, gy, gz — первая ячейка, high — выше только воздух и море */
+#[no_mangle] pub unsafe extern "C" fn water(gx: i32, gy: i32, gz: i32, high: i32, sea: i32) { A.gx = gx; A.gy = gy; A.gz = gz; A.high = high; A.sea = sea; A.group = -1; KNOWN.fill(0); }
+#[inline(always)] unsafe fn global(y: i32) -> Fluid { if y < DEEP { Fluid { level: DEEP, kind: LAVA } } else { Fluid { level: A.sea, kind: WATER } } }
+#[inline(always)] unsafe fn fluid(i: i32) -> Fluid { let i = i as usize; if KNOWN[i] < 2 { decide(i as i32); KNOWN[i] = 2; } Fluid { level: LEVEL[i], kind: KIND[i] } }
+/** сколько камня между двумя водоёмами: больше всего — посередине между уровнями */
+unsafe fn pressure(x: i32, y: i32, z: i32, a: Fluid, b: Fluid) -> f64 {
+    let (p, q) = (a.at(y), b.at(y)); if p == LAVA && q == WATER || p == WATER && q == LAVA { return 2.; } let gap = (a.level as f64 - b.level as f64).abs(); if gap == 0. { return 0.; }
+    let above = y as f64 + 0.5 - 0.5 * (a.level as f64 + b.level as f64); let inside = gap / 2. - above.abs(); let c = if above > 0. { inside } else { 3. + inside };
+    let g = if above > 0. { if c > 0. { c / 1.5 } else { c / 2.5 } } else if c > 0. { c / 3. } else { c / 10. };
+    if g < -2. || g > 2. { return 2. * g; } if A.wall.is_nan() { A.wall = wall(x, y, z); } 2. * (A.wall + g)
+}
+/** соседние ячейки — одни и те же у клеток столбика подряд, расстояние по горизонтали — тоже */
+#[cold] unsafe fn gather(g: i32, gx: i32, gy: i32, gz: i32, x: i32, z: i32) {
+    if g != A.group { let mut n = 0; for a in 0..=1 { for b in -1..=1 { for c in 0..=1 { let i = ((gy + b) * 3 + gz + c) * 3 + gx + a; if KNOWN[i as usize] == 0 { place(i, gx + a + A.gx, gy + b + A.gy, gz + c + A.gz); KNOWN[i as usize] = 1; } A.near[n] = i; n += 1; } } } A.group = g; }
+    A.cx = x; A.cz = z; for n in 0..12 { let o = A.near[n] as usize * 3; let (dx, dz) = (AT[o] - x, AT[o + 2] - z); A.flat[n] = dx * dx + dz * dz; A.up[n] = AT[o + 1]; }
+}
+unsafe fn cell(x: i32, y: i32, z: i32, density: f64) -> i32 {
+    A.flows = false; if density > 0. { return STONE; } let all = global(y); if y > A.high { return all.at(y); } if all.at(y) == LAVA { return LAVA; }
+    let (gx, gy, gz) = ((x - 5 >> 4) - A.gx, (y + 1).div_euclid(12) - A.gy, (z - 5 >> 4) - A.gz); let g = (gy * 3 + gz) * 3 + gx; if g != A.group || x != A.cx || z != A.cz { gather(g, gx, gy, gz, x, z); }
+    let (mut d1, mut d2, mut d3, mut d4, mut i1, mut i2, mut i3, mut i4) = (FAR, FAR, FAR, FAR, 0, 0, 0, 0);
+    for n in 0..12 { let dy = A.up[n] - y; let q = A.flat[n] + dy * dy; if q > d4 { continue; } let i = A.near[n];
+        if d1 >= q { i4 = i3; i3 = i2; i2 = i1; i1 = i; d4 = d3; d3 = d2; d2 = d1; d1 = q; } else if d2 >= q { i4 = i3; i3 = i2; i2 = i; d4 = d3; d3 = d2; d2 = q; } else if d3 >= q { i4 = i3; i3 = i; d4 = d3; d3 = q; } else { i4 = i; d4 = q; } }
+    let s1 = fluid(i1); let n12 = near(d1, d2); let here = s1.at(y);
+    if n12 <= 0. { A.flows = n12 >= FLOW && s1 != fluid(i2); return here; }
+    if here == WATER && global(y - 1).at(y - 1) == LAVA { A.flows = true; return here; }
+    A.wall = f64::NAN; let s2 = fluid(i2); if density + n12 * pressure(x, y, z, s1, s2) > 0. { return STONE; }
+    let s3 = fluid(i3); let (n13, n23) = (near(d1, d3), near(d2, d3)); if n13 > 0. && density + n12 * n13 * pressure(x, y, z, s1, s3) > 0. { return STONE; } if n23 > 0. && density + n12 * n23 * pressure(x, y, z, s2, s3) > 0. { return STONE; }
+    A.flows = s1 != s2 || n23 >= FLOW && s2 != s3 || n13 >= FLOW && s1 != s3 || n13 >= FLOW && near(d1, d4) >= FLOW && s1 != fluid(i4); here
+}
+/** одна клетка: что в ней, +4 — потечёт */
+#[no_mangle] pub unsafe extern "C" fn one(x: i32, y: i32, z: i32, density: f64) -> i32 { let r = cell(x, y, z, density); r | (A.flows as i32) << 2 }
+/** весь чанк: блоки — в IDS, номера клеток, где жидкость потечёт, — в MARKS; сколько их */
+#[no_mangle] pub unsafe extern "C" fn fill(stone: i32, sea: i32, lava: i32) -> i32 {
+    let Land { x: ox, min, z: oz, h } = L; let id = [stone as u16, 0, sea as u16, lava as u16]; let mut n = 0;
+    for z in 0..16 { for x in 0..16 { let col = (z * 16 + x) * h; for y in (0..h).rev() {
+        let d = *P.get_unchecked((col + y) as usize); let i = y << 8 | z << 4 | x; let r = if d > 0. { STONE } else { cell(ox + x, min + y, oz + z, d as f64) }; *IDS.get_unchecked_mut(i as usize) = id[r as usize & 3];
+        if r != STONE && r != AIR && A.flows { MARKS[n] = i as u32; n += 1; } } } }
+    n as i32
+}
