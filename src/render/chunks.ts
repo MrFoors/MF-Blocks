@@ -352,11 +352,11 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
     if (kd) for (let j = 0; j < ps.length; j += 3) { const bc = biomeRGB(kd, ps[j], ps[j + 1], ps[j + 2]); m.setColorAt(j / 3, tcol.setRGB(bc[0] / (mcl.r || 1), bc[1] / (mcl.g || 1), bc[2] / (mcl.b || 1))); } // трава и папоротник — множитель к цвету материала
     m.userData.part = partOf(instAt.get(id)!); m.userData.ps = ps;
     m.computeBoundingSphere(); raw(m); m.castShadow = casts(m); m.receiveShadow = true;
-    m.userData.still = true; scene.add(m); list.push(m);
+    m.userData.still = true; standOf(k).add(m); list.push(m);
   }
-  if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { scene.remove(m); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
-    const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.over = was!.over.filter(o => o.cells.size); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
-  chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys, !!had);
+  if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as unknown as THREE.InstancedMesh).dispose(); } else lift(m); };
+    const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); keepMeshes(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.over = was!.over.filter(o => o.cells.size); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
+  keepMeshes(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys, !!had);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
 const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number, /** в памяти клетки уже новее, чем в сетках: склеить целиком (правка рукой всё же ляжет заплаткой) */ redo?: boolean }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
@@ -411,7 +411,7 @@ function turned(e: Sea, dx: number, dy: number, dz: number, B: number[]) {
   if (dx && dy && dz) return false; const way = Math.max(Math.abs(B[0] - x), Math.abs(B[1] - y), Math.abs(B[2] - z)); return way > 0 && (e.by || way >= Math.max(Math.abs(dx) * 2, Math.abs(dz) * 2, Math.abs(dy)));
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
-export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { scene.remove(m); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
+export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); lands.delete(k); joined.delete(k); gone1(k); if (gone) { stands.get(k)?.removeFromParent(); stands.delete(k); } const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position; x0 -= .5; z0 -= .5; // блок стоит серединой на целом числе
@@ -419,14 +419,22 @@ function boxDist(x0: number, z0: number, s: number) { const p = cam.position; x0
 }
 export const far = (k: number, pad: number) => dist() > 0 && chunkDist(k) > dist() + pad;
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
-export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; }; // замер скорости: без травы и цветов
+export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; lodKey = ''; }; // замер скорости: без травы и цветов
+/** Копии моделей (ступеньки, заборы, сундуки) — группой на кусок. В шахтах и пещерах их больше двух тысяч, почти все не видны, а three.js и мы обходили каждую по несколько раз за кадр: теперь кусок пропускается целиком (cull.ts) */
+export const stands = new Map<number, THREE.Group>();
+function standOf(k: number) { let g = stands.get(k); if (!g) { stands.set(k, g = new THREE.Group()); g.name = 'куски'; g.userData.still = true; g.matrixAutoUpdate = false; scene.add(g); } return g; }
+/** сетки куска без копий моделей — для того, что делается каждый кадр */ export const lands = new Map<number, THREE.Mesh[]>();
+function keepMeshes(k: number, l: THREE.Mesh[]) { chunkMeshes.set(k, l); lands.set(k, l.filter(m => !inst1(m))); lodKey = ''; }
+let lodKey = '', lodN = 0; const lodAt = new THREE.Vector3(Infinity);
 export function lod() {
+  // расстояния за кадр почти не меняются: считаем, когда камера ушла на полблока, сменились сетки или настройка, и раз в восемь кадров — на всякий случай
+  const now = [gfx.leaves, gfx.deco, dist(), world.chunks.size].join(); if (now === lodKey && lodAt.distanceToSquared(cam.position) < .25 && ++lodN < 8) return; lodKey = now; lodAt.copy(cam.position); lodN = 0;
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
     const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR);
     for (const m of l) { const tw = m.userData.twig;
       // веточки «рядом»: четверть куска ближе TWIG (своя листва — LUSH); к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
-      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH) : on; }
+      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH) : on; if (m.userData.none) m.visible = false; }
   }
 }

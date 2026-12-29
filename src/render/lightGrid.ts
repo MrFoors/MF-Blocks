@@ -9,7 +9,7 @@ import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { SOLO } from '../client/state.ts';
 import { early, lit, litColor } from './lit.ts';
-import { profile, SOFT } from './litCols.ts';
+import { cellsOf, profile, SOFT } from './litCols.ts';
 import { bench, cam, controls, dist, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), buf = new Uint16Array(B * B * B);
@@ -76,22 +76,20 @@ function window(c: number[], from: number[] | null) { // все коробки �
 const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = new THREE.DataTexture(cols, CW, CW), /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
 const slot = (x: number, z: number) => (x & 7) << 3 | z & 7; let colAt = '', colT = 0;
 const one = new Uint8Array(4096 * 4);
-function scan(c: { layers: Map<number, Uint16Array> }, cx: number, cz: number, out: Uint8Array, from?: number, to?: number) {
-  if (kinds.length < world.pal.length) learn(); let top = world.min - 1; for (const y of c.layers.keys()) if (y > top) top = y;
-  profile(top, world.min, y => c.layers.get(y), y => copy.layer(cx, cz, y), copy.has(cx, cz), kinds, out, from, to);
+/** столбцы куска — заново: who — какие (места в слое) */
+function scan(k: number, who: ArrayLike<number>) {
+  const c = world.chunks.get(k)!, [cx, cz] = ckXZ(k); if (kinds.length < world.pal.length) learn(); let top = world.min - 1; for (const y of c.layers.keys()) if (y > top) top = y;
+  profile(top, world.min, y => c.layers.get(y), y => copy.layer(cx, cz, y), copy.has(cx, cz), kinds, one, who);
+  const p = new Uint32Array(cols.buffer), q = new Uint32Array(one.buffer), at = (cz & 7) * 64 * CW + (cx & 7) * 64; for (let i = 0; i < who.length; i++) p[at + (who[i] >> 6) * CW + (who[i] & 63)] = q[i]; colPut.add(slot(cx, cz));
 }
-/** в этих кусках сменился свет: тень под навесами — заново, но не чаще раза в полсекунды */ const colLate = new Map<number, number>();
+const EVERY = Uint16Array.from({ length: 4096 }, (_, i) => i);
+/** в этих кусках сменился свет: тень под навесами — заново, когда свет уляжется (0,6 с тишины, но не дольше 3 с): новой земле он приходит в несколько приёмов. Кусок → когда, крайний срок, какие клетки 16×16 (маска): считаем только их */ const colLate = new Map<number, [number, number, number]>();
 function columns(k: number) {
-  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); one.fill(0); if (c) scan(c, cx, cz, one);
-  for (let z = 0; z < 64; z++) cols.set(one.subarray(z * 256, z * 256 + 256), (((cz & 7) * 64 + z) * CW + (cx & 7) * 64) * 4);
-  colPut.add(slot(cx, cz));
+  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); if (c) return scan(k, EVERY);
+  for (let z = 0; z < 64; z++) cols.fill(0, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64) * 4, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64 + 64) * 4); colPut.add(slot(cx, cz));
 }
-/** поменялся блок — пересчитать один столбец, а не 4096 */
-const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>();
-function column(k: number, i: number) {
-  const [cx, cz] = ckXZ(k), c = world.chunks.get(k); if (!c || owner.get(slot(cx, cz)) !== k) return; scan(c, cx, cz, one, i, i + 1);
-  cols.set(one.subarray(0, 4), (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4); colPut.add(slot(cx, cz));
-}
+/** поменялись блоки — пересчитать их столбцы, а не 4096 */
+const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>(), mine = (k: number) => { const [x, z] = ckXZ(k); return world.chunks.has(k) && owner.get(slot(x, z)) === k; };
 early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const [i, [x, y, z]] of hot) if ((todo[i] || fresh.has(i)) && inside(x, y, z)) { if (todo[i]) { todo[i] = 0; left--; } putNow(x, y, z); } hot.clear(); }); // сломал — свет в том же кадре; много сразу — как обычно, понемногу
 /** записать участок картинки столбцов; вся (1 МБ) — только в первый раз */
 function colSend(s: number) {
@@ -102,8 +100,8 @@ function colSend(s: number) {
 function colStep(now: number) { // кусок-два за кадр
   const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
   if (at !== colAt) { colAt = at; for (let x = cx - 4; x < cx + 4; x++) for (let z = cz - 4; z < cz + 4; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
-  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k)) for (const i of s) column(k, i); } colOne.clear();
-  for (const [k, t] of colLate) if (now > t) { colLate.delete(k); colTodo.add(k); }
+  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k) && mine(k)) scan(k, [...s]); } colOne.clear();
+  for (const [k, [t, end, mask]] of colLate) if (now > t || now > end) { colLate.delete(k); if (mine(k) && !colTodo.has(k)) { scan(k, mask === 65535 ? EVERY : cellsOf(mask)); break; } }
   let n = 0; for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - 4 || x >= cx + 4 || z < cz - 4 || z >= cz + 4) continue; columns(k); if (++n > 1) break; }
   if (!colPut.size) return; if (colPut.size > 16 || !(renderer.properties.get(colTex) as any).__webglTexture || (renderer.properties.get(colTex) as any).__version !== colTex.version) { if (now - colT > 200) { colT = now; colTex.needsUpdate = true; colPut.clear(); } } else { for (const s of colPut) colSend(s); colPut.clear(); }
 }
@@ -111,7 +109,7 @@ function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 
 
 world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); if (NW) hot.set(cell(x >> 4, y >> 4, z >> 4), [x >> 4, y >> 4, z >> 4]); } else if (shades(a) !== shades(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); for (let i = 0; i < 64; i++) colPut.add(i); } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
 coreHooks.light = (e: Sent) => {
-  if (!on) return; copy.apply(e); got = true; const now = performance.now() + 500; if (e.all) { owner.clear(); colAt = ''; } else for (const [cx, cz, , q] of e.list) { const k = ck(cx, cz); if (q === -1) { colTodo.add(k); colLate.delete(k); } else if (q >= 0 && !colLate.has(k)) colLate.set(k, now); }
+  if (!on) return; copy.apply(e); got = true; const now = performance.now(); if (e.all) { owner.clear(); colAt = ''; } else for (const [cx, cz, , q] of e.list) { if (q === -2) continue; const k = ck(cx, cz), bit = q < 0 ? 65535 : 1 << q, l = colLate.get(k); if (l) { l[0] = now + 600; l[2] |= bit; } else colLate.set(k, [now + 600, now + 3000, bit]); }
   if (e.all) { if (mid) window(mid, null); return; }
   for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
 };
