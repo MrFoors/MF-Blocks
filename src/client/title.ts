@@ -2,7 +2,7 @@
 // Чего у нас нет — серые кнопки. Экраны меню — записи истории браузера: «Назад» на Android закрывает верхний, а с самого меню выходит из приложения
 import './title.css';
 import * as mc from '../core/assets/mc.ts';
-import { gfx } from '../render/gfx.ts';
+import { gfx, saveGfx } from '../render/gfx.ts';
 import { soloList, st, store } from './state.ts';
 import { logo, scenery } from './titleArt.ts';
 import { $, t, version } from './text.ts';
@@ -10,10 +10,11 @@ import { G, makeDark } from './ui/dark.ts';
 import { loadFont } from './ui/font.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
-import { dropWorld, going, goTo, makeWorld } from './worlds.ts';
+import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
+import { going, goTo } from './worlds.ts';
 
 const main = document.createElement('div'); main.id = 'main'; main.className = 'raw'; const bg = document.createElement('div'); bg.className = 'bg'; const face = document.createElement('div');
-const worlds = $('solo'), set = $('set'); main.append(bg, face, worlds, set); document.body.append(main);
+const worlds = savesEl, set = $('set'); main.append(bg, face, worlds, set); document.body.append(main);
 const LOGO = logo(), splash = Math.random();
 
 // ─── КАКОЙ ЭКРАН ОТКРЫТ ──────────────────────────────────────────────────
@@ -34,8 +35,8 @@ const theme = () => { document.documentElement.classList.toggle('light', !st.dar
 
 // ─── САМО МЕНЮ ───────────────────────────────────────────────────────────
 function draw() {
-  const [a] = path(); worlds.hidden = a !== 'worlds'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
-  if (a === 'worlds') return list(), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
+  const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
+  if (a && a !== 'set') return drawSaves(saves), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
   const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 196) * D)) / D, H = innerHeight / S, W = innerWidth / S; // точка интерфейса — целое число точек экрана: иначе на кнопках швы
   const lw = Math.min(256, W - 20), lh = lw * 66 / 428, y0 = Math.max(lh + 20, Math.min(H / 4 + 48, H - 136)), ly = Math.max(6, Math.min(30, (y0 - lh) / 2)), row = (n: number) => y0 + n * 24;
   main.style.setProperty('--s', String(S)); main.style.setProperty('--f', String(Math.max(1.25, S * .75)));
@@ -51,21 +52,10 @@ function draw() {
 /** уходим: экран загрузки поверх меню до самой перезагрузки */
 const leave = (query: string) => { $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
-  if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else push(id); };
+  if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
 
 // ─── МИРЫ ────────────────────────────────────────────────────────────────
-function list() {
-  worlds.innerHTML = `<div id="soloBox"><div class="ph"><b>${esc(N('menu.singleplayer', t('tiOne')))}</b><button data-x aria-label="close">✕</button></div>
-    ${soloList().map(w => `<div class="pr" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size ? `${w.size}×${w.size} · ` : ''}${new Date(w.t).toLocaleString()}</small><small class="seed">${esc(t('soloSeed'))} ${esc(w.seed)}</small></div><button class="del" aria-label="delete">🗑</button></div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
-    <button data-new>＋ ${esc(t('soloNew'))}</button></div>`;
-}
-worlds.onclick = async e => {
-  const b = e.target as HTMLElement, w = soloList().find(x => x.id === b.closest<HTMLElement>('[data-id]')?.dataset.id);
-  if (b === worlds || b.closest('[data-x]')) up();
-  else if (b.closest('[data-new]')) { const name = prompt(t('soloQ'), `${t('soloNew')} ${soloList().length + 1}`)?.trim(); if (!name) return; const seed = prompt(t('soloSeedQ'), ''); if (seed !== null) leave('?world=' + makeWorld(name, seed).id); }
-  else if (w && b.closest('.del')) { if (confirm(t('soloDel').replace('%', w.name))) { await dropWorld(w); draw(); } }
-  else if (w) leave('?world=' + w.id);
-};
+const saves: Saves = { path, go: p => push(p), back: () => up(), open: id => leave('?world=' + id) };
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 const host: Host = { path: () => path().slice(1), go: p => push(p), back: () => up(), cur: plain, say: s => alert(s), menu: true,
@@ -75,10 +65,10 @@ const host: Host = { path: () => path().slice(1), go: p => push(p), back: () => 
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(mc.noteErr); }
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
     else gfx[key] = v;
-    store.set('mfb-gfx', JSON.stringify(gfx));
+    saveGfx();
   } };
 
-addEventListener('resize', () => { scene(); if (path()[0] !== 'set') draw(); }); main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
+addEventListener('resize', () => { scene(); if (!path().length) draw(); }); // экраны поверх следят за размером сами main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && path().length && !going.on) up(); });
 
 // щелчок кнопок — как в игре; звук скачивается один раз, при первом нажатии

@@ -5,6 +5,7 @@ import { st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
 import { plain, preset } from './rows.ts';
 import { drawOpts, type Host } from './options.ts';
+import { saveGfx } from '../../render/gfx.ts';
 import { applyGfx, gfx } from '../../render/scene.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
@@ -52,13 +53,13 @@ async function apply(key: string, v: any) {
     toast(t('skNickWait')); const r = await skinByNick(n); if (!r) return toast(t('skNickBad'));
     store.set('mfb-skin-nick', n); if (r.data) store.set('mfb-skin-own', r.data); gfx.skin = r.data ? 'nick' : 'steve'; gfx.arms = r.slim ? 'slim' : 'wide'; }
   else { gfx[key] = v; if (key === 'leaves') dirtyAll(); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } }
-  store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); setSkin(mySkin()).catch(() => {});
+  saveGfx(); applyGfx(); setSkin(mySkin()).catch(() => {});
 }
 // свой скин: картинка 64×64 или старая 64×32 — переделывается, как в игре (fixSkin)
 $('skinFile').onchange = () => { const f = ($('skinFile') as HTMLInputElement).files?.[0]; ($('skinFile') as HTMLInputElement).value = ''; if (!f) return;
   const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
     const d = fixSkin(im); if (!d) return toast(t('skBad'));
-    store.set('mfb-skin-own', d); gfx.skin = 'own'; store.set('mfb-gfx', JSON.stringify(gfx)); showSet(); setSkin(mySkin()).catch(() => toast(t('skBad'))); };
+    store.set('mfb-skin-own', d); gfx.skin = 'own'; saveGfx(); showSet(); setSkin(mySkin()).catch(() => toast(t('skBad'))); };
     im.onerror = () => toast(t('skBad')); im.src = r.result as string; }; r.readAsDataURL(f); };
 applyGfx();
 

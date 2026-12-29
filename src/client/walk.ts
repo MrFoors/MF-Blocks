@@ -8,6 +8,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
+import { saveGfx } from '../render/gfx.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
 import { broken, lefty, own, pinv, spend, toBar, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
@@ -296,7 +297,7 @@ function setMode(m: Mode, say = true) {
   if (m === 'creative') { saveLife(); w.life = null; w.mayfly = true; deathEl.hidden = true; }
   if (own.survival !== (m === 'survival')) { if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); if (!inv.hidden) closeInv(); own.survival = m === 'survival'; toBar(); } // в выживании предметы тратятся
   lifeKey = '';
-  if (gfx.mode !== m) { gfx.mode = m; store.set('mfb-gfx', JSON.stringify(gfx)); }
+  if (gfx.mode !== m) { gfx.mode = m; saveGfx(); }
   if (say && m !== was) { const n = N(GM.find(g => g[0] === m)![1], m), f = N('commands.gamemode.success.self', ''); toast(f ? f.replace(/%(1\$)?s/, n) : t('gmNow').replace('%', n)); } // строка игры: «режим изменён на …»
 }
 function gmKey() {
