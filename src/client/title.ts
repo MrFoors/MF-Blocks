@@ -11,6 +11,7 @@ import { G, makeDark } from './ui/dark.ts';
 import { loadFont, quickFont } from './ui/font.ts';
 import { frame } from './ui/grid.ts';
 import './ui/rotate.ts';
+import { full, grab, halt, work } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
@@ -52,7 +53,7 @@ function draw() {
 /** закрыть приложение. Браузер разрешает это странице, только пока за ней нет других записей истории: сразу после запуска — закроется, а после захода в мир — уже нет, и тогда подсказываем жест */
 function quit() { window.close(); setTimeout(() => { const p = face.querySelector<HTMLElement>('.say'); if (!p) return; p.textContent = t(matchMedia('(pointer:coarse)').matches ? 'tiBack' : 'tiTab'); p.hidden = false; setTimeout(() => { p.hidden = true; }, 5000); }, 400); }
 /** уходим: экран загрузки поверх меню до самой перезагрузки */
-const leave = (query: string) => { if (query.startsWith('?world')) { openLoading(); return void goTo(query); } document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
+const leave = (query: string) => { halt(); if (query.startsWith('?world')) { openLoading(); return void goTo(query); } document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
   if (id === 'quit') quit(); else if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
 
@@ -80,7 +81,17 @@ main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement)
 
 // сразу — пейзаж и логотип; кнопки — когда скачаны их картинки, слова и шрифт: раньше сперва мигали запасные, серые (заметил пользователь 2026-12-29).
 // Сеть не отвечает 8 с — показываем запасные, чтобы меню не осталось пустым
-const ready = () => { if (!main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); };
+const ready = () => { if (!main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); first(); };
+// ─── ПЕРВЫЙ ЗАХОД ────────────────────────────────────────────────────────
+/** скачать файлы игры один раз, с полоской (просил пользователь 2026-12-29): дальше земля, мобы и постройки не ждут интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
+let hid = false;
+function first() {
+  if (full() || !navigator.onLine) return; const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
+  const show = () => { if (hid) return; const s = work.state, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? s.got / s.all : 0, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
+    box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
+  const end = () => { hid = true; box.remove(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
+  grab('game', show).catch(mc.noteErr).then(() => { if (full()) end(); else { bad = true; show(); } });
+}
 /** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */
 const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().catch(() => { }); };
 theme(); draw(); quickFont(); $('load').hidden = true; setTimeout(ready, 8000);

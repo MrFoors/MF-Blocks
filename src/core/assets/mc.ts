@@ -11,6 +11,7 @@ import { cube } from './cube.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
+import { packed } from './bundle.ts';
 import { matches, parseRule, type Rule } from './ctm.ts';
 export { inBlocks } from './ctm.ts';
 // блоки как данные, формы и опора — без браузера (core/world); отсюда — тем, кто берёт всё из mc.ts
@@ -55,6 +56,13 @@ export async function cfetch(u) {
     const own = at > 0 ? PACKS.find(p => p.id === rel.slice(1, at))?.files.get(rel.slice(at + 1)) : PACK.get(rel);
     if (own) return new Response(await own()); if (at > 0) return new Response(null, { status: 404 });
   }
+  const p = await packed(u, one); // тысячи мелких описаний и картинок лежат пачками (bundle.ts)
+  if (p !== undefined) return p === null ? new Response(null, { status: 404 }) : new Response(p instanceof ArrayBuffer ? p : JSON.stringify(p));
+  return one(u);
+}
+let hush = 0; // источник просил подождать (429) — ждут все
+/** один файл: из хранилища на устройстве или из сети. Сервер занят или сеть моргнула — ещё четыре раза */
+async function one(u) {
   if (cbox) { // тело читаем тоже с ожиданием не дольше 3 с; не дождались — этот файл из сети. Хранилище НЕ выключаем: под нагрузкой
     // (сотни файлов разом) оно отвечает медленно, и раньше после первого же такого раза отключалось до конца — ничего не сохранялось
     // (иконки, файлы игры), и каждый запуск грузил и рисовал всё заново
@@ -63,16 +71,18 @@ export async function cfetch(u) {
   }
   // тело читаем целиком сами, а в хранилище кладём копию байтов — без clone(): в Firefox «раздвоенный» ответ мог встать,
   // если хранилище не дочитывает свою половину. Сеть молчит 20 с — обрываем
+  for (let n = 0; ; n++) { const wait = hush - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait * (1 + Math.random() / 4)));
   diag.net++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
   try {
-    const r = await fetch(u, { signal: ac.signal }), b = await r.arrayBuffer(); diag.netOk++;
+    const r = await fetch(u, { signal: ac.signal }), b = await r.arrayBuffer(); diag.netOk++; if ((r.status === 429 || r.status >= 500) && n < 4 && u.startsWith(RAW)) { hush = Math.max(hush, Date.now() + 1000 * 2 ** n); continue; }
     if (r.ok && cbox) cbox.put(u, new Response(b.slice(0))).catch(() => {}); // не ждём: запись в хранилище не держит загрузку
     return new Response(b, { status: r.status });
-  } finally { clearTimeout(tm); }
+  } catch (e) { if (n > 1 || globalThis.navigator?.onLine === false || !u.startsWith(RAW)) throw e; await new Promise(r => setTimeout(r, 700 * (n + 1))); } finally { clearTimeout(tm); }
+  }
 }
 export const cacheGet = async k => { const r = cbox && await timed(cbox.match(k).then(r => (boxOk = true, r)), 3000, slowBox); return r ? timed(r.text(), 3000, slowBox) : null; };
 export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
-const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
+const json = u => once(u, async () => { const p = PACK && u.startsWith(BASE) ? undefined : await packed(u, one); if (p !== undefined && p !== null) return p; return cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }); });
 const rid = s => String(s).replace('minecraft:', '');
 
 // ресурспаки игрока (.zip из Minecraft), как в игре: несколько, каждый вкл/выкл, порядок (верхний главный), ручной выбор
