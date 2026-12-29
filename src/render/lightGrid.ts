@@ -129,7 +129,7 @@ export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? left + fr
 frameHooks.push(Object.assign(now => {
   const need = gfx.light !== false && (!!me.w || !!SOLO) || grid.force, dt = Math.min(100, now - last); last = now;
   if (need !== on) { on = need; got = false; mid = null; todo.fill(0); left = 0; sendLight(on); owner.clear(); colAt = ''; if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [], bytes: new Uint8Array(0) }); forget(); lit.litT.value = lit.none; } }
-  if (!on || !got || renderer.getContext().isContextLost()) return on;
+  if (!on || !got || bench.dim || renderer.getContext().isContextLost()) return on;
   colStep(now); const w = Math.max(128, Math.min(256, Math.ceil((2 * (dist() || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
     [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, H, W); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });

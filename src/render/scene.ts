@@ -24,7 +24,7 @@ export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixel
 watchVram(renderer.getContext() as WebGL2RenderingContext);
 litFor(renderer);
 export const MAXR = Math.min(devicePixelRatio, 3), /** ниже «Авто» не опускает: на 53 % мир был размазан, и играть не хотелось (решено пользователем 2026-12-26) */ PRMIN = Math.max(Math.min(MAXR, 1.5), MAXR * .85); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
-export const bench = { on: false, /** картинки воды, лавы, огня замерли */ still: false, /** «как на сервере»: новую землю не создаём, берём только готовую; ровного шага нет — видно, сколько кадров выходит (deep.ts) */ fed: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
+export const bench = { on: false, /** картинки воды, лавы, огня замерли */ still: false, /** «как на сервере»: новую землю не создаём, берём только готовую; ровного шага нет — видно, сколько кадров выходит (deep.ts) */ fed: false, /** свет не обновляется */ dim: false, /** земля не пересобирается и не отправляется */ hold: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 /** бесконечный мир без края не нарисовать: дальность «без предела» в нём — столько блоков (0 — мир обычный) */
