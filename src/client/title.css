@@ -13,3 +13,8 @@
 /* картинки игры ещё скачиваются: видны только пейзаж и логотип */
 #main .ps > :not(.logo), #main footer, #main #sv, #main #set { transition: opacity .25s; } #main.wait .ps > :not(.logo), #main.wait footer, #main.wait #sv, #main.wait #set { opacity: 0; pointer-events: none; }
 #main .say { position: absolute; left: -4px; right: -4px; margin: 0; font: 8px/10px 'MF Minecraft', 'Pixelify Sans', monospace; text-align: center; color: #fff; text-shadow: 1px 1px #3f3f3f; }
+/* первый заход: скачиваются файлы игры (offline.ts) */
+#main .got { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: #101418d9; }
+#main .got .ps { position: relative; transform-origin: 50% 50%; font: 8px/11px 'MF Minecraft', 'Pixelify Sans', monospace; text-align: center; color: #fff; text-shadow: 1px 1px #3f3f3f; }
+#main .got p { margin: 0 0 6px; } #main .got .dim { color: #b0b0b0; } #main .got .bar { height: 6px; margin: 0 0 6px; border: 1px solid #fff; padding: 1px; } #main .got .bar i { display: block; height: 100%; background: #fff; }
+#main .got .mcB { position: relative; width: 120px; margin-top: 4px; }

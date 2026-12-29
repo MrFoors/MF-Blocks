@@ -11,3 +11,5 @@ if (!gl) say({
 // без адреса мира и без ?edit — главное меню: оно лёгкое, ядро, земля и видеокарта в нём не работают
 else import('./client/state.ts').then(async ({ SOLO }) => { if (SOLO) (await import('./client/loading.ts')).openLoading(); /* экран загрузки — раньше, чем скачано приложение */ return SOLO || new URLSearchParams(location.search).has('edit') ? import('./client/boot.ts') : import('./client/title.ts'); }).catch(e => { console.error(e); say({ ru: 'Не удалось запустить: ', uk: 'Не вдалося запустити: ', en: 'Could not start: ' }); document.getElementById('loadT').textContent += String(e?.message || e); });
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // обновления сайта приходят сразу
+// через полминуты, когда всё нужное для входа уже скачано, — сохранить весь сайт: игра откроется и без интернета (public/sw.js)
+setTimeout(() => navigator.serviceWorker?.ready.then(r => r.active?.postMessage('keep')).catch(() => {}), 30000);

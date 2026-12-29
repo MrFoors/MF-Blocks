@@ -6,6 +6,7 @@ import { conflicts } from '../../core/assets/packs.ts';
 import { gfx } from '../../render/gfx.ts';
 import { st } from '../state.ts';
 import { $, T, t } from '../text.ts';
+import * as off from '../offline.ts';
 import { G } from './dark.ts';
 import { frame } from './grid.ts';
 import { HINT, PRESETS, ROWS } from './rows.ts';
@@ -65,9 +66,10 @@ function page(p: string): [string, string, string] {
     case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
     case 'packs': return [N('resourcePack.title', t('pkTitle')), '', packs()];
     case 'conf': return [t('pkConf'), '', conf()];
+    case 'net': return [t('ofTitle'), '', net()];
     default: return [N('options.title', t('set')), item('fov') + link(H.menu ? '' : 'world', 'options.worldOptions.button', t('gGen')),
       link('skin', 'options.skinCustomisation', t('sSkin')) + link('sound', 'options.sounds', t('sVol')) + link('video', 'options.video', t('gGfx')) + link('', 'options.controls', 'Controls') + link('lang', 'options.language', t('sLang')) + link('', 'options.chat', 'Chat')
-      + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits')];
+      + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits') + btn('data-go="net"', t('ofTitle') + '…', true)];
   }
 }
 
@@ -104,6 +106,17 @@ $('packFile').onchange = async e => { // новый пак — наверх сп
   try { await mc.addPack(f); pkDirty = true; drawOpts(H); } catch (err: any) { console.error(err); H.say(t(err?.message === 'noblocks' ? 'pkNoBlocks' : 'packBad')); }
 };
 
+// ─── БЕЗ ИНТЕРНЕТА (offline.ts) ───
+let seen: Record<off.Kind, off.State> | null = null, lack = '';
+function net() {
+  if (!off.fits) return `<p>${esc(t('ofVer'))}</p>`; if (!seen && !lack) off.look().then(s => { seen = s; }, () => { lack = t(navigator.onLine ? 'ofFail' : 'ofNoNet'); }).then(() => showNet());
+  const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0), one = (k: off.Kind, name: string) => { const s = off.work.kind === k ? off.work.state : seen?.[k]; if (!s) return btn('', name + ': …', true, true); const full = s.have >= s.files;
+    return btn(`data-off="${k}"`, off.work.kind === k ? `${name}: ${Math.floor(s.got / s.all * 100)}% — ${t('ofStop')}` : full ? `${name}: ${t('ofHave')} ✓` : `${name}: ${t(s.have > s.files / 2 ? 'ofMore' : 'ofGet').replace('%', mb(s.all - s.got))}`, true, full || !!off.work.kind && off.work.kind !== k); };
+  return `<p>${esc(t('ofHint'))}</p>` + (lack ? `<p>${esc(lack)}</p>` : one('game', t('ofGame')) + one('sound', t('ofSound'))) + (off.work.bad ? `<p>${esc(t('ofBad').replace('%', String(off.work.bad)))}</p>` : '');
+}
+const showNet = () => { if (!el.hidden && H?.path().at(-1) === 'net') drawOpts(H); };
+async function netKey(k: off.Kind) { if (off.work.kind) return off.halt(); lack = ''; await off.grab(k, showNet).catch(e => { console.error(e); lack = t(navigator.onLine ? 'ofFail' : 'ofNoNet'); }); seen = await off.look().catch(() => seen); showNet(); }
+
 // ─── ЭКРАН ───────────────────────────────────────────────────────────────
 let was = '', drag: { b: HTMLElement, key: string, k: number, x: number, moved: boolean } | null = null, tipT: ReturnType<typeof setTimeout>;
 export function drawOpts(host: Host) {
@@ -129,7 +142,7 @@ el.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || drag)
 el.addEventListener('scroll', () => showTip(''), true);
 el.onclick = async e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
-  if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b);
+  if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
   if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
   else if (d.key) { const key = d.key, l = key === 'pre' ? Object.keys(PRESETS) : opts(key).map(([v]) => v), i = l.indexOf(key === 'pre' ? presetNow() : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
   else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }
