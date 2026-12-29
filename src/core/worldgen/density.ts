@@ -1,6 +1,7 @@
 // Формула плотности (DensityFunction): дерево узлов из файлов игры (worldgen/density_function, noise) → числа сразу на целый объём клеток.
 // Больше нуля — камень. Все числа — float, округление после каждого действия, как в игре: иначе край пещеры сдвинется (docs/worldgen.md, раздел 2).
 // Одинаковые части считаются один раз на объём; то, что не зависит от высоты, — один слой на весь столбик. Сверка — tests/worldgen-density.test.ts
+import { dotFast } from './rust.ts';
 import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
 import { md5 } from './md5.ts';
@@ -87,7 +88,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, nee
 }
 let ONE: Float32Array = new Float32Array(1); const DOT = volume(1, 1, 1, 0, 0, 0);
 /** шум в одной точке со своим сдвигом (Noise.get) */
-export function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
+export function at(l: Layer[], x: number, y: number, z: number) { const v = dotFast(l, x, y, z); if (v === v) return v; ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
 
 /** NormalNoise: два набора октав, у второго частота чуть больше. Множитель — чтобы разброс вышел заданным */
 export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom, old?: (octave: string) => [any, any]): Layer[] { // old — случайное октав прежнего вида (LegacyRandomSource): цветы

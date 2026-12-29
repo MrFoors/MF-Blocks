@@ -1,17 +1,23 @@
 // Земля под постройкой (Beardifier): к плотности добавляется насыпь под каждой жёсткой частью и выемка над её полом, у стыков частей — вдвое слабее.
 // Крепость и руины троп засыпаны: у её частей плотность только растёт (bury). Древний город — в пещере по размеру частей (cave, в игре beard_box). Камеры испытаний завёрнуты в камень со всех сторон (wrap, в игре encapsulate)
 import type { Box } from '../structure/site.ts';
+import type { R } from './rust.ts';
 
 /** жёсткие части: коробка и насколько пол выше её низа; стыки: x, y пола, z. Простые данные — уходят в потоки */
 export type Beard = { boxes: [box: Box, floor: number, how?: 'bury' | 'cave' | 'wrap'][], joints: [number, number, number][] };
 export const REACH = 12; const f = Math.fround, SIZE = REACH * 2, K8 = f(.8), K4 = f(.4);
-const KERNEL = Float32Array.from({ length: SIZE ** 3 }, (_, i) => { const y = i % SIZE - REACH + .5, x = Math.floor(i / SIZE) % SIZE - REACH, z = Math.floor(i / SIZE / SIZE) - REACH; return Math.E ** (-(x * x + y * y + z * z) / 16); });
+export const KERNEL = Float32Array.from({ length: SIZE ** 3 }, (_, i) => { const y = i % SIZE - REACH + .5, x = Math.floor(i / SIZE) % SIZE - REACH, z = Math.floor(i / SIZE / SIZE) - REACH; return Math.E ** (-(x * x + y * y + z * z) / 16); });
 /** Mth.fastInvSqrt: приближение через биты числа */
 const D = new Float64Array(1), W = new Uint32Array(D.buffer);
 function inv(x: number) { D[0] = x; const lo = (W[0] >>> 1 | W[1] << 31) >>> 0, hi = W[1] >>> 1, a = 0xc7b537aa - lo; W[0] = a; W[1] = 0x5fe6eb50 - hi - (a < 0 ? 1 : 0); const v = D[0]; return v * (1.5 - .5 * x * v * v); }
 /** вклад в клетке: dx, dy, dz — от −12 до 11 */
 function push(dx: number, dy: number, dz: number, /** над полом, если не то же */ up = dy) { const y = up + .5; return f(f(f(-y * f(inv(f(f(dx * dx + y * y + dz * dz) / 2)))) / 2) * KERNEL[((dz + REACH) * SIZE + dx + REACH) * SIZE + dy + REACH]); }
 
+/** то же модулем land.rs: плотность уже в его памяти */
+export function beardFast(r: NonNullable<typeof R>, b: Beard) {
+  for (const [q, up, how] of b.boxes) { const floor = q[1] + up; if (how === 'bury') r.bury(q[0], q[2], q[3], q[5], floor); else if (how === 'cave') r.cave(q[0], q[2], q[3], q[5], floor, q[4], K8); else if (how) r.wrap(q[0], q[1], q[2], q[3], q[4], q[5], K8); else r.each(q[0], q[2], q[3], q[5], floor, K8, 1); }
+  for (const [x, y, z] of b.joints) r.each(x, z, x, z, y, K4, 0); r.end();
+}
 /** добавить к плотности чанка p: (z · 16 + x) · высота + (y − min) */
 export function beardify(p: Float32Array, b: Beard, X: number, min: number, Z: number, height: number) {
   const sum = new Float32Array(p.length); // сначала вся добавка, потом к плотности: от порядка зависит последний знак

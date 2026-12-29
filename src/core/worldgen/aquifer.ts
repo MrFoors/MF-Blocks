@@ -2,6 +2,7 @@
 // Клетку решают три ближайших центра: на границе разных уровней встаёт каменная перегородка. Решение — и для пустот формулы, и для туннелей (плотность 0)
 import { Spot } from './random.ts';
 import { volume, type Density } from './density.ts';
+import { own, owner, R, type Asked } from './rust.ts';
 
 /** что в клетке: камень остаётся, пусто, вода, лава */
 export const STONE = 0, AIR = 1, WATER = 2, LAVA = 3;
@@ -28,7 +29,7 @@ export class AquiferWorld {
 }
 
 /** расчёт для одного чанка */
-export class Aquifer {
+export class Aquifer implements Asked {
   /** после cell(): жидкость здесь должна потечь, когда чанк готов */ flows = false;
   private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; /** выше — только «вообще»: воздух или море */ readonly high: number;
   constructor(w: AquiferWorld, cx: number, cz: number, min: number, height: number) {
@@ -36,7 +37,13 @@ export class Aquifer {
     this.at3 = new Int32Array(n * 3); this.known = new Uint8Array(n); this.status = Array(n);
     let top = -Infinity; for (let x = this.x0 * 16; x <= (this.x0 + 2) * 16 + 9; x += 4) for (let z = this.z0 * 16; z <= (this.z0 + 2) * 16 + 9; z += 4) top = Math.max(top, w.surface(x, z)); this.high = (Math.floor((top + 8 + 12) / 12) + 1) * 12 + 10;
   }
+  /** чанк — модулю land.rs: дальше и cell() спрашивает его. Прежний код ниже — тот же счёт, если модуля нет */
+  fast(r: NonNullable<typeof R>) { own(this); r.water(this.x0, this.y0, this.z0, this.high, this.w.sea); }
+  place3(gx: number, gy: number, gz: number, out: Int32Array, o: number) { const r = this.w.random.at(gx, gy, gz); out[o] = gx * 16 + r.int(10); out[o + 1] = gy * 12 + r.int(9); out[o + 2] = gz * 16 + r.int(10); }
+  level3(x: number, y: number, z: number) { return this.decide(x, y, z); }
+  wall3(x: number, y: number, z: number) { return this.w.d.value(this.w.rules.barrier, x, y, z); }
   cell(x: number, y: number, z: number, density: number): number {
+    if (R && owner() === this) { const r = R.one(x, y, z, density); this.flows = r > 3; return r & 3; }
     this.flows = false; if (density > 0) return STONE; const w = this.w, all = w.global(y); if (y > this.high) return at(all, y); if (at(all, y) === LAVA) return LAVA;
     const gx = (x - RIGHT >> 4) - this.x0, gy = Math.floor((y + 1) / 12) - this.y0, gz = (z - RIGHT >> 4) - this.z0, P = this.at3, L = this.twelve, g = (gy * 3 + gz) * 3 + gx; let d1 = FAR, d2 = FAR, d3 = FAR, d4 = FAR, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
     if (g !== this.group) { this.group = g; let n = 0; for (let a = 0; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = 0; c <= 1; c++) { const i = ((gy + b) * 3 + gz + c) * 3 + gx + a; if (!this.known[i]) this.place(i, gx + a + this.x0, gy + b + this.y0, gz + c + this.z0); L[n++] = i; } } // двенадцать ячеек вокруг: у клеток столбика подряд — одни и те же
@@ -52,7 +59,7 @@ export class Aquifer {
     this.flows = !same(s1, s2) || n23 >= FLOW && !same(s2, s3) || n13 >= FLOW && !same(s1, s3) || n13 >= FLOW && near(d1, d4) >= FLOW && !same(s1, this.fluid(i4)); return here;
   }
   private wall = NaN; private group = -1; private twelve = new Int32Array(12);
-  private place(i: number, gx: number, gy: number, gz: number) { const r = this.w.random.at(gx, gy, gz); this.known[i] = 1; this.at3[i * 3] = gx * 16 + r.int(10); this.at3[i * 3 + 1] = gy * 12 + r.int(9); this.at3[i * 3 + 2] = gz * 16 + r.int(10); }
+  private place(i: number, gx: number, gy: number, gz: number) { this.known[i] = 1; this.place3(gx, gy, gz, this.at3, i * 3); }
   /** сколько камня между двумя водоёмами: больше всего — посередине между уровнями */
   private pressure(x: number, y: number, z: number, a: Fluid, b: Fluid) {
     const p = at(a, y), q = at(b, y); if (p === LAVA && q === WATER || p === WATER && q === LAVA) return 2; const gap = Math.abs(a.level - b.level); if (!gap) return 0;
