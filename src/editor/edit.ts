@@ -10,11 +10,12 @@ import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
 import { type Area, World, type Zone } from '../core/world/world.ts';
 import type { Mob } from '../core/structure/site.ts';
-import { st, store } from '../client/state.ts';
+import { SOLO, st, store } from '../client/state.ts';
 import { dirty, stale } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
+import { rule } from '../render/gfx.ts';
 import { free } from '../core/world/gravity.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { dumpEnts, setDrops, setEnt, takeDrop, vmap } from '../render/ents.ts';
@@ -125,7 +126,8 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** присылать ли свет (render/lightGrid.ts) */ export const sendLight = (on: boolean) => send({ t: 'light', on });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** выбрать погоду, когда она меняется сама */ export const sendSky = (sky: Sky) => send({ t: 'weather', sky });
-/** погода меняется сама: только в одиночном мире, если не выключили */ export const turning = () => world.endless && gfx.turns !== false;
+/** погода меняется сама: только в одиночном мире, если не выключили */ export const turning = () => world.endless && (SOLO ? !!rule('advance_weather') : gfx.turns !== false);
+/** часы — ровно на столько тиков */ export const sendClock = (to: number) => send({ t: 'clock', to });
 /** кафедра: перелистнули */ export const sendPage = (k: string, page: number) => send({ t: 'page', k, page });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null, range?: number) => send({ t: 'wild', seed, home, range });
@@ -180,7 +182,8 @@ export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: num
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, turns: turning(), dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
+  // одиночный мир: правила — свои, как в игре (ui/saves.ts, /gamerule); течение и падение там всегда
+  const rules: Extract<Action, { t: 'rules' }>['rules'] = SOLO ? { flow: true, fire: rule('fire_spread_radius_around_player') !== 0, gravity: true, redstone: true, grow: +rule('random_tick_speed'), weather: SOLO.sky !== 'clear', storm: SOLO.sky === 'storm', cycle: !!rule('advance_time'), turns: turning(), dragon: !!gfx.dragon, drops: !!rule('block_drops'), game: SOLO.rules } : { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, turns: turning(), dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }; const k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки

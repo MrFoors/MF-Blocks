@@ -1,7 +1,7 @@
 import '../../editor/hold.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
 import { closePause } from './pause.ts';
-import { st, store } from '../state.ts';
+import { SOLO, st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
 import { plain, preset } from './rows.ts';
 import { drawOpts, type Host } from './options.ts';
@@ -31,7 +31,7 @@ const markNow = () => Object.entries(MARKS).find(([, m]) => Math.abs(at(dayTime(
 for (const on of [onDay, onSky]) on(() => { if (!$('set').hidden && pages.at(-1) === 'world') showSet(); });
 let pages: string[] = [], floor = 0; // открытые страницы; floor — с какой открыли (из паузы — сразу «Настройки мира»)
 const host: Host = {
-  path: () => pages, go(p) { pages.push(p); showSet(); }, back() { if (pages.length > floor) { pages.pop(); showSet(); } else $('set').hidden = true; }, cur, apply, say: toast,
+  path: () => pages, go(p) { pages.push(p); showSet(); }, back() { if (pages.length > floor) { pages.pop(); showSet(); } else $('set').hidden = true; }, cur, apply, say: toast, solo: !!SOLO,
   fill: h => h.replace('%h', wall(dayTime())).replace('%d', String(dayOf(dayTime()))),
   async bench() { $('set').hidden = true; closePause(); (await import('../../render/bench.ts')).runBench(); }, // замер на этом телефоне: графика, сборка мира, ядро
 };

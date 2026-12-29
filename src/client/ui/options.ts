@@ -12,7 +12,7 @@ import { HINT, PRESETS, ROWS } from './rows.ts';
 export type Host = {
   /** открытые страницы: [] — главная; ['packs', 'conf'] — конфликты поверх паков */ path(): string[], go(page: string): void, back(): void,
   cur(key: string): unknown, apply(key: string, v: any): unknown, say(text: string): void, /** подпись к пояснению: %h, %d */ fill?(hint: string): string,
-  /** замер скорости — только в игре */ bench?(): void, /** главное меню: мира нет */ menu?: boolean,
+  /** замер скорости — только в игре */ bench?(): void, /** главное меню: мира нет */ menu?: boolean, /** открыт одиночный мир: режим и правила — его, командами */ solo?: boolean,
 };
 export const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 /** слова игры; не скачались — свои */
@@ -61,10 +61,10 @@ function page(p: string): [string, string, string] {
       + title('options.video.preferences.header', '') + items('anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>MF-Blocks · ${esc(BUILD)}</p>`];
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
     case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
-    case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', (H.menu ? '' : items('diff', 'mode', 'time')) + items('cycle') + (H.menu ? '' : items('weather')) + items('turns', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
+    case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
     case 'packs': return [N('resourcePack.title', t('pkTitle')), '', packs()];
     case 'conf': return [t('pkConf'), '', conf()];
-    default: return [N('options.title', t('set')), item('fov') + link('world', 'options.worldOptions.button', t('gGen')),
+    default: return [N('options.title', t('set')), item('fov') + link(H.menu ? '' : 'world', 'options.worldOptions.button', t('gGen')),
       link('skin', 'options.skinCustomisation', t('sSkin')) + link('sound', 'options.sounds', t('sVol')) + link('video', 'options.video', t('gGfx')) + link('', 'options.controls', 'Controls') + link('lang', 'options.language', t('sLang')) + link('', 'options.chat', 'Chat')
       + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits')];
   }

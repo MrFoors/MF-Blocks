@@ -38,7 +38,7 @@ function land(): number[] | undefined {
 }
 function play() {
   el.hidden = true; if (walker) return; controls.target.set(0, 0, 0); enterWalk(land()); const w = walker!;
-  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
+  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else if (!SOLO!.over) goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
 }
 const check = () => import('../../render/deep.ts');
 /** картинка мира для списка — вид из глаз без кнопок и руки (в игре — icon.png, через 10 секунд после входа) */

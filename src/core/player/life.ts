@@ -16,6 +16,8 @@ export type Difficulty = 0 | 1 | 2 | 3;
 export type Saved = { hp: number, food: number, sat: number, exh: number, lvl: number, xp: number, /** счёт — все набранные очки опыта */ score: number, /** поглощение */ gold?: number, /** эффекты (effects.ts) */ eff?: Record<string, number | number[]> };
 const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1, arrow: .1, trident: .1, explosion: .1, mob: .1, fallingAnvil: .1, fallingStalactite: .1 };
 /** огненный урон (тег is_fire): от него спасает огнестойкость */ const HOT = new Set<Src>(['inFire', 'onFire', 'lava', 'hotFloor', 'campfire']);
+/** правило игры → от чего без него не ранит (теги is_drowning, is_fall, is_fire, is_freezing) */
+const GUARDS: [string, Set<Src>][] = [['drowning_damage', new Set(['drown'])], ['fall_damage', new Set(['fall', 'stalagmite'])], ['fire_damage', HOT], ['freeze_damage', new Set(['freeze'])]];
 export const MAX_AIR = 300;
 
 const f = Math.fround;
@@ -31,8 +33,10 @@ export class Life {
   /** поглощение — золотые сердца: урон сначала снимает их; кончились — кончился и эффект */ gold = 0; get maxGold() { return 4 * this.fx.level('absorption'); }
 
   /** ранило (не в неуязвимости) или умер — звук */ onHurt: ((src: Src) => void) | null = null;
+  /** правила игры мира (core/world/rules.ts): раны от падения, огня, воды и холода, здоровье само */ rule: (id: string) => boolean = () => true;
   /** вместо смерти: есть ли в руке тотем (ставит walk.ts; он его и тратит) */ relic: (() => boolean) | null = null;
   hurt(src: Src, dmg: number) {
+    if (GUARDS.some(([id, srcs]) => srcs.has(src) && !this.rule(id))) return false; // Player.isInvulnerableTo
     if (this.dead || !(dmg > 0) || HOT.has(src) && this.fx.has('fire_resistance') || this.cold && (src === 'hotFloor' || src === 'campfire')) return false; // Player.hurtServer: урон 0 — не ранит
     if (this.cooldown > 10) { // ещё неуязвим: проходит только сильнее прошлого, и только разница
       if (dmg <= this.lastHurt) return false;
@@ -74,7 +78,7 @@ export class Life {
   }
   /** ServerPlayer.tickRegeneration (мирная) — в Player.aiStep, до движения */
   regen() {
-    if (this.dead || this.diff) return;
+    if (this.dead || this.diff || !this.rule('natural_health_regeneration')) return;
     if (this.ticks % 20 === 0) { if (this.hp < this.max) this.heal(1); if (this.sat < 20) this.sat += 1; }
     if (this.ticks % 10 === 0 && this.food < 20) this.food++;
   }
@@ -82,7 +86,7 @@ export class Life {
   foodTick() {
     if (this.dead) return;
     if (this.exh > 4) { this.exh = f(this.exh - 4); if (this.sat > 0) this.sat = Math.max(f(this.sat - 1), 0); else if (this.diff) this.food = Math.max(this.food - 1, 0); }
-    const hurt = this.hp > 0 && this.hp < this.max;
+    const hurt = this.hp > 0 && this.hp < this.max && this.rule('natural_health_regeneration');
     if (this.sat > 0 && hurt && this.food >= 20) {
       if (++this.foodTimer >= 10) { const s = Math.min(this.sat, 6); this.heal(f(s / 6)); this.addExh(s); this.foodTimer = 0; }
     } else if (this.food >= 18 && hurt) {

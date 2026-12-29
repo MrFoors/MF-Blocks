@@ -24,7 +24,7 @@ export const MOST = 5;
 export type Enlisted = { id: number, wave: number, out: number };
 type Status = 'on' | 'won' | 'lost' | 'stop';
 export type RaidEnv = {
-  get: Get, min: () => number, /** верхний блок столбца */ top: (x: number, z: number) => number, /** чанк живой */ live: (cx: number, cz: number) => boolean, diff: () => number, village: (c: number[]) => boolean, /** занятые места деревни не дальше 64 блоков */ taken: (c: number[]) => number[][],
+  get: Get, min: () => number, /** верхний блок столбца */ top: (x: number, z: number) => number, /** чанк живой */ live: (cx: number, cz: number) => boolean, diff: () => number, /** правило игры raids; нет — да */ on?: () => boolean, village: (c: number[]) => boolean, /** занятые места деревни не дальше 64 блоков */ taken: (c: number[]) => number[][],
   hero: () => { x: number, y: number, z: number } | null, /** моб ещё в мире; сколько тиков без дела */ here: (e: Mob) => boolean, idle: (e: Mob) => number,
   /** создать; поставить вещи и сделать главарём; посадить верхом */ born: (type: string, at: number[]) => Mob, crown: (e: Mob) => void, arm: (e: Mob, wave: number, odds: number) => void, mount: (e: Mob, v: Mob) => void,
   horn: (x: number, y: number, z: number) => void, /** эффект игроку */ bless: (id: string, ticks: number, amp: number) => void, dice: () => GameRandom };
@@ -117,7 +117,7 @@ export class Raids {
   readonly list: Raid[] = []; private next = 1; private env: RaidEnv;
   constructor(env: RaidEnv) { this.env = env; }
   get busy() { return this.list.length > 0; }
-  tick() { for (const r of [...this.list]) if (r.status === 'stop') this.list.splice(this.list.indexOf(r), 1); else r.tick(); }
+  tick() { if (this.env.on?.() === false) for (const r of this.list) r.stop(); for (const r of [...this.list]) if (r.status === 'stop') this.list.splice(this.list.indexOf(r), 1); else r.tick(); }
   get(id?: number) { return id === undefined ? undefined : this.list.find(r => r.id === id); }
   /** набег, в котором он участвует; active — идёт ли сейчас (hasActiveRaid) */
   of(e: Mob) { return e.raid ? this.get(e.raid.id) : undefined; }
@@ -128,7 +128,7 @@ export class Raids {
   fit(e: Mob) { return e.hp > 0 && !e.loner && this.env.idle(e) <= 2400; }
   /** createOrExtendRaid: знак набега сработал */
   call(at: number[], amp: number) {
-    if (!this.env.diff()) return; const l = this.env.taken(at), c = l.length ? [0, 1, 2].map(i => Math.floor(l.reduce((s, p) => s + p[i], 0) * (1 / l.length))) : at; let r = this.near(c); if (!r) this.list.push(r = new Raid(this, this.env, ++this.next, c)); if (!r.started || r.omen < MOST) r.soak(amp); return r;
+    if (!this.env.diff() || this.env.on?.() === false) return; const l = this.env.taken(at), c = l.length ? [0, 1, 2].map(i => Math.floor(l.reduce((s, p) => s + p[i], 0) * (1 / l.length))) : at; let r = this.near(c); if (!r) this.list.push(r = new Raid(this, this.env, ++this.next, c)); if (!r.started || r.omen < MOST) r.soak(amp); return r;
   }
   /** умер (Raider.die) */
   died(e: Mob, byPlayer: boolean) { const r = this.of(e); if (!r) return; if (e.patrol?.chief) r.leaders.delete(e.raid!.wave); if (byPlayer) r.hero = true; r.drop(e, false); }
