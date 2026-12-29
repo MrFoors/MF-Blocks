@@ -1,0 +1,8 @@
+/* свой пейзаж (client/titleArt.ts, paint): главное меню и загрузка мира. --c — сколько пикселей экрана в точке картинки */
+.scn, .scn i { position: absolute; image-rendering: pixelated; }
+.scn { inset: 0; overflow: hidden; }
+.scn .sun { width: calc(15px * var(--c)); height: calc(15px * var(--c)); left: 80%; top: 29%; box-shadow: 0 0 60px 10px currentColor; }
+.scn .stars { inset: 0 0 30% 0; }
+.scn .ly { left: 0; animation: tiGo linear infinite; will-change: transform; }
+@keyframes tiGo { to { transform: translate3d(var(--go), 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .scn .ly { animation: none; } }

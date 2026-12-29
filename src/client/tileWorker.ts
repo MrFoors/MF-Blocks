@@ -10,14 +10,15 @@ import { giveFile, workerFiles } from './workerFiles.ts';
 
 /** земля одним потоком: просьбы — по одной, остальные ждут (когда — решает tiles.ts, lanes) */
 const one = { on: false, out: 0, held: [] as (() => void)[], next() { while (this.held.length && !(this.on && this.out)) this.held.shift()!(); } };
+/** карта загрузки (loading.ts): какой чанк попросили и у какого готова толща — пока мир открывается */ let telling = true; const spots = new Map<number, [number, number]>();
 let world: Promise<Endless>; const files = workerFiles(m => postMessage(m));
 function pool(seed: string, gen: number, n: number, blocks: any, mesh?: MessagePort[], opts?: WorldOpts) {
-  const ws = Array.from({ length: n }, () => new Worker(new URL('./landWorker.ts', import.meta.url), { type: 'module' })), p = new Pool(BigInt(seed), ws.map(w => m => { if (one.on && one.out) one.held.push(() => { one.out++; w.postMessage(m); }); else { one.out++; w.postMessage(m); } }));
-  ws.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (giveFile(w, m, files.get)) return; one.out--; one.next(); p.got(i, m); }; w.onerror = e => { one.on = false; one.next(); p.lost(i, e.message || 'worker'); }; w.postMessage({ seed, gen, blocks, mesh: mesh?.[i], opts }, mesh ? [mesh[i]] : []); }); return p;
+  const ws = Array.from({ length: n }, () => new Worker(new URL('./landWorker.ts', import.meta.url), { type: 'module' })), p = new Pool(BigInt(seed), ws.map(w => m => { if (telling && m.x !== undefined) { spots.set(m.id, [m.x, m.z!]); postMessage({ at: [m.x, m.z, 1] }); } if (one.on && one.out) one.held.push(() => { one.out++; w.postMessage(m); }); else { one.out++; w.postMessage(m); } }));
+  ws.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (giveFile(w, m, files.get)) return; one.out--; one.next(); const c = spots.get(m.id); if (c) { spots.delete(m.id); postMessage({ at: [...c, 2] }); } p.got(i, m); }; w.onerror = e => { one.on = false; one.next(); p.lost(i, e.message || 'worker'); }; w.postMessage({ seed, gen, blocks, mesh: mesh?.[i], opts }, mesh ? [mesh[i]] : []); }); return p;
 }
 /** слои — без копирования */ const send = (m: unknown, t: Tile) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, (t.data[2] as unknown as [number, Uint16Array][]).map(l => l[1].buffer));
 onmessage = async ({ data: m }: MessageEvent) => {
-  if (files.took(m)) return; if ('slow' in m) { one.on = m.slow; one.next(); return; }
+  if (files.took(m)) return; if ('map' in m) { telling = m.map; spots.clear(); return; } if ('slow' in m) { one.on = m.slow; one.next(); return; }
   if (m.seed) { setBlocks(m.blocks, [], 0); const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, m.gen, n > 1 ? pool(m.seed, m.gen, n, m.blocks, m.mesh, m.opts) : undefined, m.opts); if (n < 2) m.mesh?.forEach(serveMesh); world.catch(() => { }); return; }
   if (m.s) { try { const t = unpack(m.s); send({ k: m.k, t }, t); } catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); } return; }
   try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), ms = performance.now() - t0, t1 = performance.now(), s = pack(t); spend(DECOR + 'упаковка', performance.now() - t1); send({ k: m.k, t, s, ms, cost: drain() }, t); }

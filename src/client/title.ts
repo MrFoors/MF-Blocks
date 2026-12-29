@@ -4,16 +4,17 @@ import './title.css';
 import * as mc from '../core/assets/mc.ts';
 import { gfx, saveGfx } from '../render/gfx.ts';
 import { soloList, st, store } from './state.ts';
-import { logo, scenery } from './titleArt.ts';
+import { logo, paint } from './titleArt.ts';
+import { openLoading } from './loading.ts';
 import { $, t, version } from './text.ts';
 import { G, makeDark } from './ui/dark.ts';
-import { loadFont } from './ui/font.ts';
+import { loadFont, quickFont } from './ui/font.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
 import { going, goTo } from './worlds.ts';
 
-const main = document.createElement('div'); main.id = 'main'; main.className = 'raw'; const bg = document.createElement('div'); bg.className = 'bg'; const face = document.createElement('div');
+const main = document.createElement('div'); main.id = 'main'; main.className = 'raw'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
 const worlds = savesEl, set = $('set'); main.append(bg, face, worlds, set); document.body.append(main);
 const LOGO = logo(), splash = Math.random();
 
@@ -25,13 +26,8 @@ const up = (n = 1) => history.go(-n);
 addEventListener('popstate', () => { if (!going.on) draw(); });
 
 // ─── ПЕЙЗАЖ ──────────────────────────────────────────────────────────────
-let art: ReturnType<typeof scenery>;
-function scene() {
-  const c = Math.max(2, Math.round(innerHeight / 210)); main.style.setProperty('--c', String(c)); bg.style.background = art.sky;
-  bg.innerHTML = (art.stars ? `<i class="stars" style="background:url(${art.stars}) 0 0/${256 * c}px ${160 * c}px"></i>` : '') + `<i class="sun" style="background:${art.sun};color:${art.sun}"></i>`
-    + art.layers.map((l, i) => `<i class="ly" style="${i ? 'bottom:0' : 'top:7%'};width:calc(100% + ${l.w * c}px);height:${l.h * c}px;background:url(${l.url}) 0 0/${l.w * c}px ${l.h * c}px repeat-x;--go:${-l.w * c}px;animation-duration:${l.sec}s"></i>`).join('');
-}
-const theme = () => { document.documentElement.classList.toggle('light', !st.dark); art = scenery(st.dark); scene(); };
+const scene = () => paint(bg, st.dark);
+const theme = () => { document.documentElement.classList.toggle('light', !st.dark); scene(); };
 
 // ─── САМО МЕНЮ ───────────────────────────────────────────────────────────
 function draw() {
@@ -50,7 +46,7 @@ function draw() {
     + btn('set', 0, 4, 98, N('menu.options', t('set'))) + btn('', 102, 4, 98, N('menu.quit', t('tiQuit'))) + `</div><footer><span>MF-Blocks · ${esc(version)} · ${esc(BUILD)}</span><span>${esc(t('tiOff'))}</span></footer>`;
 }
 /** уходим: экран загрузки поверх меню до самой перезагрузки */
-const leave = (query: string) => { $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
+const leave = (query: string) => { if (query.startsWith('?world')) { openLoading(); return void goTo(query); } document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
   if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
 
@@ -77,5 +73,5 @@ main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement)
   (click ??= mc.soundFile('random/click_stereo').then(b => b && URL.createObjectURL(new Blob([b], { type: 'audio/ogg' })), () => null)).then(u => { if (!u) return; const a = new Audio(u); a.volume = Math.min(1, gfx.vol * .25); a.play().catch(() => {}); }); }, true);
 
 // сразу — с запасными кнопками и словами: меню не ждёт сеть. Картинки и шрифт игры — следом
-theme(); draw(); $('load').hidden = true;
+theme(); draw(); quickFont(); $('load').hidden = true;
 mc.loadLight(version, st.lang).then(() => Promise.all([st.dark ? makeDark(PICS) : null, loadFont().catch(mc.noteErr)])).then(() => { main.classList.remove('raw'); draw(); });
