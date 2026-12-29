@@ -33,7 +33,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && SOL
 export function closePause() { if (pauseEl.hidden) return; $('set').hidden = true; pauseEl.hidden = true; hold(false); }
 pauseEl.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-p]'); if (!b) return; sound('ui.button.click', .25);
-  if (b.dataset.p === 'back') closePause(); else if (b.dataset.p === 'set') $('setB').click(); else { closePause(); exitWalk(); flushWorld(); }
+  if (b.dataset.p === 'back') closePause(); else if (b.dataset.p === 'set') $('setB').click(); else { closePause(); exitWalk(); if (!SOLO) flushWorld(); } // одиночный мир: дальше — запись и главное меню (ui/solo.ts, toTitle)
 });
 pauseEl.addEventListener('contextmenu', e => e.preventDefault());
 /** клавиша при паузе. Esc ещё раз — в игру; то же самое нажатие, что открыло меню, — не в счёт (браузер сначала снимает захват мыши, потом отдаёт клавишу) */

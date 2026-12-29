@@ -8,5 +8,6 @@ if (!gl) say({
   uk: 'У цьому браузері вимкнено WebGL — без нього 3D не працює. LibreWolf: about:config → webgl.disabled = false, потім перезапуск. Або відкрийте в Google Chrome.',
   en: 'WebGL is turned off in this browser — 3D cannot work without it. LibreWolf: about:config → webgl.disabled = false, then restart. Or open it in Google Chrome.',
 });
-else import('./client/boot.ts').catch(e => { console.error(e); say({ ru: 'Не удалось запустить: ', uk: 'Не вдалося запустити: ', en: 'Could not start: ' }); document.getElementById('loadT').textContent += String(e?.message || e); });
+// без адреса мира и без ?edit — главное меню: оно лёгкое, ядро, земля и видеокарта в нём не работают
+else import('./client/state.ts').then(({ SOLO }) => SOLO || new URLSearchParams(location.search).has('edit') ? import('./client/boot.ts') : import('./client/title.ts')).catch(e => { console.error(e); say({ ru: 'Не удалось запустить: ', uk: 'Не вдалося запустити: ', en: 'Could not start: ' }); document.getElementById('loadT').textContent += String(e?.message || e); });
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // обновления сайта приходят сразу

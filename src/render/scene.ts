@@ -9,6 +9,8 @@ import { world } from '../editor/edit.ts';
 import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { askew, flushArr } from './texarr.ts';
+import { gfx, type Gfx } from './gfx.ts';
+export { gfx, type Gfx };
 import { lit, litFor, paintLight } from './lit.ts';
 import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
@@ -25,12 +27,9 @@ export const MAXR = Math.min(devicePixelRatio, 3), /** ниже «Авто» н�
 export const bench = { on: false, /** картинки воды, лавы, огня замерли */ still: false, /** «как на сервере»: новую землю не создаём, берём только готовую; ровного шага нет — видно, сколько кадров выходит (deep.ts) */ fed: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, /** светят предметы в руках, на земле и горящие мобы; нет — включено */ glow?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, /** сглаживание картинок под углом: 1 — нет, 4, 8; 0 — само: на телефоне нет, на компьютере 8 (texarr.ts) */ aniso?: number, /** не успевает на 60 — ровно 30 (even.ts) */ even?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, /** погода меняется сама (одиночный мир); нет — включено */ turns?: boolean, /** на сколько блоков вокруг видно дождь; 0 — не рисовать, нет — само */ rain?: number, /** storm — гроза */ weather: boolean | 'storm', /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, even: false, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 /** бесконечный мир без края не нарисовать: дальность «без предела» в нём — столько блоков (0 — мир обычный) */
 export const view = { cap: 0 };
 export const dist = () => gfx.dist || view.cap;
-if (!['own', 'pack', 'fast'].includes(gfx.leaves)) gfx.leaves = 'own'; // было «вкл» и «рядом»: своя листва — по умолчанию (решено пользователем 2026-12-26)
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
 // (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —

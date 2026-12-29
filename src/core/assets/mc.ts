@@ -122,6 +122,8 @@ async function loadPacks() {
   packName = PACKS.map(p => p.name).join(' + ');
   packId = PACKS.map(p => p.id).join('+') + ([...PACK.keys()].some(k => /^models\/[^/]+:/.test(k)) ? '~' : '') + (Object.keys(picks).length ? '#' + [...JSON.stringify(picks)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) : ''); // иконки — свои на каждый набор
 }
+/** главному меню: ресурспаки, картинки кнопок и слова игры — без блоков, предметов и биомов */
+export async function loadLight(version: string, lang: string) { BASE = `${RAW}${version}-assets/assets/minecraft/`; await loadPacks().catch(noteErr); cbox = await cacheOpen('mfb-' + version); await loadNames(lang).catch(noteErr); }
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
   await loadPacks().catch(e => console.error(e));
