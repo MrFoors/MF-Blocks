@@ -1,3 +1,4 @@
+import { later } from './offline.ts';
 import './ui/projects.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { loadInv } from './inv.ts';
 import * as mc from '../core/assets/mc.ts';
@@ -91,5 +92,6 @@ export async function start() {
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   resumeWalk(); soloStart();
+  if (SOLO) setTimeout(() => later(250), 20000); // чего нет без интернета — докачать потихоньку, когда мир уже устоялся
   sizeHud(); setTimeout(() => { mc.loadPaintings().catch(() => {}); }, 3000); // картины — для творческого окна, не спеша
 }
