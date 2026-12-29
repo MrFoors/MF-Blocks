@@ -116,3 +116,27 @@ unsafe fn cell(x: i32, y: i32, z: i32, density: f64) -> i32 {
         if r != STONE && r != AIR && A.flows { MARKS[n] = i as u32; n += 1; } } } }
     n as i32
 }
+
+// ─── ШУМ В ОДНОЙ ТОЧКЕ (density.ts, at) ───
+// правило серных пещер спрашивает его на каждую клетку толщи — тысячи раз на чанк, и обвязка вокруг каждого слоя стоила дороже счёта
+#[repr(C)] #[derive(Clone, Copy)] struct Octave { x: f64, y: f64, z: f64, freq: f64, amp: f32, pad: i32, p: [u8; 256] }
+/** слоёв всего */ const LAYERS: usize = 512;
+static mut O: [Octave; LAYERS] = [Octave { x: 0., y: 0., z: 0., freq: 0., amp: 0., pad: 0, p: [0; 256] }; LAYERS];
+#[no_mangle] pub extern "C" fn octaves() -> *const u8 { unsafe { O.as_ptr() as *const u8 } }
+static GX: [f32; 16] = [1., -1., 1., -1., 1., -1., 1., -1., 0., 0., 0., 0., 1., 0., -1., 0.]; static GY: [f32; 16] = [1., 1., -1., -1., 0., 0., 0., 0., 1., -1., 1., -1., 1., -1., 1., -1.]; static GZ: [f32; 16] = [0., 0., 0., 0., 1., 1., -1., -1., 1., 1., -1., -1., 0., 1., 0., -1.];
+#[inline(always)] fn floor(v: f64) -> f64 { core::arch::wasm32::f64x2_extract_lane::<0>(core::arch::wasm32::f64x2_floor(core::arch::wasm32::f64x2_splat(v))) }
+#[inline(always)] fn turn(v: f64) -> f64 { if v >= -16777216. && v < 16777216. { v } else { v - floor(v / 33554432. + 0.5) * 33554432. } }
+#[inline(always)] fn smooth(x: f32) -> f32 { ((x * x) * x) * ((x * ((x * 6.) - 15.)) + 10.) }
+/** слои с first-го, n штук */
+#[no_mangle] pub unsafe extern "C" fn dot(first: i32, n: i32, x: f64, y: f64, z: f64) -> f32 {
+    let mut out = 0f32;
+    for o in O.get_unchecked(first as usize..(first + n) as usize) {
+        let (x, y, z) = (turn(x * o.freq) + o.x, turn(y * o.freq) + o.y, turn(z * o.freq) + o.z); let (fx, fy, fz) = (floor(x), floor(y), floor(z)); let (rx, u, rz) = ((x - fx) as f32, (y - fy) as f32, (z - fz) as f32);
+        let (fx, fy, fz) = (fx as i64 as i32, fy as i64 as i32, fz as i64 as i32); let (rx1, w, rz1, kx, ky, kz) = (rx - 1., u - 1., rz - 1., smooth(rx), smooth(u), smooth(rz));
+        let p = |v: i32| *o.p.get_unchecked((v & 255) as usize) as i32; let (x0, x1) = (p(fx), p(fx + 1)); let (q0, q1, q2, q3) = (p(x0 + fy) + fz, p(x0 + fy + 1) + fz, p(x1 + fy) + fz, p(x1 + fy + 1) + fz);
+        let g = |h: i32, a: f32, b: f32, c: f32| { let i = (p(h) & 15) as usize; (GX.get_unchecked(i) * a + GZ.get_unchecked(i) * c) + GY.get_unchecked(i) * b }; let mix = |k: f32, a: f32, b: f32| a + k * (b - a);
+        let d0 = mix(ky, mix(kx, g(q0, rx, u, rz), g(q2, rx1, u, rz)), mix(kx, g(q1, rx, w, rz), g(q3, rx1, w, rz))); let d1 = mix(ky, mix(kx, g(q0 + 1, rx, u, rz1), g(q2 + 1, rx1, u, rz1)), mix(kx, g(q1 + 1, rx, w, rz1), g(q3 + 1, rx1, w, rz1)));
+        out += o.amp * mix(kz, d0, d1);
+    }
+    out
+}
