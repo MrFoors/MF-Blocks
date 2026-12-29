@@ -58,18 +58,19 @@ export class Chunk {
     const c = i & 255; for (let n = 0; n < this.live.length; n++) { const { base, m } = this.live[n]; if (m[c] !== NONE && y >= m[c] - 1 && !(base && this.frozen)) m[c] = NONE; }
   }
   /** записать номер в клетку ids. Пока открыт журнал — помнит, что было: место, было, стало */
-  put(i: number, id: number) { let l = this.log; if (l) { const n = this.logged; if (n + 3 > l.length) { this.log = new Int32Array(l.length * 2); this.log.set(l); l = this.log; } l[n] = i; l[n + 1] = this.ids[i]; l[n + 2] = id; this.logged = n + 3; } this.ids[i] = id; }
-  /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; for (let n = 0; n < this.live.length; n++) this.live[n].m[i & 255] = NONE; }
+  put(i: number, id: number) { let l = this.log; if (l) { const n = this.logged; if (n + 3 > l.length) { this.log = new Int32Array(l.length * 2); this.log.set(l); l = this.log; } l[n] = i; l[n + 1] = this.ids[i]; l[n + 2] = id; this.logged = n + 3; } this.ids[i] = id; if (i >> 8 >= this.roof) this.roof = (i >> 8) + 1; }
+  /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; if (id && i >> 8 >= this.roof) this.roof = (i >> 8) + 1; for (let n = 0; n < this.live.length; n++) this.live[n].m[i & 255] = NONE; }
   /** заменить клетку, пока строится земля: карты высот живые, жидкость потом потечёт */
   paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (id && this.pal.is(id) & LIQUID) this.marks.push([x, y, z]); }
   /** журнал правок; память под него — одна на все чанки по очереди: руда меняет в чанке десятки тысяч клеток */ private log: Int32Array | null = null; logged = 0;
   record() { this.log = SPARE.pop() ?? new Int32Array(49152); this.logged = 0; }
   /** вернуть, как было до журнала: чанк снова без украшений. Ответ годен до следующего record() */
   undo() { const l = this.log!.subarray(0, this.logged); SPARE.push(this.log!); this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
+  /** выше этого слоя — только воздух: столбик ищем отсюда, а не с самого неба. Считается с первой картой высот — земля к этому времени уже стоит */ private roof = 0;
   /** первый сверху свободный y столбика (Heightmap.getFirstAvailable); пусто — min */
   top(k: HeightMap, x: number, z: number) {
-    let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); this.maps.set(k, m = new Int16Array(256).fill(NONE)); this.live.push({ base: k.endsWith('_WG'), m }); }
-    const c = (z & 15) << 4 | x & 15; if (m[c] !== NONE) return m[c]; let y = this.height;
+    let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); if (!this.maps.size) { let i = this.ids.length - 1; while (i >= 0 && this.ids[i] < 2) i--; this.roof = (i >> 8) + 1; } this.maps.set(k, m = new Int16Array(256).fill(NONE)); this.live.push({ base: k.endsWith('_WG'), m }); }
+    const c = (z & 15) << 4 | x & 15; if (m[c] !== NONE) return m[c]; let y = this.roof;
     const bit = TEST[k]; for (; y > 0; y--) { const v = this.ids[y - 1 << 8 | c]; if (v > 1 && this.pal.is(v) & bit) break; }
     return m[c] = y + this.min;
   }
