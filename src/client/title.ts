@@ -11,7 +11,7 @@ import { G, makeDark } from './ui/dark.ts';
 import { loadFont, quickFont } from './ui/font.ts';
 import { frame } from './ui/grid.ts';
 import './ui/rotate.ts';
-import { full, grab, halt, work } from './offline.ts';
+import { full, grab, halt, later, work } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
@@ -86,11 +86,11 @@ const ready = () => { if (!main.classList.contains('wait')) return; main.classLi
 /** скачать файлы игры один раз, с полоской (просил пользователь 2026-12-29): дальше земля, мобы и постройки не ждут интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
 let hid = false;
 function first() {
-  if (full() || !navigator.onLine) return; const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
+  if (full() || !navigator.onLine) return void later(150); const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
   const show = () => { if (hid) return; const s = work.state, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
     box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : esc(t(bad ? 'fiErr' : 'fiPrep'))}${work.why ? '<br>' + esc(work.why) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
   const end = () => { hid = true; box.remove(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
-  grab('game', show).catch(mc.noteErr).then(() => { if (full()) end(); else { bad = true; show(); } });
+  grab('game', show).catch(mc.noteErr).then(() => { if (full()) { end(); void later(150); } else { bad = true; show(); } });
 }
 /** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */
 const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().catch(() => { }); };
