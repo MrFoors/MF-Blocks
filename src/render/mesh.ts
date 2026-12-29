@@ -15,7 +15,7 @@ export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * 
 export type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
 /** соединённые текстуры (CTM) — только на странице: правила — функции */
 type Hook = { ctm(q: any, x: number, y: number, z: number, lift: boolean): void, ov(q: any, x: number, y: number, z: number, lift: boolean): void };
-export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number> };
+export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number>, /** простая модель (ступенька, забор, бамбук): в общую сетку; 2 — и сверху такая же стоит вплотную */ Bk: Uint8Array };
 export type Env = Tables & { idAt(x: number, y: number, z: number): number, min: number, /** срез по высоте */ cutY: number, leaves: string, /** цвет по биому: байты — в 3…5 */ rgb(kind: Tint, x: number, y: number, z: number): ArrayLike<number>, info(mat: any, leaf: boolean): Info, stamp(id: number): Stamp, lushOf(t: any): any, water: any, /** течение вниз (level 8…15) */ fall(id: number): boolean, /** рисуется иначе, чем стоит */ bare(x: number, y: number, z: number): number, /** есть ли такие вообще: тогда закрытые блоки смотрим по одному */ moving?(): boolean,
   ctm?: (o: { emit: (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => void, idAt: Env['idAt'], nb: number[], cid: () => number, off: (v: number) => void }) => Hook };
 export type Layers = { x: number, z: number, layers: Map<number, Uint16Array> };
@@ -51,7 +51,7 @@ const deaf = new Uint8Array(256 * SLAB);
 const SOME = new Uint16Array((SLAB + 2) * 16), DEAF = new Uint16Array((SLAB + 2) * 16), KEEP = new Uint16Array((SLAB + 2) * 16);
 /** сборщик клеток; null — в клетке есть то, что умеет только страница */
 export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
-  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk } = env; let leaf = false, cid = 0;
+  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk } = env; let leaf = false, cid = 0;
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры и тон
   /** черновики граней — одни на все клетки: в готовое (bySide) они переписываются, а по 64 КБ новой памяти на каждую картинку клетки стоили четверть времени */
   const spare: Pick<G, 'p' | 'u' | 'c' | 'n'>[] = [], rough = (two: boolean): G => { const a = spare.pop(); return a ? { p: a.p, u: a.u, c: a.c, n: a.n, v: 0, two } : { p: new Uint16Array(4096), u: new Uint16Array(2048), c: new Uint8Array(4096), n: new Int8Array(4096), v: 0, two }; };
@@ -165,6 +165,8 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
         if (W) { for (let d = 0; d < 6; d++) nb[d] = idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > env.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
       }
       if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; plant(env.stamp(id), x, y, z); continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
+      if (!odd && Bk[id]) { // ступеньки, заборы, плиты, бамбук — тоже в общую сетку, как в игре: копиями моделей выходила команда видеокарте на каждый вид в каждом куске, половина команд кадра в лесу, и рисовались грани, закрытые соседом
+        const x = c.x * CH + lx, z = c.z * CH + lz, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0; leaf = false; for (const q of T[id].quads) { const d = q.di; if (d >= 0) { const o = d === 2 ? a2 : d === 3 ? a3 : idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (O[o] || Bk[id] > 1 && o === id && (d === 2 || d === 3)) continue; } emit(q, x, y, z, false, 1, 1); } continue; }
       if (odd || !C[id]) { const as = odd || id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;

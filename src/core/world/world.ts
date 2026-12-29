@@ -77,6 +77,9 @@ export class World {
   /** как блок выглядит: у листвы distance и persistent на картинку не влияют. Сломал один блок кроны — у соседей меняется distance, тик за тиком, и кусок зря пересобирался по 8 раз (замер 2026-12-26) */
   private faces: number[] = []; private face1 = new Map<string, number>();
   private face(id: number) { let f = this.faces[id]; if (f === undefined) { const s = this.pal[id], k = /_leaves\[/.test(s) ? s.replace(/\b(distance|persistent)=\w+,?/g, '') : /^minecraft:fire\[/.test(s) ? s.replace(/\bage=\d+,?/, '') : s; f = this.face1.get(k) ?? id; if (f === id) this.face1.set(k, id); this.faces[id] = f; } return f; }
+  /** картинка (chunks.ts): глухой ли куб этот номер; нет её — не спрашиваем */ solid: ((id: number) => boolean) | null = null;
+  /** глухой куб сменился глухим, а вокруг все глухие: не видно ни его, ни разницы. Трава под стволами и грибами темнеет в землю — в свежих джунглях это половина всех пересборок, пока игрок стоит (замер 2026-12-29) */
+  private buried(x: number, y: number, z: number, o: number, v: number) { const s = this.solid; return !!s && s(o) && s(v) && s(this.idAt(x, y + 1, z)) && s(this.idAt(x, y - 1, z)) && s(this.idAt(x + 1, y, z)) && s(this.idAt(x - 1, y, z)) && s(this.idAt(x, y, z + 1)) && s(this.idAt(x, y, z - 1)); }
   private noted(k: number, y: number, i: number, v: number) { let m = this.edits!.get(k); if (!m) this.edits!.set(k, m = new Map()); m.set(spot(y, i), v); }
   id(s: string) { if (!s) return 0; let i = this.pid.get(s); if (i == null) { this.pid.set(s, i = this.pal.length); this.pal.push(s); this.cnt.push(0); } return i; }
   idAt(x: number, y: number, z: number) { let c = this.hot; if (!c || c.x !== x >> 6 || c.z !== z >> 6) { const n = this.chunks.get(ck(x >> 6, z >> 6)); if (!n) return 0; this.hot = c = n; } const l = y >= -64 ? c.a[y + 64] : c.layers.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 0; }
@@ -90,7 +93,7 @@ export class World {
     if (this.rtCols && (this.rt(o) || this.rt(v))) { if (this.rt(o)) this.rtAdd(x, y, z, -1); if (this.rt(v)) this.rtAdd(x, y, z, 1); }
     if (!o) { this.size++; c.ln.set(y, c.ln.get(y) + 1); }
     else if (!v) { this.size--; const n = c.ln.get(y) - 1; if (n) c.ln.set(y, n); else lay(c, y, null); }
-    const lx = x & 63, lz = z & 63; this.ver++; if (!this.track) return; this.unsaved.add(k); if (o && v && this.face(o) === this.face(v)) return; this.touch(k, lx, y, lz);
+    const lx = x & 63, lz = z & 63; this.ver++; if (!this.track) return; this.unsaved.add(k); if (o && v && (this.face(o) === this.face(v) || this.buried(x, y, z, o, v))) return; this.touch(k, lx, y, lz);
     // грань на краю куска видна (или нет) соседнему куску — его тоже пересобираем (там это его край: x 63 или 0)
     if (lx === 0) this.touch(ck(cx - 1, cz), 64, y, lz); else if (lx === 63) this.touch(ck(cx + 1, cz), -1, y, lz);
     if (lz === 0) this.touch(ck(cx, cz - 1), lx, y, 64); else if (lz === 63) this.touch(ck(cx, cz + 1), lx, y, -1);
