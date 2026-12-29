@@ -15,7 +15,7 @@ import { around, chunkMeshes, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
-import { dGet, dPut, dataBox, directDisk } from './ui/projects.ts';
+import { dGet, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
@@ -44,15 +44,19 @@ async function arrive(k: number, t: Tile) {
 }
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 // ─── СОЗДАННОЕ — на устройстве: зашёл снова — земля сразу на месте, а не создаётся заново (просил пользователь 2026-12-25). Правки игрока — отдельно, как и были ───
-const KEEP = DESK.matches ? 200 : 100, gkey = (k: number) => WKEY + '/g' + SOLO!.gen + '/' + k; let kept: number[] = [], keepT: ReturnType<typeof setTimeout> | undefined;
+/** сколько кусков помнить. Было 100 на телефоне: минута полёта — 70 новых, и земля, где уже летал, стиралась и создавалась заново (пользователь, 2026-12-29). Сжатый кусок — около 110 КБ: 1500 — это 160 МБ и 2,5 × 2,5 км */
+const KEEP = DESK.matches ? 4000 : 1500, gkey = (k: number) => WKEY + '/g' + SOLO!.gen + '/' + k; /** от давних к недавним */ let kept = new Set<number>(), keepT: ReturnType<typeof setTimeout> | undefined;
 async function keep(k: number, t: string) {
-  if (!await dPut(gkey(k), t)) return; kept = kept.filter(q => q !== k); kept.push(k); const box = await dataBox; for (const q of kept.splice(0, Math.max(0, kept.length - KEEP))) box?.delete(gkey(q)); // давнее — вон: создастся заново
-  clearTimeout(keepT); keepT = setTimeout(() => store.set('mfb-gen', JSON.stringify(kept)), 500);
+  if (await dPut(gkey(k), t, true)) { recall(k); forget(kept.size - KEEP); } else forget(100); /* места на устройстве нет: давняя земля — вон, постройкам оно нужнее */
 }
+/** кусок понадобился — теперь он самый недавний */
+function recall(k: number) { kept.delete(k); kept.add(k); keepT ??= setTimeout(() => { keepT = undefined; store.set('mfb-gen', JSON.stringify([...kept])); }, 500); }
+/** n самых давних — вон: создадутся заново */
+function forget(n: number) { if (n > 0) void dataBox.then(box => { for (const q of kept) { if (n-- <= 0) break; kept.delete(q); box?.delete(gkey(q)); } }); }
 /** кусок: с устройства, а нет — создать */
 /** поток разбирает сохранённый текст куска */ const opened = new Map<number, [(t: Tile) => void, (e: Error) => void]>();
 async function ask(k: number) {
-  if (kept.includes(k)) { reading++; try { const s = await dGet(gkey(k)); if (s) { await arrive(k, await new Promise<Tile>((ok, no) => { opened.set(k, [ok, no]); worker!.postMessage({ k, s }); })); made.read++; reading--; waiting?.(); pump(); return; } } catch (e) { mc.noteErr(e); world.dropChunk(k); } reading--; }
+  if (kept.has(k)) { reading++; try { let t = await dOpen(gkey(k)); if (t === undefined) { const s = await dGet(gkey(k)); t = s ? await new Promise<Tile>((ok, no) => { opened.set(k, [ok, no]); worker!.postMessage({ k, s }); }) : null; } if (t) { await arrive(k, t); recall(k); made.read++; reading--; waiting?.(); pump(); return; } kept.delete(k); } catch (e) { mc.noteErr(e); world.dropChunk(k); } reading--; }
   busy++; const [x, z] = ckXZ(k); worker!.postMessage({ k, x, z });
 }
 /** вход в мир: пока девять кусков вокруг игрока не нарисованы, дальних не берём — их распаковка и свет отнимали процессор у ближних: те были готовы на третьей секунде, а рисовались с восьмой */ let ring = true;
@@ -73,8 +77,8 @@ function pump() {
   lanes(at); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96), have = gone.length ? inside() : null;
   for (const k of gone) { if (world.unsaved.has(k) || JSON.stringify(have!.get(k) ?? {}) !== wrote.get(k)) { jot(k, have!); world.unsaved.delete(k); saveWorld(); } leave(k); } // не записанное ждёт в late, а не держит в памяти весь кусок: запись — раз в 5 минут, за полёт их набрались бы сотни
   if (ring && drawn() === 9) { ring = false; worker.postMessage({ map: false }); /* карта загрузки больше не нужна */ } const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
-  while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
-    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.includes(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
+  while (reading < 8) { const old = busy >= ahead; /* потоки заняты новой землёй — готовую с устройства берём всё равно: раньше она ждала вместе с новой */ let best = -1, cost = Infinity;
+    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || (old || bench.fed) && !kept.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
       const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
     if (best < 0) return; asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
 }
@@ -87,7 +91,7 @@ const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(hom
 export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
   const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
-  try { kept = JSON.parse(store.get('mfb-gen') || '[]'); } catch { kept = []; } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
+  try { kept = new Set(JSON.parse(store.get('mfb-gen') || '[]')); } catch { kept = new Set(); } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
   const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)
   worker.onerror = e => fail(Error(e.message || 'worker'));
