@@ -96,7 +96,7 @@ export async function openEndless(step: (done: number) => void) {
     if (m.spawn) { home = m.spawn; placed = true; loadFocus(home[0], home[1]); store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     const was = opened.get(m.k); if (was) { opened.delete(m.k); if (m.error) was[1](Error(m.error)); else was[0](m.t); return; }
     busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; for (const [q, v] of Object.entries(m.cost as Record<string, number>)) made.by[q] = (made.by[q] ?? 0) + v; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
-    catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
+    catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * Math.min(n, 3); if (n > 2 && waiting) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * Math.min(20, 2 ** n)); /* в игре пробуем, пока не выйдет: раньше после трёх неудач (сеть, 429) кусок не создавался до перезагрузки, и в земле оставалась дыра (замер 2026-12-29) */ }
     pump();
   };
   const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, opts: SOLO!.opts, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
