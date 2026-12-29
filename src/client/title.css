@@ -1,9 +1,10 @@
 /* главное меню (client/title.ts). Размеры — в точках интерфейса игры, --s — сколько в точке пикселей экрана */
 #main { position: fixed; inset: 0; z-index: 40; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { #main .splash { animation: none; } }
-#main.sub .scn::after { content: ''; position: absolute; inset: 0; background: #0007; }
-#main .ps { position: absolute; left: 50%; top: 0; width: 200px; margin-left: -100px; transform: scale(var(--s)); transform-origin: 50% 0; }
-#main .logo { position: absolute; left: 50%; image-rendering: pixelated; transform: translateX(-50%); }
+#main.sub .scn::after { content: ''; position: absolute; inset: 0; background: #00000040; } /* menu_background.png */
+#main.sub .scn { filter: blur(calc(3px * var(--s))); transform: scale(1.06); } #main.sub .scn .ly { animation-play-state: paused; } /* как в игре, под экранами фон размыт; размытое не двигаем — это работа видеокарте */
+#main .ps { position: absolute; top: 0; width: 200px; transform: scale(var(--s)); transform-origin: 0 0; }
+#main .logo { position: absolute; left: -7px; image-rendering: pixelated; }
 #main .splash { position: absolute; left: 100%; width: 0; font: 8px/10px 'MF Minecraft', 'Pixelify Sans', monospace; color: #ff0; text-shadow: 1px 1px #3f3f00; animation: tiPop 1s ease-in-out infinite alternate; }
 #main .splash b { position: absolute; width: max-content; font-weight: inherit; transform: translate(-50%, -50%) rotate(-14deg); }
 @keyframes tiPop { from { transform: scale(1); } to { transform: scale(1.06); } }

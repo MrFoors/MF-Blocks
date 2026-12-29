@@ -486,7 +486,7 @@ html:not(.light) .enRow i { color: #a89a7c; } html:not(.light) .enRow.no i { col
 /* меню паузы (client/ui/pause.ts): поверх прогулки, настройки — ещё выше */
 #pauseW { position: fixed; inset: 0; z-index: 27; overflow: hidden; background: var(--bg) 0 0 / calc(32px * var(--s)) calc(32px * var(--s)); image-rendering: pixelated; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 #pauseW[hidden] { display: none; }
-#pauseW .ps { position: absolute; left: 50%; top: 0; width: 204px; margin-left: -102px; transform: scale(var(--s)); transform-origin: 50% 0; }
+#pauseW .ps { position: absolute; top: 0; width: 204px; transform: scale(var(--s)); transform-origin: 0 0; }
 #pauseW h1, #pauseW button { font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }
 #pauseW h1 { position: absolute; left: 0; width: 100%; margin: 0; line-height: 9px; text-align: center; }
 #pauseW button { position: absolute; box-sizing: border-box; height: 20px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 3px solid transparent; border-radius: 0; line-height: 14px; background: none; border-image: var(--b) 3 fill stretch; image-rendering: pixelated; white-space: nowrap; overflow: hidden; }
