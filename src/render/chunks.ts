@@ -294,7 +294,7 @@ const ctm: Env['ctm'] = ({ emit, idAt, cid, off }) => { const { T, O } = tab;
 /** то, что сборщику клеток (mesh.ts) нужно со страницы */
 const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
   lushOf: t => { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; return m && lushMat(m); }, fall: id => !!Fall[id],
-  bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
+  moving: () => bare.size > 0, bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
 /** КУСОК ПО ЧАСТЯМ: склеить и отправить видеокарте все сетки куска разом — до 27 мс на компьютере (2026-12-27). Кладём по сетке, пока в кадре есть время; прежняя картинка стоит, новая покажется целиком. Клетки за это время изменились — начинаем заново */
 const half = new Map<number, { slabs: Slab[], at: number, list: THREE.Mesh[], /** какие клетки видны (cull.ts, seenNow) — одно на все порции */ seen: ((cell: number) => boolean) | null, /** сколько байт каждой посылки ещё нужно */ used: Map<ArrayBufferLike, number> }>(), /** мс кадра на склейку */ JOIN = 4;
 /** клетки одного материала — порциями примерно по 480 КБ: большая сетка — это 2 МБ видеокарте в одном кадре. Команд от этого не больше (ground.ts), а меняется видимое — переписываются номера вершин только задетой порции */
