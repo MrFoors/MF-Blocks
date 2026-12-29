@@ -9,9 +9,10 @@ export const dataBox = cacheOpen('mfb-data');
 /** где лежит мир с таким номером (у редактора свой адрес — старый) */
 export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 /** новый мир — первым в списке; без краёв (решил пользователь 2026-12-25). Земля создастся, когда его откроют */
-export function makeWorld(name: string, seed: string): SoloWorld {
-  const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(seed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN }; soloSave([w, ...soloList()]); return w;
+export function makeWorld(name: string, seed: string, mode = 'survival', diff = 2): SoloWorld {
+  const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(seed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN, mode, diff }; soloSave([w, ...soloList()]); return w;
 }
+export const renameWorld = (id: string, name: string) => soloSave(soloList().map(w => w.id === id ? { ...w, name } : w));
 export async function dropWorld(w: SoloWorld) {
   soloSave(soloList().filter(x => x.id !== w.id)); try { for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
   // и записи миров, которых в списке уже нет: прошлое удаление могли прервать

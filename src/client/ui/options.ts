@@ -61,7 +61,7 @@ function page(p: string): [string, string, string] {
       + title('options.video.preferences.header', '') + items('anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>MF-Blocks · ${esc(BUILD)}</p>`];
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
     case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
-    case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', items('diff', 'mode') + (H.menu ? '' : items('time')) + items('cycle') + (H.menu ? '' : items('weather')) + items('turns', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
+    case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', (H.menu ? '' : items('diff', 'mode', 'time')) + items('cycle') + (H.menu ? '' : items('weather')) + items('turns', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
     case 'packs': return [N('resourcePack.title', t('pkTitle')), '', packs()];
     case 'conf': return [t('pkConf'), '', conf()];
     default: return [N('options.title', t('set')), item('fov') + link('world', 'options.worldOptions.button', t('gGen')),
@@ -115,7 +115,7 @@ export function drawOpts(host: Host) {
   el.querySelector('.ls')!.scrollTop = top; if (p === 'conf') fillTex(); fit(); if (tip) showTip(tip);
 }
 /** не влезло в кнопку — текст ездит туда-сюда, как в игре */
-function fit(root: ParentNode = el) { for (const s of root.querySelectorAll<HTMLElement>('.mcB > span, .mcSl > span')) { s.classList.remove('run'); const room = s.parentElement!.clientWidth - 2, over = s.offsetWidth - room; if (over > 0) { s.style.setProperty('--d', -over + 'px'); s.style.setProperty('--t', Math.max(2, over / 9) + 's'); s.classList.add('run'); s.parentElement!.style.textAlign = 'left'; } else s.parentElement!.style.textAlign = ''; } }
+export function fit(root: ParentNode = el) { for (const s of root.querySelectorAll<HTMLElement>('.mcB > span, .mcSl > span')) { s.classList.remove('run'); const room = s.parentElement!.clientWidth - 2, over = s.offsetWidth - room; if (over > 0) { s.style.setProperty('--d', -over + 'px'); s.style.setProperty('--t', Math.max(2, over / 9) + 's'); s.classList.add('run'); s.parentElement!.style.textAlign = 'left'; } else s.parentElement!.style.textAlign = ''; } }
 let tipKey = '';
 /** пояснение — под кнопкой, а не влезает — над ней; само гаснет */
 function showTip(key: string) {

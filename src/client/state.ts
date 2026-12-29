@@ -5,7 +5,7 @@ const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null
 // ─── ОДИНОЧНЫЙ МИР (docs/worldgen.md, раздел 4) ──────────────────────────
 // Открыт адресом ?world=номер; без него — редактор, как всегда. Список миров общий, а то, что относится к самому миру (блоки, инвентарь, жизнь,
 // место игрока), лежит отдельно: у редактора — под старыми именами, у мира — с его номером
-export type SoloWorld = { id: string, name: string, seed: string, size: number, t: number, /** версия генерации бесконечного мира; нет — прежний мир с краями */ gen?: number };
+export type SoloWorld = { id: string, name: string, seed: string, size: number, t: number, /** версия генерации бесконечного мира; нет — прежний мир с краями */ gen?: number, /** режим и сложность — свои у каждого мира; нет — мир создан раньше, возьмёт общие при входе (render/gfx.ts) */ mode?: string, diff?: number };
 export const soloList = (): SoloWorld[] => { try { const l = JSON.parse(ls.get('mfb-worlds')); return Array.isArray(l) ? l : []; } catch { return []; } };
 export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(l));
 /** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже) */
@@ -17,6 +17,7 @@ export const soloKey = (k: string, id: string) => k + '@' + id;
 export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
 const own = (k: string) => SOLO && OWN.has(k) ? soloKey(k, SOLO.id) : k;
 OWN.add('mfb-bed'); // точка возрождения (bed.ts)
+OWN.add('mfb-icon'); // картинка мира в списке (ui/solo.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 export const st = {

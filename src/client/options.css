@@ -8,29 +8,40 @@
 #set { position: fixed; inset: 0; z-index: 28; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: #101010d0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
 #set[hidden] { display: none; }
 #main #set { z-index: 2; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-#set .op { position: absolute; left: 0; top: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) 33px; transform: scale(var(--s)); transform-origin: 0 0; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }
-#set .op h1 { margin: 0; padding: 12px 0; font: inherit; text-align: center; }
-#set .mcB, #set .mcSl { position: relative; width: 100%; }
-#set .mcB > span, #set .mcSl > span { display: inline-block; white-space: nowrap; }
-#set .run { animation: opRun var(--t) ease-in-out infinite alternate; }
+:is(#set, #sv) .op { position: absolute; left: 0; top: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) 33px; transform: scale(var(--s)); transform-origin: 0 0; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }
+:is(#set, #sv) .op h1 { margin: 0; padding: 12px 0; font: inherit; text-align: center; }
+:is(#set, #sv) .mcB, :is(#set, #sv) .mcSl { position: relative; width: 100%; }
+:is(#set, #sv) .mcB > span, :is(#set, #sv) .mcSl > span { display: inline-block; white-space: nowrap; }
+:is(#set, #sv) .run { animation: opRun var(--t) ease-in-out infinite alternate; }
 @keyframes opRun { from { transform: translateX(0); } to { transform: translateX(var(--d)); } }
-#set .ls { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #808080 #000; padding: 5px 0; background: #0006; border: solid #0008; border-width: 2px 0; box-shadow: 0 -1px #fff3, 0 1px #fff3; }
-#set .gr { display: grid; gap: 5px 10px; justify-content: center; margin: 0 auto; }
-#set .hd .gr { padding-bottom: 8px; }
-#set .gr .big, #set .gr h2, #set .gr p { grid-column: 1 / -1; }
-#set .gr h2 { margin: 7px 0 2px; font: inherit; text-align: center; }
-#set .gr p { margin: 2px 0; color: #a0a0a0; text-align: center; white-space: normal; user-select: text; -webkit-user-select: text; }
-#set .ft { display: grid; grid-auto-flow: column; gap: 8px; justify-content: center; align-content: center; }
-#set .mcSl { border-width: 1px; line-height: 18px; border-image: var(--sl) 1 fill stretch; touch-action: pan-y; cursor: pointer; }
-#set .mcSl i { position: absolute; top: -1px; width: 8px; height: 20px; box-sizing: border-box; border: solid transparent; border-width: 2px 2px 3px; border-image: var(--sh) 2 2 3 2 fill stretch; }
-#set .mcSl span { position: relative; }
-#set .mcSl.drag { border-image-source: var(--sl_h); } #set .mcSl.drag i { border-image-source: var(--sh_h); }
-@media (hover: hover) { #set .mcSl:hover i { border-image-source: var(--sh_h); } }
-.raw #set .mcSl { background: #222; } .raw #set .mcSl i { background: #777; }
-#set .tip { position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(200px, 94%); padding: 4px 5px; line-height: 10px; background: #100010f0; border: 1px solid #5028a0; box-shadow: 0 0 0 1px #100010; pointer-events: none; }
-#set .tip[hidden] { display: none; }
-#set .sel { outline: 1px solid #fff; outline-offset: -1px; }
+:is(#set, #sv) .ls { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #808080 #000; padding: 5px 0; background: #0006; border: solid #0008; border-width: 2px 0; box-shadow: 0 -1px #fff3, 0 1px #fff3; }
+:is(#set, #sv) .gr { display: grid; gap: 5px 10px; justify-content: center; margin: 0 auto; }
+:is(#set, #sv) .hd .gr { padding-bottom: 8px; }
+:is(#set, #sv) .gr .big, :is(#set, #sv) .gr h2, :is(#set, #sv) .gr p { grid-column: 1 / -1; }
+:is(#set, #sv) .gr h2 { margin: 7px 0 2px; font: inherit; text-align: center; }
+:is(#set, #sv) .gr p { margin: 2px 0; color: #a0a0a0; text-align: center; white-space: normal; user-select: text; -webkit-user-select: text; }
+:is(#set, #sv) .ft { display: grid; grid-auto-flow: column; gap: 8px; justify-content: center; align-content: center; }
+:is(#set, #sv) .mcSl { border-width: 1px; line-height: 18px; border-image: var(--sl) 1 fill stretch; touch-action: pan-y; cursor: pointer; }
+:is(#set, #sv) .mcSl i { position: absolute; top: -1px; width: 8px; height: 20px; box-sizing: border-box; border: solid transparent; border-width: 2px 2px 3px; border-image: var(--sh) 2 2 3 2 fill stretch; }
+:is(#set, #sv) .mcSl span { position: relative; }
+:is(#set, #sv) .mcSl.drag { border-image-source: var(--sl_h); } :is(#set, #sv) .mcSl.drag i { border-image-source: var(--sh_h); }
+@media (hover: hover) { :is(#set, #sv) .mcSl:hover i { border-image-source: var(--sh_h); } }
+.raw :is(#set, #sv) .mcSl { background: #222; } .raw :is(#set, #sv) .mcSl i { background: #777; }
+:is(#set, #sv) .tip { position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(200px, 94%); padding: 4px 5px; line-height: 10px; background: #100010f0; border: 1px solid #5028a0; box-shadow: 0 0 0 1px #100010; pointer-events: none; }
+:is(#set, #sv) .tip[hidden] { display: none; }
+:is(#set, #sv) .sel { outline: 1px solid #fff; outline-offset: -1px; }
 /* ресурспаки */
-#set .pkRow { grid-column: 1 / -1; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px 20px 20px; gap: 3px; align-items: center; } #set .pkRow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px; } #set .pkRow.off > span { opacity: .5; }
-#set .pkConf { grid-column: 1 / -1; display: flex; gap: 3px; align-items: center; } #set .pkConf > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#set .pkConf button { flex: none; width: 26px; min-width: 0; height: 26px; min-height: 0; padding: 2px; border: 1px solid #555; border-radius: 0; background: #0008; } #set .pkConf button.on { border-color: #fff; } #set .pkConf img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+:is(#set, #sv) .pkRow { grid-column: 1 / -1; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px 20px 20px; gap: 3px; align-items: center; } :is(#set, #sv) .pkRow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px; } :is(#set, #sv) .pkRow.off > span { opacity: .5; }
+:is(#set, #sv) .pkConf { grid-column: 1 / -1; display: flex; gap: 3px; align-items: center; } :is(#set, #sv) .pkConf > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#set, #sv) .pkConf button { flex: none; width: 26px; min-width: 0; height: 26px; min-height: 0; padding: 2px; border: 1px solid #555; border-radius: 0; background: #0008; } :is(#set, #sv) .pkConf button.on { border-color: #fff; } :is(#set, #sv) .pkConf img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+/* выбор, создание и правка мира (client/ui/saves.ts) */
+#sv { position: absolute; inset: 0; z-index: 2; overflow: hidden; } #sv[hidden] { display: none; }
+#sv .op { grid-template-rows: auto minmax(0, 1fr) auto; } #sv .ft { display: grid; grid-auto-flow: row; gap: 4px 8px; padding: 6px 0; } #sv .hd h1 { padding: 8px 0; }
+.mcIn { box-sizing: border-box; display: block; width: 100%; height: 20px; min-height: 0; margin: 0; padding: 0 4px; border: 1px solid #a0a0a0; border-radius: 0; outline: 0; background: #000; color: #e0e0e0; font: 8px/18px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #383838; caret-color: #fff; user-select: text; -webkit-user-select: text; }
+.mcIn:focus, .mcIn:focus-visible { outline: 0; border-color: #fff; } .mcIn::placeholder { color: #707070; opacity: 1; }
+#sv .hd .mcIn { width: 200px; margin: 0 auto 6px; }
+#sv .wl { margin: 0 auto; } #sv .wr { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 3px; height: 36px; padding: 1px; border: 1px solid transparent; outline: 0; text-align: left; cursor: pointer; } #sv .wr.sel, #sv .wr:focus-visible { outline: 0; border-color: #a0a0a0; background: #000; }
+#sv .wr > div { overflow: hidden; } #sv .wr p { margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 9px; color: #808080; } #sv .wr p:first-child { color: #fff; margin-bottom: 1px; }
+#sv .wi { position: relative; width: 32px; height: 32px; background: #000 center / cover; image-rendering: pixelated; } #sv .wr.sel .wi::after { content: ''; position: absolute; inset: 0; background: #a0909090; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } #sv .wr.sel .wi::before { content: ''; position: absolute; z-index: 1; left: 11px; top: 7px; border: solid transparent; border-width: 9px 0 9px 13px; border-left-color: #fff; filter: drop-shadow(1px 1px #3f3f3f); }
+#sv .tabs { display: grid; grid-auto-flow: column; justify-content: center; margin-top: 4px; } #sv .tab { position: relative; width: 100%; height: 24px; min-width: 0; min-height: 0; padding: 0; border: 2px solid transparent; border-bottom: 0; border-radius: 0; background: none; border-image: var(--tb) 2 2 0 2 fill stretch; color: #a0a0a0; font: inherit; line-height: 24px; text-shadow: 1px 1px #3f3f3f; image-rendering: pixelated; } #sv .tab.sel { outline: 0; border-image-source: var(--tb_s); color: #fff; } #sv .tab.sel span { border-bottom: 1px solid #fff; padding: 0 3px 2px; }
+#sv .form { display: grid; gap: 8px; margin: 8px auto; } #sv .form label { display: grid; gap: 4px; color: #a0a0a0; } #sv .form p { margin: -4px 0 0; color: #a0a0a0; line-height: 10px; } #sv .mid { align-content: center; min-height: 100%; margin: 0 auto; text-align: center; } #sv .mid p { margin: 0; color: #fff; }
