@@ -13,7 +13,7 @@ const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/', EXTRA = ['summar
 let lists: Promise<Record<Kind, Item[]>> | null = null;
 /** не вечно: телефонное хранилище и сеть умеют молчать */ const within = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(Error(what + ': нет ответа ' + ms / 1000 + ' с')), ms))]);
 const load = () => lists ??= within(fetch('offline.txt').then(async r => {
-  if (!r.ok) throw Error('offline.txt ' + r.status); const o: Record<Kind, Item[]> = { game: [...bundles(version), ...EXTRA.map(p => RAW + version + '-' + p)].map((u): Item => [u, u.endsWith('.png') ? 2043151 : 25000]) /* пачки — первыми: с ними уже можно играть */, sound: [] };
+  if (!r.ok || /html/.test(r.headers.get('content-type') ?? '')) throw Error('списка нет (' + r.status + ')'); /* при разработке вместо него приходит страница */ const o: Record<Kind, Item[]> = { game: [...bundles(version), ...EXTRA.map(p => RAW + version + '-' + p)].map((u): Item => [u, u.endsWith('.png') ? 2043151 : 25000]) /* пачки — первыми: с ними уже можно играть */, sound: [] };
   for (const l of (await r.text()).split('\n')) { const [k, size, ...p] = l.split(' '); if (p.length) o[k === 's' ? 'sound' : 'game'].push([`${RAW}${version}-${k === 'd' ? 'data/data' : 'assets/assets'}/minecraft/${p.join(' ')}`, +size]); } return o;
 }), 20000, 'список').catch(e => { lists = null; throw e; });
 const box = async () => { const c = await mc.cacheOpen('mfb-' + version); if (!c) throw Error('хранилище не открылось'); return c; };

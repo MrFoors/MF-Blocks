@@ -14,9 +14,8 @@ const open = new Map<string, Promise<any>>(); // не скачалась — в 
 const once = (url: string, f: () => Promise<any>) => { let p = open.get(url); if (!p) { open.set(url, p = f()); p.catch(() => open.delete(url)); } return p; };
 const pack = (url: string, get: Get) => once(url, async () => { const r = await get(url); if (r.ok) return r.json(); if (r.status === 404) return null; throw Error(r.status + ' ' + url); });
 type Sheet = { at: Record<string, [number, number, number, number]>, w: number, data: Uint8Array | Uint8ClampedArray };
-let idle: ReturnType<typeof setTimeout> | undefined;
-/** общая картинка в памяти — 17 МБ: полминуты никто не просит — забываем, понадобится — прочитаем из хранилища */
-const sheet = (base: string, get: Get): Promise<Sheet | null> => { clearTimeout(idle); idle = setTimeout(() => open.delete(base), 30000); return once(base, async () => { const at = await pack(base + 'data.min.json', get); if (!at) return null; const r = await get(base + 'atlas.png'); if (!r.ok) throw Error('atlas ' + r.status); const im = await decodePNG(await r.arrayBuffer()); return { at, w: im.w, data: im.data }; }); };
+/** Общая картинка остаётся в памяти, 17 МБ: разбирается один раз, под экраном загрузки. Забывать её нельзя: встретился в игре новый моб — и она разбиралась заново посреди полёта, на компьютере полсекунды, на телефоне — фриз (замер 2026-12-29) */
+const sheet = (base: string, get: Get): Promise<Sheet | null> => once(base, async () => { const at = await pack(base + 'data.min.json', get); if (!at) return null; const r = await get(base + 'atlas.png'); if (!r.ok) throw Error('atlas ' + r.status); const im = await decodePNG(await r.arrayBuffer()); return { at, w: im.w, data: im.data }; });
 /** файл из пачки: undefined — не в пачках (качать отдельно), null — такого файла в игре нет; объект — общий, не менять */
 export async function packed(url: string, get: Get): Promise<object | ArrayBuffer | null | undefined> {
   const m = url.startsWith(HOST) && /^([^/]+)-(assets|data)\/(?:assets|data)\/minecraft\/(.+)$/.exec(url.slice(HOST.length)); if (!m) return; const [, version, kind] = m, path = kind + '/' + m[3];
