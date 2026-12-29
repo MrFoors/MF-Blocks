@@ -1,11 +1,13 @@
 // Чат, как в Java (ChatScreen, ChatComponent): строки слева внизу, гаснут за 10 с; ввод — внизу во всю ширину, над клавиатурой телефона; после «/» — подсказки (CommandSuggestions).
-// Команды: /tp (/teleport) x y z, /seed. Открыть — кнопка вверху или T, «/» на клавиатуре; закрыть — Esc, «Назад» или нажать мимо
+// Команды: /tp (/teleport) x y z, /seed, в одиночном мире — ещё те, что в client/commands.ts. Открыть — кнопка вверху или T, «/» на клавиатуре; закрыть — Esc, «Назад» или нажать мимо
 import * as mc from '../../core/assets/mc.ts';
 import { ck } from '../../core/world/world.ts';
 import { tpTo } from '../../core/player/tp.ts';
 import { coreHooks, world } from '../../editor/edit.ts';
 import { esc } from '../../editor/tools.ts';
 import { me } from '../item/item.ts';
+import { suggest } from '../../core/player/commands.ts';
+import { command } from '../commands.ts';
 import { SOLO } from '../state.ts';
 import { $, t } from '../text.ts';
 
@@ -32,13 +34,13 @@ function teleport(words: string[]) {
   tell(N('commands.teleport.success.location.single', 'Teleported %s to %s, %s, %s', t('chatMe'), ...to.map(v => +v.toFixed(2))));
 }
 function run(text: string) {
-  const [cmd, ...words] = text.slice(1).trim().split(/\s+/);
-  if (/^(tp|teleport)$/i.test(cmd)) teleport(words); else if (/^seed$/i.test(cmd) && SOLO) tell(N('commands.seed.success', 'Seed: %s', '[' + SOLO.seed + ']')); else tell(t('chatNo'), true);
+  const [cmd, ...words] = text.slice(1).trim().split(/\s+/), free = SOLO?.cmds !== false; // «Разрешить команды» выключено — команд, кроме /seed, как будто нет (Commands.hasPermission)
+  if (free && /^(tp|teleport)$/i.test(cmd)) teleport(words); else if (/^seed$/i.test(cmd) && SOLO) tell(N('commands.seed.success', 'Seed: %s', '[' + SOLO.seed + ']')); else if (!(free && SOLO && command(cmd.toLowerCase(), words, tell, N))) tell(!SOLO ? t('chatNo') : N('command.unknown.command', 'Unknown or incomplete command').split('. ')[0] + (free ? '' : ' ' + t('cmdOff')), true);
 }
 
 /** подсказки: команды, а у /tp — где стоишь (их и подставляет) */
 function hint() {
-  const v = line.value, l = v[0] !== '/' ? [] : /^\/(tp|teleport) $/.test(v) ? [v + at().map(n => Math.floor(n + 1e-4)).join(' ')] : ['/seed', '/tp '].filter(c => c.startsWith(v) && c !== v);
+  const v = line.value, l = v[0] !== '/' ? [] : /^\/(tp|teleport) $/.test(v) && SOLO?.cmds !== false ? [v + at().map(n => Math.floor(n + 1e-4)).join(' ')] : SOLO ? suggest(v, SOLO.cmds !== false) : ['/seed', '/tp '].filter(c => c.startsWith(v) && c !== v);
   hints.innerHTML = l.map(c => `<button data-q="${esc(c)}">${esc(c.trim())}</button>`).join('');
 }
 line.oninput = hint;

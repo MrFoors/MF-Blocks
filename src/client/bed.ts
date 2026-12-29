@@ -9,7 +9,7 @@ import { gfx } from '../render/scene.ts';
 import { pinv, spend, toBar } from './inv.ts';
 import { me } from './item/item.ts';
 import { sound } from './sound.ts';
-import { st, store } from './state.ts';
+import { SOLO, st, store } from './state.ts';
 import { G } from './ui/hotbar.ts';
 import { L } from './ui/slots.ts';
 
@@ -52,5 +52,5 @@ coreHooks.sleep = (e: Extract<Event, { t: 'sleep' }>) => {
   const w = me.w; if (!w) return; if (e.what === 'say') return say(e.key);
   if (e.what === 'born') { if (!e.pos) { store.set('mfb-bed', ''); say('block.minecraft.spawn.not_valid'); } nap.born(e.pos && e.pos.map(v => v - .5), e.yaw); return; }
   if (e.what === 'lie') { nap.lie(); nap.side = e.side; nap.at = e.pos.map(v => v - .5); nap.n = 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.flying = false; return; }
-  nap.side = null; nap.n = 100; if (e.pos && !w.life?.dead) { w.place(e.pos[0] - .5, e.pos[1] - .5, e.pos[2] - .5); w.yaw = e.yaw; w.pitch = 0; } w.fallDist = 0; if (e.skip && gfx.weather) { gfx.weather = false; store.set('mfb-gfx', JSON.stringify(gfx)); } nap.up(); // ночь прошла — и осадки (resetWeatherCycle)
+  nap.side = null; nap.n = 100; if (e.pos && !w.life?.dead) { w.place(e.pos[0] - .5, e.pos[1] - .5, e.pos[2] - .5); w.yaw = e.yaw; w.pitch = 0; } w.fallDist = 0; if (e.skip && gfx.weather && !SOLO) { gfx.weather = false; store.set('mfb-gfx', JSON.stringify(gfx)); } nap.up(); // ночь прошла — и осадки (resetWeatherCycle)
 };

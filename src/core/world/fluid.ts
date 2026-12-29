@@ -122,6 +122,7 @@ export class Fluids {
   private g(x: number, y: number, z: number) { return y < this.min ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже мира — пол
   get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
+  /** горит ли здесь: огонь только рядом с игроком (правило игры); null — везде */ fireNear: ((x: number, y: number, z: number) => boolean) | null = null;
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
@@ -249,7 +250,7 @@ export class Fluids {
   private nearRain(x: number, y: number, z: number) { const r = this.rain; return !!r && (r(x, y, z) || r(x - 1, y, z) || r(x + 1, y, z) || r(x, y, z - 1) || r(x, y, z + 1)); }
   private fireTick(x: number, y: number, z: number) {
     const s = this.get(x, y, z); if (!s || nm(s) !== 'fire') return;
-    this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); if (!this.fireOn) return;
+    this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); if (!this.fireOn || this.fireNear && !this.fireNear(x, y, z)) return;
     if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; }
     const infini = /^minecraft:(netherrack|magma_block)$/.test(this.g(x, y - 1, z) || '') || this.g(x, y - 1, z) === 'minecraft:bedrock' && !!this.inEnd?.(x, y, z); // горит вечно
     const age = +(/age=(\d+)/.exec(s) || [0, 0])[1]; if (!infini && this.nearRain(x, y, z) && this.rnd() < .2 + age * .03) { this.set(x, y, z, null); return; } // дождь гасит
@@ -289,6 +290,7 @@ export class Fluids {
   }
   /** LavaFluid.randomTick: вверх на 1–2 блока наискосок — в воздух с горючим рядом; или рядом на уровне лавы — поджечь горючий блок сверху */
   lavaTick(x: number, y: number, z: number) {
+    if (this.fireNear && !this.fireNear(x, y, z)) return;
     const passes = this.rint(3);
     if (passes > 0) {
       let X = x, Y = y, Z = z;

@@ -97,7 +97,7 @@ export async function openEndless(step: (done: number) => void) {
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
-  const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, opts: SOLO!.opts, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }

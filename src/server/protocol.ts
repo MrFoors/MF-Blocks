@@ -9,6 +9,7 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { RuleSet } from '../core/world/rules.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Banner } from '../core/world/banner.ts';
 import type { Chart, Flag } from '../core/world/charts.ts';
@@ -34,6 +35,7 @@ export type Rules = {
   fire: boolean,     // огонь горит и перекидывается
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
+  game?: RuleSet,    // правила игры одиночного мира — только изменённые (core/world/rules.ts)
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
   weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean, /** погода меняется сама; weather и storm тогда не нужны */ turns?: boolean,
   cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
@@ -167,6 +169,8 @@ export type Action =
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }
+  /** часы — ровно на столько тиков (/time set 5000, /time add) */
+  | { t: 'clock', to: number }
   /** погоду выбрали, а меняется она сама (/weather) */
   | { t: 'weather', sky: Sky }
   | { /** присылать ли свет (light.ts): сразу весь, потом — что изменилось */ t: 'light', on: boolean }
