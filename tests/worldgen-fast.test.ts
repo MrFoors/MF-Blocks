@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Endless, Lands } from '../src/core/worldgen/endless.ts';
-import { used, W, without } from '../src/core/worldgen/fast.ts';
+import { alloc, ours, used, W, without } from '../src/core/worldgen/fast.ts';
 import { R } from '../src/core/worldgen/rust.ts';
 import { gameFile } from './worldgenData.ts';
 
@@ -22,7 +22,8 @@ test('толща и поверхность в разных биомах — те
     const k = p.ids.findIndex((v, i) => p.pal.list[v] !== q.pal.list[q.ids[i]]); assert.equal(k, -1, `чанк ${x}, ${z}, клетка ${k}`); assert.deepEqual(p.marks, q.marks); }
   assert.ok(seen.size > 25, 'мало биомов: ' + seen.size);
 });
-test('в памяти модуля кончилось место — земля та же', async t => { // пятый мир подряд в одном потоке: числа уже не помещаются, часть считает прежний код
-  let was = ''; for (let n = 0; n < 5; n++) { const l = await Lands.load(20261225n, gameFile).catch(e => { console.error(String(e)); return null; }); if (!l) return t.skip('нет сети'); const h = createHash('md5');
-    for (let i = 0; i < 100; i++) { const c = l.chunk(80 + i % 20, 12 + Math.floor(i / 20)); h.update(Array.from(c.ids, v => c.pal.list[v]).join()); } const now = h.digest('hex'); if (was) assert.equal(now, was, 'мир ' + n); was = now; }
+test('в памяти модуля кончилось место — земля та же', async t => { // буферы чанка уже в памяти модуля, а новым числам (порогам, октавам) места нет
+  const a = await Lands.load(5n, gameFile).catch(e => { console.error(String(e)); return null; }); if (!a) return t.skip('нет сети'); const b = await Lands.load(5n, gameFile), at = (i: number) => [40 + i % 5, 7 + Math.floor(i / 5)] as const;
+  const right = await without(async () => { const l: string[][] = []; for (let i = 0; i < 15; i++) l.push([...b.chunk(...at(i)).ids].map(v => b.pal.list[v])); for (let i = 0; i < 15; i++) a.chunk(90 + i, 3); return l; });
+  for (let n = 1 << 20; n >= 4; n >>= 1) while (ours(alloc(n))); for (const [i, l] of right.entries()) { const c = a.chunk(...at(i)); assert.equal(c.ids.findIndex((v, k) => c.pal.list[v] !== l[k]), -1, 'чанк ' + at(i)); }
 });
