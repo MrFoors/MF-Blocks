@@ -52,14 +52,14 @@ function sides(s: THREE.Object3D) {
 const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
  *  Они первыми: пока считается цикл, в запасе держим мало чисел. Если их много, видеокарта Mali ведёт вдвое меньше точек сразу (больше 32 регистров) — так и было до 2026-12-30 */
-const LIGHT = (corners: boolean, src = true) => `
+const LIGHT = (corners: boolean, src = true, /** look.off */ off = '') => `
   highp vec3 lp = vLit.xyz;${src ? ` mediump float lsrc = 0.; highp vec3 lb = lp - litBall.xyz; if (dot(lb, lb) < litBall.w) for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - lp; lsrc = max(lsrc, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее` : ''}
   highp vec3 lo = abs(lp - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z)); mediump vec4 lt;
-  if (lf < 0.) lt = textureLod(litT, ((lp + .5) * litInv).xzy, 0.); // слои картинки лежат по высоте: земля под ногами — в одном слое, соседние точки экрана читают соседние точки памяти
+  if (lf < 0.) lt = ${off.includes('g') ? 'vec4(0., 1., 1., 1.)' : 'textureLod(litT, ((lp + .5) * litInv).xzy, 0.)'}; // слои картинки лежат по высоте: земля под ногами — в одном слое, соседние точки экрана читают соседние точки памяти
   if (lf > -12.) { ivec3 lq = ivec3(floor(lp + .5)); uvec4 lh = texelFetch(litCol, lq.xz & 511, 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);
     lt = lf < 0. ? mix(lt, lw, smoothstep(-12., 0., lf)) : lw; } // (вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
   mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);${src ? ' lv.x = max(lv.x, lsrc);' : ''}
-  mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
+  mediump vec4 lc = ${off.includes('t') ? 'vec4(lv.y)' : 'texture2D(litMap, lv * .9375 + .03125)'}; mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
 const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)') => `
   vec4 haze = vec4(fogColor, ${thick});
@@ -133,7 +133,7 @@ ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam =
   mediump vec3 lum; if (plain) { lum = litSide[${flip ? 'dot(vLitN, vDir) > 0. ? side ^ 1u : side' : 'side'}].rgb; vLit.w = litSide[side].w; }
   else { highp vec3 lam = ambientLightColor, en = mat3(viewMatrix) * vLitN; ${flip ? 'if (dot(vLitN, vDir) > 0.) en = -en;' : ''}${LAM}
   lum = lam * RECIPROCAL_PI; mediump vec3 n2 = vLitN * vLitN; vLit.w = pow(n2.x * .6 + n2.y * (3. + vLitN.y) * .25 + n2.z * .8, 2.2); } vLitN *= 1. - vLitH;
-  if (litOn > 0.${dry && has('m') ? ' && false' : ''}) {${LIGHT(corners, src)}
+  if (litOn > 0.${dry && has('m') ? ' && false' : ''}) {${LIGHT(corners, src, dry ? look.off : '')}
   lum = mix(lum, mix(vec3(vLit.w), lum, lc.a) * lk, litOn); }
   mediump vec3 base = diffuseColor.rgb * vColor, outc = base * lum;`;
   const pic = dry && has('o') ? 'vColor' : dry && has('p') ? 'diffuseColor.rgb * vColor' : '';
@@ -144,7 +144,7 @@ ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam =
  *  кадр Redmi держит расчёт точек — вчетверо меньше чёткость, и земля почти ничего не стоит (отчёт 2026-12-30). Им же красит three.js: небо, облака, мобы (там были степени) */
 const CURVE = (c: string, f: string) => `mediump vec3 ${f}(mediump vec3 ${c}) { mediump vec3 s = sqrt(clamp(${c}, 0., 1.)); return mix(((((-.2996948 * s + .8205972) * s - .9281143) * s + 1.443111) * s - .0366019), ${c} * 12.92, vec3(lessThan(${c}, vec3(.0035)))); }\n`;
 /** как собирать шейдер земли. src — светит ли рядом что-нибудь подвижное (факел в руке, горящий моб): цикл по источникам — 40 % действий точки, и шейдер без него собирается отдельно (texarr.ts, shining).
- *  off — для проверки скорости (deep.ts): p — точка земли без света, дымки и перевода цвета, o — ещё и без картинки, h — без дымки, m — без света клеток, n — место точки передают вершины, l — цикл по источникам всегда. У растений: w — без света и дымки, d — без вырезов */ export const look = { off: '', src: false };
+ *  off — для проверки скорости (deep.ts): p — точка земли без света, дымки и перевода цвета, o — ещё и без картинки, h — без дымки, m — без света клеток, g — без чтения объёмной картинки света, t — без таблицы его цветов, n — место точки передают вершины, l — цикл по источникам всегда. У растений: w — без света и дымки, d — без вырезов */ export const look = { off: '', src: false };
 const SCREEN = CURVE('c', 'toScreen');
 { const c = THREE.ShaderChunk as any, was = c.colorspace_pars_fragment as string, now = was.replace(/vec4 sRGBTransferOETF\( in vec4 value \) \{[^}]*\}/, CURVE('c', 'toCurve') + 'vec4 sRGBTransferOETF( in vec4 value ) { return vec4( toCurve( value.rgb ), value.a ); }'); if (now === was) console.warn('sRGB: в three.js другая функция'); c.colorspace_pars_fragment = now; }
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
