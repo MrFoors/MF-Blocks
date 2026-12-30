@@ -1,6 +1,5 @@
 /* кнопки и экран настроек, как в Minecraft (client/ui/options.ts, client/title.ts). Размеры — в точках интерфейса игры, --s — сколько в точке пикселей экрана */
 .mcB, .mcSl { position: absolute; box-sizing: border-box; height: 20px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 3px solid transparent; border-radius: 0; font: 8px/14px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-align: center; text-shadow: 1px 1px #3f3f3f; background: none; border-image: var(--b) 3 fill stretch; image-rendering: pixelated; white-space: nowrap; overflow: hidden; }
-.raw .mcB { background: #565a62; border: 1px solid #111; line-height: 18px; }
 .mcB img { position: absolute; left: -.5px; top: -.5px; width: 15px; height: 15px; image-rendering: pixelated; }
 .mcB:active:enabled, .mcB:focus-visible { border-image-source: var(--b_highlighted); outline: 0; }
 @media (hover: hover) { .mcB:hover:enabled { border-image-source: var(--b_highlighted); } }
@@ -28,7 +27,6 @@
 :is(#set, #sv) .mcSl span { position: relative; }
 :is(#set, #sv) .mcSl.drag { border-image-source: var(--sl_h); } :is(#set, #sv) .mcSl.drag i { border-image-source: var(--sh_h); }
 @media (hover: hover) { :is(#set, #sv) .mcSl:hover i { border-image-source: var(--sh_h); } }
-.raw :is(#set, #sv) .mcSl { background: #222; } .raw :is(#set, #sv) .mcSl i { background: #777; }
 :is(#set, #sv) .tip { position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(200px, 94%); padding: 4px 5px; line-height: 10px; background: #100010f0; border: 1px solid #5028a0; box-shadow: 0 0 0 1px #100010; pointer-events: none; }
 :is(#set, #sv) .tip[hidden] { display: none; }
 :is(#set, #sv) .sel { outline: 1px solid #fff; outline-offset: -1px; }
