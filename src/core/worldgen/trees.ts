@@ -10,7 +10,7 @@ import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
 import { carpetAt } from './plants.ts';
-import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type Test } from './blocks.ts';
+import { holds, int, name, nameOf, oneOf, pick, soft, test, type Pick, type Tags, type Test } from './blocks.ts';
 
 export type V = [number, number, number]; export type Dir = readonly [string, number, number, number];
 /** куда растёт крона: точка, прибавка к радиусу, ствол 2×2 */ type Tip = { p: V, wide: number, big: boolean };
@@ -38,8 +38,8 @@ export class Cells {
 }
 
 /** общее для деревьев и стволов: что можно заменить, чем украшают */
-type Rules = { free: Set<string>, leaves: Set<string>, logs: Set<string> };
-const rules = (t: Tags): Rules => ({ free: t.replaceable_by_trees, leaves: t.leaves, logs: t.logs });
+type Rules = { free: Set<string>, leaves: Set<string>, logs: Set<string>, /** trunkFar */ far: Map<string, number> };
+const rules = (t: Tags): Rules => ({ free: t.replaceable_by_trees, leaves: t.leaves, logs: t.logs, far: new Map() });
 const air = (n: string) => n === 'air' || n === 'cave_air', open = (w: Region, k: Rules, p: V) => { const n = name(w, ...p); return air(n) || k.free.has(n); };
 
 /** одно дерево, пока оно растёт */
@@ -199,23 +199,29 @@ const DECOR: Record<string, (j: any, tags: Tags) => Decor> = {
 /** чего ещё нет */ export const knows = (o: any) => [...o.decorators ?? [], ...o.stump_decorators ?? [], ...o.log_decorators ?? []].every((d: any) => bare(d.type) in DECOR);
 export const TREE_TAGS = ['replaceable_by_trees', 'leaves', 'logs', 'replaceable_by_mushrooms', 'beneath_bamboo_podzol_replaceable'];
 
-/** updateShape у соседей дерева: что держалось за прежний блок — отпадает. gone — направление, откуда пришла перемена */
-function react(w: Region, p: V, from: string) {
-  const s = w.get(...p); if (!s || !needsSupport(s)) return; const n = name(w, ...p); if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
+/** updateShape у соседей дерева: что держалось за прежний блок — отпадает. from — направление, откуда пришла перемена. Клетка — числами: почти всегда там нечему отпадать, и массив не нужен */
+function react(w: Region, x: number, y: number, z: number, from: string) {
+  const s = w.get(x, y, z); if (!s || !needsSupport(s)) return; const p: V = [x, y, z], n = name(w, ...p); if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
   if (n === 'pale_hanging_moss') { w.set(...p, state(n, { tip: String(name(w, ...up(p, -1)) !== n) })); return; } // без опоры — упадёт своим тиком
   if (n === 'pale_moss_carpet') { const base = s.includes('bottom=true'), low = w.get(...up(p, -1)); w.set(...p, (base ? low : low?.includes('bottom=true') && name(w, ...up(p, -1)) === n) ? carpetAt(w, ...p, base, s) : null); return; }
   const half = /half=(upper|lower)/.exec(s)?.[1]; if (half) { const q = up(p, half === 'lower' ? 1 : -1); if (name(w, ...q) !== n || !w.get(...q)!.includes('half=' + (half === 'lower' ? 'upper' : 'lower'))) { w.set(...p, null); return; } if (half === 'upper') return; }
   if (/^(vine|glow_lichen|sculk_vein|resin_clump)$/.test(n)) { const t = settle(s, (a, b, c) => w.get(p[0] + a, p[1] + b, p[2] + c), 1); if (t !== s) w.set(...p, t); } else if (!holds(w, s, ...p)) w.set(...p, null);
 }
+/** сколько от блока до ствола: ствол — 0, листва — что в ней записано, прочее — −1. Ответ помнится по строке блока */
+function trunkFar(k: Rules, s: string | null | undefined) { if (!s) return -1; let v = k.far.get(s); if (v === undefined) { const m = /distance=(\d)/.exec(s); k.far.set(s, v = k.logs.has(nameOf(s)) ? 0 : m && s.includes('_leaves') ? +m[1] : -1); } return v; }
+/** листва с расстоянием 1–6: строки помнятся — их десяток видов, а клеток в кроне сотни */
+const FAR = new Map<string, string[]>(), farther = (s: string, n: number) => { let l = FAR.get(s); if (!l) FAR.set(s, l = []); return l[n] ??= s.replace(/distance=\d/, 'distance=' + n); };
 /** updateLeaves: расстояние листвы до ствола, потом — перемены у краёв дерева */
 function finish(w: Region, k: Rules, t: { logs: Cells, leaves: Cells, roots: Cells, extra: Cells }) {
   const cells = [t.roots, t.logs, t.leaves, t.extra].flatMap(c => [...c.values()]), lo = [0, 1, 2].map(i => cells.reduce((a, p) => Math.min(a, p[i]), Infinity)), hi = [0, 1, 2].map(i => cells.reduce((a, p) => Math.max(a, p[i]), -Infinity)), size = lo.map((v, i) => hi[i] - v + 1);
   const at = (x: number, y: number, z: number) => x < lo[0] || y < lo[1] || z < lo[2] || x > hi[0] || y > hi[1] || z > hi[2] ? -1 : ((y - lo[1]) * size[2] + z - lo[2]) * size[0] + x - lo[0], is = new Uint8Array(size[0] * size[1] * size[2]);
   for (const c of [t.extra, t.roots]) for (const p of c.values()) is[at(p[0], p[1], p[2])] = 1; const todo = Array.from({ length: 7 }, () => new Cells()); for (const p of t.logs.values()) todo[0].add(p); let n = 0;
-  for (;;) { while (n < 7 && !todo[n].size) n++; if (n >= 7) break; const p = todo[n].take(); /* клетка могла уже получить меньшее число — игра перепишет */ if (n) { const s = w.get(...p); if (s) w.set(...p, s.replace(/distance=\d/, 'distance=' + n)); } is[at(p[0], p[1], p[2])] = 1;
-    for (const d of ALL) { const j = at(p[0] + d[1], p[1] + d[2], p[2] + d[3]); if (j < 0 || is[j]) continue; const q = go(p, d), s = w.get(...q), m = s && /distance=(\d)/.exec(s), far = k.logs.has(name(w, ...q)) ? 0 : m && s!.includes('_leaves') ? +m[1] : -1; if (far < 0) continue; const e = Math.min(far, n + 1); if (e < 7) { todo[e].add(q); n = Math.min(n, e); } } }
-  const p: V = [0, 0, 0], has = () => { const i = at(p[0], p[1], p[2]); return i >= 0 && !!is[i]; }; // клетка обхода — одна
-  for (const [a, b, c] of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) { const less = ALL.find(d => +d[c + 1] < 0)!, more = ALL.find(d => +d[c + 1] > 0)!; for (let i = 0; i < size[a]; i++) for (let j = 0; j < size[b]; j++) for (let q = 0, last = false; q <= size[c]; q++) { p[a] = lo[a] + i; p[b] = lo[b] + j; p[c] = lo[c] + q; const now = q < size[c] && has(); if (now !== last) { const d = now ? less : more, x: V = now ? [...p] : go(p, less), y = go(x, d); react(w, x, d[0]); react(w, y, (now ? more : less)[0]); } last = now; } }
+  for (;;) { while (n < 7 && !todo[n].size) n++; if (n >= 7) break; const p = todo[n].take(); /* клетка могла уже получить меньшее число — игра перепишет */ if (n) { const s = w.get(...p); if (s) w.set(...p, farther(s, n)); } is[at(p[0], p[1], p[2])] = 1;
+    for (const d of ALL) { const j = at(p[0] + d[1], p[1] + d[2], p[2] + d[3]); if (j < 0 || is[j]) continue; const far = trunkFar(k, w.get(p[0] + d[1], p[1] + d[2], p[2] + d[3])); if (far < 0) continue; const e = Math.min(far, n + 1); if (e < 7) { todo[e].add(go(p, d)); n = Math.min(n, e); } } }
+  const step = [1, size[0] * size[2], size[0]], p: V = [0, 0, 0]; // шаг по осям x, y, z в is; клетка обхода — одна
+  for (const [a, b, c] of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) { const less = ALL.find(d => +d[c + 1] < 0)!, more = ALL.find(d => +d[c + 1] > 0)!;
+    for (let i = 0; i < size[a]; i++) for (let j = 0; j < size[b]; j++) { const row = i * step[a] + j * step[b]; for (let q = 0, last = 0; q <= size[c]; q++) { const now = q < size[c] ? is[row + q * step[c]] : 0; if (now === last) continue; last = now;
+      p[a] = lo[a] + i; p[b] = lo[b] + j; p[c] = lo[c] + q; const [x, y, z] = p, l = less; if (now) { react(w, x, y, z, less[0]); react(w, x + l[1], y + l[2], z + l[3], more[0]); } else { react(w, x + l[1], y + l[2], z + l[3], more[0]); react(w, x, y, z, less[0]); } } } }
 }
 
 /** разобранный файл дерева */

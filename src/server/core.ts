@@ -18,7 +18,7 @@ import { chorus } from '../core/player/chorus.ts';
 import { blast, starsOf, type Rocket } from '../core/entity/projectile/fireworkRocket.ts';
 import { dress, stand } from '../core/entity/decoration/armorStand.ts';
 import { lay, shoved } from '../core/entity/decoration/cushion.ts';
-import { brush, brushable, type Find } from '../core/world/block/brushable.ts';
+import { brush, brushable, found, type Find } from '../core/world/block/brushable.ts';
 import { leap } from '../core/world/block/dragonEgg.ts';
 import { Level } from '../core/world/level.ts';
 import { Vibrations, blockNoise, muffles, type Noise } from '../core/world/vibrations.ts';
@@ -75,7 +75,8 @@ import { allied, crown } from '../core/entity/monster/illager.ts';
 import { ruleOf } from '../core/world/rules.ts';
 import { aim } from '../core/entity/ai/goal/patrol.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
-import { HAS, MOVING, aroundOf, blind, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
+import { unseen } from '../core/entity/ai/pathFast.ts';
+import { HAS, MOVING, aroundOf, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { fluidOf, Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
@@ -317,7 +318,7 @@ export class Core {
       get: peek, get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
       light: (x, y, z) => { const l = this.light.at(x, y, z); return Math.max((l >> 4) - darken(this.day.t, this.sky()), l & 15); }, // ночью небо светит слабее, до 11 (skyDarken)
       fades: () => !!w.endless || this.fading, lit: day, sky: (x, y, z) => this.light.at(x, y, z) >> 4 >= 15, night: () => dark(this.day.t, this.sky()), day: () => hour(this.day.t), rain: () => !!this.sky(), rainAt: (x, y, z) => this.rainsAt(x, y, z), biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
-      blocked: (a, b) => blind(peek, w.min, a, b),
+      blocked: (a, b) => unseen(peek, w.min, a, b),
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       gale: (e, x, y, z, r) => { this.xp.env.gale!(e, x, y, z, r, 1); },
       veil: () => this.guard?.veil ?? 1, swirl: (e, l) => { const [id] = l[Math.floor(Math.random() * l.length)]; if (Math.random() < (e.fx!.has('invisibility') ? 1 / 15 : 1 / 4)) this.fx.push(['swirl', e.id, EFFECT_COLORS[id] ?? 0]); }, // tickEffects на клиенте
@@ -988,7 +989,7 @@ export class Core {
     const s = this.world.at(x, y, z), k = K(x, y, z), R = this.env.random || Math.random; if (!s || !brushable(s)) return; const d = this.bes.get(k) as Find | undefined, was = d?.hit_direction, from = DIRS[was ?? DIRS.indexOf(side)];
     if (was === undefined) this.setBe(k, { ...d, hit_direction: DIRS.indexOf(side) });
     if (brush(this.red, x, y, z)) {
-      const it = d?.item, [a, b, c] = D[from]; if (it) { const n = it.count ?? 1; this.items.spawn(x + a + .5, y + b + .625, z + c + .5, { id: it.id, count: Math.min(n, 10 + Math.floor(R() * 21)), ...(it.components !== undefined ? { components: it.components } : {}) }, [0, 0, 0]); }
+      const it = found(d), [a, b, c] = D[from]; if (it) { const n = it.count ?? 1; this.items.spawn(x + a + .5, y + b + .625, z + c + .5, { id: it.id, count: Math.min(n, 10 + Math.floor(R() * 21)), ...(it.components !== undefined ? { components: it.components } : {}) }, [0, 0, 0]); }
       const what = s.includes('gravel') ? 'gravel' : 'sand'; this.fx.push(['swept', x, y, z, s]); this.setBe(k, null); this.red.setBlockAndUpdate(x, y, z, 'minecraft:' + what); this.red.schedule(k, 2); this.send({ t: 'mobUsed', what: 'swept', id: -1 });
     }
     this.afterSim(this.red.take()); this.wake();

@@ -64,6 +64,8 @@ export class Chunk {
   paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (id && this.pal.is(id) & LIQUID) this.marks.push([x, y, z]); }
   /** земля целиком — из модуля на Rust */ land(ids: Uint16Array) { this.ids.set(ids); this.maps.clear(); this.live.length = 0; }
   /** журнал правок; память под него — одна на все чанки по очереди: руда меняет в чанке десятки тысяч клеток */ private log: Int32Array | null = null; logged = 0;
+  get recording() { return !!this.log; } /** правки журнала с места from */ since(from: number, f: (at: number, id: number) => void) { const l = this.log!; for (let i = from; i < this.logged; i += 3) f(l[i], l[i + 2]); }
+  /** сколько слоёв снизу не пусты; выше — точно воздух */ get filled() { return this.maps.size ? Math.min(this.roof, this.height) : this.height; }
   record() { this.log = SPARE.pop() ?? new Int32Array(49152); this.logged = 0; }
   /** вернуть, как было до журнала: чанк снова без украшений. Ответ годен до следующего record() */
   undo() { const l = this.log!.subarray(0, this.logged); SPARE.push(this.log!); this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
@@ -81,7 +83,7 @@ export class Chunk {
 
 /** окно для украшений чанка (cx, cz): читать и писать можно в нём и в восьми соседних, у всех шаг А уже готов */
 export class Region {
-  readonly cx: number; readonly cz: number; /** число мира */ readonly seed: bigint; private around: Chunk[];
+  readonly cx: number; readonly cz: number; /** число мира */ readonly seed: bigint; /** девять чанков рядами */ readonly around: Chunk[];
   constructor(seed: bigint, cx: number, cz: number, chunk: (cx: number, cz: number) => Chunk) { this.seed = seed; this.cx = cx; this.cz = cz; this.around = Array.from({ length: 9 }, (_, i) => chunk(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))); }
   /** случайное самого окна (WorldGenRegion.getRandom) — одно на все украшения чанка */ private own: XoroRandom | null = null; get random() { return this.own ??= regionRandom(this.seed, this.cx, this.cz); }
   /** чанк этой клетки; нет — она за окном */

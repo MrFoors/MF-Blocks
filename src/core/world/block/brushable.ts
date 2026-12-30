@@ -11,7 +11,9 @@ const kept = new WeakMap<Redstone, Map<string, Own>>(), own = (r: Redstone) => {
 /** насколько очищен (getCompletionState) */ const stage = (n: number) => n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : 3;
 export const brushable = (s: string | null | undefined) => !!s && /^minecraft:suspicious_(sand|gravel)\b/.test(s);
 /** данные клетки: находка и сторона, с которой чистят (hit_direction — номер стороны) */
-export type Find = { item?: { id: string, count?: number, components?: unknown }, hit_direction?: number };
+type Thing = { id: string, count?: number, components?: unknown };
+export type Find = { item?: Thing, /** то же из построек и чужих карт (beOf) */ pot?: Thing, hit_direction?: number };
+export const found = (d: Find | undefined) => d?.item ?? d?.pot;
 const sync = (r: Redstone, x: number, y: number, z: number, was: number, now: number) => { const s = r.get(x, y, z)!, i = parse(s); if (stage(was) !== stage(now)) { r.setBlockAndUpdate(x, y, z, str(i.name, { ...i.props, dusted: String(stage(now)) })); r.schedule(K(x, y, z), 2); } };
 /** взмах кистью: 'done' — очищен (предмет и новый блок — ядру), null — просто взмах или рано */
 export function brush(r: Redstone, x: number, y: number, z: number): 'done' | null {
