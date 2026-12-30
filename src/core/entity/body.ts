@@ -12,7 +12,7 @@ import { EGGS } from '../world/turtleEgg.ts';
 import { fallDamage } from '../world/landing.ts';
 import { slide } from '../world/honey.ts';
 import { bodyFast } from './bodyFast.ts';
-import { SPOTS, WIDE, WHO, seat, HAS, LADDER, MOVING, aroundOf, box, boxesNear, dims, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, snowproof, type Ent } from './base.ts';
+import { SPOTS, WIDE, WHO, seat, CROP, HAS, LADDER, MOVING, aroundOf, box, boxesNear, dims, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, snowproof, type Ent } from './base.ts';
 
 const GRAVITY = .08, D = f32(Math.PI / 180);
 
@@ -212,13 +212,14 @@ export abstract class MobBody {
   protected effects(e: Mob) {
     if (e.onGround) { this.crush(e, 100); if (this.env.vibes.any || !this.none(e, HAS.ore)) this.env.stepOn(e, onPos(e, f32(.2), this.env.get)); } // stepOn
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
-    const near = aroundOf(e, this.env.get, this.env.minY), h = e.wide!, inert = !!near && !(near.has & HAS.acts) && e.path.every(p => Math.floor(Math.min(p[0], p[3]) - h) >= near.x0 && Math.floor(Math.max(p[0], p[3]) + h) <= near.x1 && Math.floor(Math.min(p[1], p[4])) >= near.y0 && Math.floor(Math.max(p[1], p[4]) + e.tall!) <= near.y1 && Math.floor(Math.min(p[2], p[5]) - h) >= near.z0 && Math.floor(Math.max(p[2], p[5]) + h) <= near.z1);
+    const near = aroundOf(e, this.env.get, this.env.minY), h = e.wide!, tramples = e.type === 'ravager' && griefs(this.env), inert = !!near && !(near.has & (tramples ? HAS.acts | HAS.crop : HAS.acts)) && e.path.every(p => Math.floor(Math.min(p[0], p[3]) - h) >= near.x0 && Math.floor(Math.max(p[0], p[3]) + h) <= near.x1 && Math.floor(Math.min(p[1], p[4])) >= near.y0 && Math.floor(Math.max(p[1], p[4]) + e.tall!) <= near.y1 && Math.floor(Math.min(p[2], p[5]) - h) >= near.z0 && Math.floor(Math.max(p[2], p[5]) + h) <= near.z1);
     let cold = -1; if (!inert) eachInside(e, e.path, (x, y, z, it, precise, from, to) => { // вокруг пусто или простые блоки — обходить нечего
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
       if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2, { fire: 'in' }); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') { this.snowIn(e, x, y, z, it !== cold); cold = it; } // InsideBlockEffectApplier: за один шаг пути — раз, сколько бы клеток снега ни задел
       else if (n === 'honey_block') { if (slide(e, e.wide! / 2, x, y, z) && this.env.random() < .2) this.env.sound(e, 'block.honey_block.slide', 1, 1); }
       else if (n === 'sweet_berry_bush') { if (/^(fox|bee)$/.test(e.type) || MOBS[e.type].thing) return true; e.stuck = [f32(.8), .75, f32(.8)]; e.fall = 0; if (!/age=0/.test(s) && (Math.abs(e.xo - e.x) >= f32(.003) || Math.abs(e.zo - e.z) >= f32(.003))) this.hurt(e, 1, { calm: true }); }
       else if (n === 'wither_rose') { if (!MOBS[e.type].thing && this.env.diff() > 0) (this as unknown as { afflict: (e: Mob, id: string, ticks: number) => void }).afflict(e, 'wither', 40); }
+      else if (tramples && CROP.test(n)) this.env.destroy(x, y, z); // CropBlock.entityInside
       else if (n === 'lily_pad' && MOBS[e.type].boat) this.env.destroy(x, y, z);
       else if (n === 'bubble_column') { const top = this.env.get(x, y + 1, z); if (!precise) return true; if (MOBS[e.type].over && !(top && info(top)?.collision?.length) && !fluidOf(top ?? undefined)) MOBS[e.type].over!(e, this.brain(e), /drag=true/.test(s)); else bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
