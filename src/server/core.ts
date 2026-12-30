@@ -18,7 +18,7 @@ import { chorus } from '../core/player/chorus.ts';
 import { blast, starsOf, type Rocket } from '../core/entity/projectile/fireworkRocket.ts';
 import { dress, stand } from '../core/entity/decoration/armorStand.ts';
 import { lay, shoved } from '../core/entity/decoration/cushion.ts';
-import { brush, brushable, type Find } from '../core/world/block/brushable.ts';
+import { brush, brushable, found, type Find } from '../core/world/block/brushable.ts';
 import { leap } from '../core/world/block/dragonEgg.ts';
 import { Level } from '../core/world/level.ts';
 import { Vibrations, blockNoise, muffles, type Noise } from '../core/world/vibrations.ts';
@@ -988,7 +988,7 @@ export class Core {
     const s = this.world.at(x, y, z), k = K(x, y, z), R = this.env.random || Math.random; if (!s || !brushable(s)) return; const d = this.bes.get(k) as Find | undefined, was = d?.hit_direction, from = DIRS[was ?? DIRS.indexOf(side)];
     if (was === undefined) this.setBe(k, { ...d, hit_direction: DIRS.indexOf(side) });
     if (brush(this.red, x, y, z)) {
-      const it = d?.item, [a, b, c] = D[from]; if (it) { const n = it.count ?? 1; this.items.spawn(x + a + .5, y + b + .625, z + c + .5, { id: it.id, count: Math.min(n, 10 + Math.floor(R() * 21)), ...(it.components !== undefined ? { components: it.components } : {}) }, [0, 0, 0]); }
+      const it = found(d), [a, b, c] = D[from]; if (it) { const n = it.count ?? 1; this.items.spawn(x + a + .5, y + b + .625, z + c + .5, { id: it.id, count: Math.min(n, 10 + Math.floor(R() * 21)), ...(it.components !== undefined ? { components: it.components } : {}) }, [0, 0, 0]); }
       const what = s.includes('gravel') ? 'gravel' : 'sand'; this.fx.push(['swept', x, y, z, s]); this.setBe(k, null); this.red.setBlockAndUpdate(x, y, z, 'minecraft:' + what); this.red.schedule(k, 2); this.send({ t: 'mobUsed', what: 'swept', id: -1 });
     }
     this.afterSim(this.red.take()); this.wake();
