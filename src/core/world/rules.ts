@@ -29,7 +29,7 @@ const DEF = new Map(GAME_RULES.map(r => [r[0], r[2]]));
 export const LIVE = new Set([
   'advance_time', 'advance_weather', 'random_tick_speed', 'fire_spread_radius_around_player', 'block_drops', 'spawn_mobs',
   'spawn_monsters', 'spawn_phantoms', 'spawn_patrols', 'raids', 'natural_health_regeneration', 'fall_damage',
-  'fire_damage', 'drowning_damage', 'freeze_damage', 'keep_inventory', 'immediate_respawn',
+  'fire_damage', 'drowning_damage', 'freeze_damage', 'keep_inventory', 'immediate_respawn', 'max_entity_cramming',
 ]);
 export const ruleOf = (set: RuleSet | undefined, id: string): Rule => set?.[id] ?? DEF.get(id) ?? true;
 /** значение из текста: true, false или число в пределах; не годится — null */

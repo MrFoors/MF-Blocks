@@ -10,7 +10,7 @@ import { msin, mcos } from '../mth.ts';
 import { EGGS } from '../world/turtleEgg.ts';
 import { fallDamage } from '../world/landing.ts';
 import { slide } from '../world/honey.ts';
-import { HAS, LADDER, MOVING, aroundOf, box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, colMoves, onPos, secTouch, snowproof, type Ent } from './base.ts';
+import { SPOTS, WHO, seat, HAS, LADDER, MOVING, aroundOf, box, boxesNear, dims, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, snowproof, type Ent } from './base.ts';
 
 const GRAVITY = .08, D = f32(Math.PI / 180);
 
@@ -22,7 +22,7 @@ export const rub = (f: number, by: number) => Math.max(0, Math.min(1, f32(1 - f3
 const NUDGE = /^(pig|strider|(zombie_)?nautilus|\w+_(boat|raft))$/;
 /** getEffectiveGravity: с медленным падением вниз тянет в 8 раз слабее */
 const weight = (e: Mob) => e.vy <= 0 && e.fx?.has('slow_falling') ? .01 : GRAVITY;
-/** столбец огромного моба: подходит всегда */ const HUGE = 0x7fffffff, DRY = { water: 0, lava: 0 };
+const DRY = { water: 0, lava: 0 };
 export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
@@ -156,31 +156,41 @@ export abstract class MobBody {
   }
   /** твёрдые мобы (шалкеры) */ readonly shells = new Set<Mob>();
   /** сцены: болванчик записи — не сущность, толкаться не может */ ghost = false; /** …но датчики ума его видят (сцена с "watch") */ watched = false;
-  /** мобы и их столбцы 8×8 — чтобы не проверять всех на каждого. Собирается заново каждый тик и как только кто-то сменил столбец, появился или пропал */
-  private crowd: Mob[] = []; private crowdX = new Int32Array(0); private crowdZ = new Int32Array(0); private crowdT = -1; private crowdN = -1; private crowdS = -1;
-  /** мобы, до которых от точки может быть не больше far по x и по z (лишние возможны, пропущенных нет), — в порядке общего списка; огромные — всегда */
+  /** мобы для поиска соседей; список собирается заново каждый тик и как только кто-то появился или пропал. Таблица координат одна на всех (seat), поэтому чужой список — тоже повод */
+  private crowd: Mob[] = []; private crowdT = -1; private crowdN = -1; private big: number[] = [];
+  /** мобы, до которых от точки не больше far по x и по z (лишние возможны, пропущенных нет), — в порядке общего списка; огромные — всегда */
   protected close(x: number, z: number, far: number) {
     const { list } = this.env, t = this.env.time();
-    if (this.crowdT !== t || this.crowdN !== list.length || this.crowdS !== colMoves()) {
-      this.crowdT = t; this.crowdN = list.length; this.crowdS = colMoves(); if (this.crowdX.length < list.length) { this.crowdX = new Int32Array(list.length * 2); this.crowdZ = new Int32Array(list.length * 2); }
-      const c = this.crowd; let n = 0; for (const o of list) if (o.kind === 'mob') { this.crowdX[n] = o.wide! > 2.5 ? HUGE : Math.floor(o.x) >> 3; this.crowdZ[n] = Math.floor(o.z) >> 3; c[n++] = o as Mob; } c.length = n;
+    if (this.crowdT !== t || this.crowdN !== list.length || WHO !== this.crowd) {
+      this.crowdT = t; this.crowdN = list.length; const c: Mob[] = this.crowd = []; this.big = []; for (const o of list) if (o.kind === 'mob') { if (o.wide! > 2.5) this.big.push(c.length); c.push(o as Mob); } seat(c);
     }
-    const X = Math.floor(x) >> 3, Z = Math.floor(z) >> 3, R = Math.ceil((far + 2) / 8), D = 2 * R, out: Mob[] = [], { crowd, crowdX, crowdZ } = this; // 2 — запас: вдруг кого-то сдвинули, а столбец ещё прежний
-    for (let i = 0; i < crowd.length; i++) { const q = crowdX[i]; if (q === HUGE || q - X + R >>> 0 <= D && crowdZ[i] - Z + R >>> 0 <= D) out.push(crowd[i]); } return out;
+    const out: Mob[] = [], { crowd, big } = this, S = SPOTS, n = crowd.length; let b = 0;
+    for (let i = 0; i < n; i++) { if (big[b] === i) { b++; out.push(crowd[i]); continue; } const dx = S[i * 2] - x, dz = S[i * 2 + 1] - z; if (dx <= far && dx >= -far && dz <= far && dz >= -far) out.push(crowd[i]); } return out;
   }
   /** pushEntities → Entity.push: живые расталкивают друг друга (0.05); игрок — тоже */
   protected pushOthers(e: Mob) {
     const m = MOBS[e.type]; if (m.airy || m.ghostly || m.thing) return; // вредину толкают, а сама она — нет
-    const { x: ex, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = this.close(ex, ez, e.hull || e.wide! > 2.5 ? 20 : e.wide! + 2.5), n = some.length;
-    const a = box(e), aw = e.wide ?? .3, top = e.y + (e.tall ?? 1.8) + .01, near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; };
-    for (let i = 0; i < n + (p ? 1 : 0); i++) { const o = i < n ? some[i] : p!;
-      { const g = e.hull || o.hull ? near : aw + (o.wide ?? .3) + .01; if (Math.abs(o.x - ex) > g || Math.abs(o.z - ez) > g || !e.hull && !o.hull && (o.y > top || o.y + (o.tall ?? 1.8) + .01 < e.y)) continue; } // мобов в мире сотни, а касаются единицы: заведомо далёких — без коробок
-      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
+    const { x: ex, y: ey, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = this.close(ex, ez, e.hull || e.wide! > 2.5 ? 20 : e.wide! + 2.5), n = some.length, hull = !!e.hull;
+    const a = box(e), aw = e.wide ?? .3, top = ey + (e.tall ?? 1.8) + .01, near = a[3] - a[0] + 9 /* шире 16 никого нет */; let hits: Ent[] | null = null;
+    // Сперва — кого задел (getPushableEntities), потом теснота, потом толчки: толчок меняет только скорости, поэтому список от него не зависит. На ферме стоит сотня мобов вплотную, и каждый смотрит на каждого — заведомо далёких отсеивают два вычитания
+    for (let i = 0; i < n + (p ? 1 : 0); i++) { const o = i < n ? some[i] : p!; if (o === e) continue;
+      { const dx = o.x - ex, dz = o.z - ez, g = hull || o.hull ? near : aw + (o.wide ?? .3) + .01; if (dx > g || dx < -g || dz > g || dz < -g || !hull && !o.hull && (o.y > top || o.y + (o.tall ?? 1.8) + .01 < ey)) continue; }
+      if (o.removed || o.kind !== 'mob' && o.kind !== 'player') continue; const q = o.kind === 'mob' ? o as Mob : null, M = q && MOBS[q.type];
+      if (q && (q.hp <= 0 || q.bed || q.sunk || M!.airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p) continue;
+      if (hull || o.hull) { const b = box(o); if (!(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2])) continue; } else { const [h, t] = dims(o); if (!(a[0] < o.x + h && a[3] > o.x - h && a[1] < o.y + t && a[4] > o.y && a[2] < o.z + h && a[5] > o.z - h)) continue; }
+      if (q && M!.rooted?.(this.brain(q))) continue; if (hits) hits.push(o); else hits = [o]; }
+    if (!hits) return; this.cram(e, hits);
+    for (const o of hits) {
       if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
-      MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
+      m.rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && !e.crew?.length && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider && !(o as Mob).crew?.length) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      const fixed = m.rooted?.(this.brain(e)); if (!e.rider && !e.crew?.length && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider && !(o as Mob).crew?.length) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
+  }
+  /** LivingEntity.pushEntities: задел столько, сколько позволяет правило max_entity_cramming (24), — раз в четыре тика 6 урона; кто верхом — не в счёт */
+  private cram(e: Mob, hits: Ent[]) {
+    const max = this.env.cram?.() ?? 24; if (!(max > 0) || hits.length < max || this.brain(e).rnd.int(4)) return;
+    let n = 0; for (const o of hits) if ((o as Mob).aboard === undefined) n++; if (n >= max) this.hurt(e, 6, { fall: true });
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
   /** PowderSnowBlock.entityInside: вязнет, если ноги в снегу; горящего тушит, а снег тает; мёрзнет */
