@@ -113,13 +113,14 @@ export function flushArr(r: THREE.WebGLRenderer) {
 }
 // материалы: на массив × класс (непрозрачный / вырезанный / полупрозрачный × одна или две стороны) — как material() в mc.ts
 const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true; // карта-заглушка: чтобы шейдер считал uv
+const PLACE = 'vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.) + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64.';
 const patch = (a: Arr) => (s: any) => {
   s.uniforms.mapArr = a.uni; s.uniforms.animArr = a.an!.uni; s.uniforms.animNow = a.now;
   s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\nattribute vec4 vp, vc, vn; attribute vec2 vt; uniform vec4 animNow[${SEATS / 4}]; varying float vLayer;`)
     .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; float tile = floor(vp.w / 4096.); vLayer = vp.w - tile * 4096.; if (vLayer > ' + (ANIM - .5) + ') { int q = int(vLayer + .5) - ' + ANIM + '; vLayer = 4096. + animNow[q >> 2][q & 3]; }')
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
     .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
-    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.) + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64.;'); // вершина куска сжата — см. chunks.ts, G
+    .replace('#include <begin_vertex>', `vec3 transformed = ${PLACE};`); // вершина куска сжата — см. chunks.ts, G
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr, animArr; varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = vLayer > 4095.5 ? texture(animArr, vec3(vMapUv, vLayer - 4096.)) : texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
@@ -128,6 +129,12 @@ const patch = (a: Arr) => (s: any) => {
 #endif
   diffuseColor *= tc;`);
 };
+/** ДВЕ ГРАНИ СПИНА К СПИНЕ — одной (chunks.ts, stampOf): у травы, папоротника, лианы в игре у каждой плоскости по грани с обеих сторон, и видеокарта считала вершины обеих, а рисовала одну. Смотрим сзади — нормаль и картинка поворачиваются
+ *  к глазу, точь-в-точь как у второй грани; 16 в координате картинки — «сзади зеркально». Знак один у всех четырёх вершин: грань плоская */
+function bothSides(s: any) {
+  s.vertexShader = s.vertexShader.replace('vec3 objectNormal = vn.xyz / 127.;', `vec3 objectNormal = vn.xyz / 127.; bool behind = dot(objectNormal, cameraPosition - (modelMatrix * vec4(${PLACE}, 1.)).xyz) < 0.; if (behind) objectNormal = -objectNormal; if (vMapUv.x > 8.) { vMapUv.x -= 16.; if (behind) vMapUv.x = 1. - vMapUv.x; }`);
+  s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); // уже повёрнута
+}
 /** Своя пышная листва: вдали и ребром к глазу (иначе листья вытягиваются в полоски) листики пропадают целыми точками картинки. Насколько — считаем в вершинах; свет — по грани блока, её номер в старших битах vc.w */
 function thinLush(s: any) {
   s.vertexShader = 'varying float vThin;\n' + s.vertexShader.replace('vec3 objectNormal = vn.xyz / 127.;', 'float fd = floor(vc.w / 16.); vec3 objectNormal = vec3(fd < 2. ? 1. : 0., fd > 1. && fd < 4. ? 1. : 0., fd > 3. ? 1. : 0.) * (1. - 2. * mod(fd, 2.));')
@@ -146,7 +153,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: two ? THREE.DoubleSide : src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') thinDeco(s); litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
+    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.live = a.live; m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
