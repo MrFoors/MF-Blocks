@@ -122,7 +122,7 @@ const patch = (a: Arr) => (s: any) => {
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
     .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
     .replace('#include <begin_vertex>', `vec3 transformed = ${PLACE};`); // вершина куска сжата — см. chunks.ts, G
-  s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr, animArr; flat varying float vLayer;')
+  s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform mediump sampler2DArray mapArr, animArr; flat varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = vLayer > 4095.5 ? texture(animArr, vec3(vMapUv, vLayer - 4096.)) : texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
   vec2 tp = vMapUv * vec2(textureSize(mapArr, 0).xy); // вдали мип-карты усредняют прозрачность — листва тает и мерцает; поднимаем её по уровню мипа

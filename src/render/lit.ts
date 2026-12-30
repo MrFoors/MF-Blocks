@@ -63,7 +63,7 @@ function sides(s: THREE.Object3D) {
     for (let i = 0; i < 6; i++) { const n = LV.getComponent(i >> 1) * (i & 1 ? -1 : 1), v = SUNNY[i]; if (h.isHemisphereLight) { const t = n * .5 + .5, g = h.groundColor; v[0] += (g.r + (c.r - g.r) * t) * k; v[1] += (g.g + (c.g - g.g) * t) * k; v[2] += (g.b + (c.b - g.b) * t) * k; } else { const t = d.isDirectionalLight ? Math.max(0, n) * k : k; v[0] += c.r * t; v[1] += c.g * t; v[2] += c.b * t; } } }
   lay();
 }
-const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
+const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
 /** свет неба по столбцу в клетке lq: lw */
 const COLUMN = (at: string) => `ivec3 lq = ${at}; uvec4 lh = texelFetch(litCol, lq.xz & 511, 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).

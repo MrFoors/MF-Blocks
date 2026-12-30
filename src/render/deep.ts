@@ -120,7 +120,7 @@ let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
 async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 27 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 22 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
   const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
