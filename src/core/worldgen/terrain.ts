@@ -3,8 +3,9 @@
 import type { Chunk } from './chunk.ts';
 import { Aquifer, AquiferWorld, AIR, LAVA, STONE, WATER } from './aquifer.ts';
 import { beardFast, beardify, KERNEL, REACH, type Beard } from './beard.ts';
-import { R, startRust } from './rust.ts';
+import { owner, R, startRust } from './rust.ts';
 import type { Mask } from './carver.ts';
+import type { Look } from './surface.ts';
 import { Density, Rims, volume, type Files } from './density.ts';
 
 const M = 'minecraft:', LIQUID = { [WATER]: M + 'water[level=0]', [LAVA]: M + 'lava[level=0]' };
@@ -40,8 +41,10 @@ export class Terrain {
   }
   /** А3: туннели и каньоны. Клетку карты решает расчёт воды с плотностью 0: воздух, вода, лава, а у границы водоёмов камень остаётся.
    *  top — какой верх в этой клетке (Surface.build): срезали траву — земля под ходом становится травой. Порядок столбиков и отрезков — как в игре: от него зависит уклон */
-  carve(c: Chunk, m: Mask, a: Aquifer, top?: (x: number, y: number, z: number, under: boolean) => number) {
+  carve(c: Chunk, m: Mask, a: Aquifer, top?: Look) {
     if (!m.count) return; const X = c.cx * 16, Z = c.cz * 16, water = c.pal.id(LIQUID[WATER]), lava = c.pal.id(LIQUID[LAVA]), keep = c.pal.id(M + 'bedrock'), dirt = c.pal.id(M + 'dirt'), grass = [c.pal.id(M + 'grass_block[snowy=false]'), c.pal.id(M + 'mycelium[snowy=false]')], { ids } = c;
+    if (R && top?.module && owner() === a && c.height === 384) { // то же на Rust (surface.rs): чанк уже там
+      R.T[8].set(m.cells); const n = R.carve(keep, dirt, grass[0], grass[1]); c.land(R.IDS); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), c.min + (m >> 8), Z + (m >> 4 & 15)]); } return; }
     for (let x = X; x < X + 16; x++) for (let z = Z; z < Z + 16; z++) { const q = (z & 15) << 4 | x & 15;
       for (let lo = 0; lo < c.height; lo++) { if (!m.cells[lo << 8 | q]) continue; let hi = lo; while (hi + 1 < c.height && m.cells[hi + 1 << 8 | q]) hi++; let green = false;
         for (let h = hi; h >= lo; h--) { const i = h << 8 | q, v = ids[i]; if (v === keep) continue; if (grass.includes(v)) green = true; const y = c.min + h, r = a.cell(x, y, z, 0); if (r === STONE) continue;

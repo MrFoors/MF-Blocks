@@ -43,7 +43,15 @@ static GZ: [f32; 16] = [0., 0., 0., 0., 1., 1., -1., -1., 1., 1., -1., -1., 0., 
     let kw = (1. / w as f64) as f32; let kh = (1. / hh as f64) as f32; let n = nx * ny;
     for z in 0..vnz { let t = vz + z - cz * w; let qz = t / w; let kz = ((t - qz * w) as f64 * kw as f64) as f32; let r0 = p.add((qz.min(nz - 1) * n) as usize); let r1 = p.add(((qz + 1).min(nz - 1) * n) as usize);
         for i in 0..n as usize { let a = *r0.add(i); *wall.add(i) = a + kz * (*r1.add(i) - a); }
-        for x in 0..vnx { let s = vx + x - cx * w; let qx = s / w; let kx = ((s - qx * w) as f64 * kw as f64) as f32; let c0 = wall.add((qx.min(nx - 1) * ny) as usize); let c1 = wall.add(((qx + 1).min(nx - 1) * ny) as usize); let o = out.add(((x + z * vnx) * vny) as usize); let mut a = *c0 + kx * (*c1 - *c0);
+        let side = |x: i32| { let s = vx + x - cx * w; let q = s / w; (q, ((s - q * w) as f64 * kw as f64) as f32) }; let mut x = 0;
+        while x + 4 <= vnx && w == 4 && (vx + x) & 3 == 0 { // четыре столбика одной клетки сетки — разом
+            let (qx, k) = (side(x).0, f32x4(side(x).1, side(x + 1).1, side(x + 2).1, side(x + 3).1)); let c0 = wall.add((qx.min(nx - 1) * ny) as usize); let c1 = wall.add(((qx + 1).min(nx - 1) * ny) as usize); let o = [0, 1, 2, 3].map(|i| out.add(((x + i + z * vnx) * vny) as usize));
+            let knot = |e: usize| { let g = *c0.add(e); f32x4_add(f32x4_splat(g), f32x4_mul(k, f32x4_splat(*c1.add(e) - g))) }; let mut a = knot(0);
+            for q in 0..cells { let b = knot((q + 1).min(ny - 1) as usize); let step = f32x4_mul(f32x4_sub(b, a), f32x4_splat(kh)); let at = (cy + q) * hh - vy; let from = 0.max(-at); let to = hh.min(vny - at); let mut v = f32x4_add(a, f32x4_mul(step, f32x4_splat(from as f32)));
+                for y in from..to { let i = (at + y) as usize; v128_store32_lane::<0>(v, o[0].add(i) as *mut u32); v128_store32_lane::<1>(v, o[1].add(i) as *mut u32); v128_store32_lane::<2>(v, o[2].add(i) as *mut u32); v128_store32_lane::<3>(v, o[3].add(i) as *mut u32); v = f32x4_add(v, step); } a = b; }
+            x += 4;
+        }
+        for x in x..vnx { let s = vx + x - cx * w; let qx = s / w; let kx = ((s - qx * w) as f64 * kw as f64) as f32; let c0 = wall.add((qx.min(nx - 1) * ny) as usize); let c1 = wall.add(((qx + 1).min(nx - 1) * ny) as usize); let o = out.add(((x + z * vnx) * vny) as usize); let mut a = *c0 + kx * (*c1 - *c0);
             for q in 0..cells { let e = (q + 1).min(ny - 1) as usize; let g = *c0.add(e); let b = g + kx * (*c1.add(e) - g); let step = (b - a) * kh; let at = (cy + q) * hh - vy; let from = 0.max(-at); let to = hh.min(vny - at); let mut v = a + step * from as f32;
                 for y in from..to { *o.add((at + y) as usize) = v; v += step; } a = b; } } }
 }
