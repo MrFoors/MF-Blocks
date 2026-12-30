@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { GROUPS, herd, lodged, may, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
+import { GROUPS, herd, lodged, may, roam, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
 import { BORN } from '../src/core/entity/spawnRules.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { KIN } from '../src/core/world/gen/items.ts';
@@ -70,6 +70,13 @@ test('в хижине ведьмы — только ведьмы и кошки, 
   const f = { by: { monster: [['zombie', 95, 4, 4]], ambient: [['bat', 10, 8, 8]] } } as any, zone = [{ id: 'swamp_hut', boxes: [[0, 64, 0, 6, 70, 8]] }]; const at = (x: number) => lodged(f, zone, x, 65, 3);
   assert.deepEqual([at(6).by.monster[0][0], at(6).by.creature[0][0], at(6).by.ambient[0][0]], ['witch', 'cat', 'bat']); assert.equal(at(7), f);
   assert.deepEqual(lodged(f, [{ id: 'pillager_outpost', boxes: [[0, 64, 0, 6, 70, 8]] }], 3, 65, 3).by.monster, [['pillager', 1, 1, 1]], 'у аванпоста — разбойники');
+});
+
+test('замершие за дальностью симуляции — тоже в счёт: за краем не копятся', () => {
+  const one = (g: string) => Object.keys(KIN).find(t => KIN[t] === g)!, full = GROUPS.filter(([g]) => g !== 'water_creature').flatMap(([g, max]) => Array.from({ length: max }, () => ({ type: one(g), x: 0, y: 60, z: 0 })));
+  const tries = (still: number) => { let n = 0; const env = { dice: new GameRandom(1n), min: 0, live: () => true, folk: () => undefined, get: () => undefined, wall: () => false, far: () => null, top: () => { n++; return 60; } } as unknown as Wild;
+    roam(env, { x: 0, z: 0 }, 1, false, full, 5, Array.from({ length: still }, () => ({ type: 'squid' }))); return n; };
+  assert.ok(tries(0) > 0); assert.ok(tries(4) > 0); assert.equal(tries(5), 0);
 });
 
 test('подводная крепость: стражи рождаются в воде сами, а дно им не нужно', () => {
