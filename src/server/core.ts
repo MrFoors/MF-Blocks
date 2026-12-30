@@ -246,6 +246,7 @@ export class Core {
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
+    { const hot: boolean[] = []; this.fluids.molten = (x, y, z) => { const id = w.idAt(x, y, z); return hot[id] ??= /^minecraft:lava\[/.test(w.pal[id] ?? ''); }; }
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1, day);
     { const k: number[] = []; this.grow.sort = (x, y, z) => { const id = w.idAt(x, y, z); return k[id] ??= sortOf(w.pal[id] || undefined); }; } // палитра только растёт
     this.level = new Level(w);
@@ -1357,7 +1358,7 @@ export class Core {
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
-    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
+    const w0 = this.world, h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const [k, c] of this.tops) { this.tops.delete(k); if (w0.chunks.get(k)?.n === c.n) this.tops.set(k, c); break; } /* самый старый — заново; ничего не меняли — он и так верен, просто в конец очереди */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
     const k = this.herds.shift(); if (mobs && k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (this.guard?.dead) this.odd.rest = 0; else if (mobs) strange({ ...this.strangeEnv(w), rule: id => foes && !!this.rule(id) }, this.odd, !!this.nap.bed); if (!this.guard?.dead && mobs) { const wild = this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]; roam(w, h, this.level.time, this.guard?.diff === 0 || !foes, wild.filter(e => !this.afar(e.x, e.z)), this.range, this.range < 8 ? wild.filter(e => this.afar(e.x, e.z)) : []); } if (this.sim.length !== n) this.wake();
   }

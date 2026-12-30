@@ -16,17 +16,18 @@ export function bumps(get: Get, minY: number, a: number[]): boolean {
   return false;
 }
 /** То же, когда спрашивают много раз подряд, а мир стоит. У каждой клетки 32×32×32 вокруг (cx, cy, cz) — всё, что в неё заходит, своё и соседей: смотреть остаётся только клетки, которых касается коробка (было 64–80 на вопрос) */
+const OWN: number[][][] = new Array(32768).fill(NONE), ALL: number[][][] = new Array(32768).fill(NONE), OWN_OF = new Uint32Array(32768), ALL_OF = new Uint32Array(32768); let turn = 0; // таблицы одни на всех, у каждого выбора свой номер (как Known в path.ts): заводить их заново — полмегабайта на каждый ход лягушки
 export class Shapes {
-  private own: (number[][] | undefined)[] = new Array(32768); private all: (number[][] | undefined)[] = new Array(32768); private get: Get; private minY: number; private x0: number; private y0: number; private z0: number;
+  private n = ++turn; private get: Get; private minY: number; private x0: number; private y0: number; private z0: number;
   constructor(get: Get, minY: number, cx: number, cy: number, cz: number) { this.get = get; this.minY = minY; this.x0 = cx - 16; this.y0 = cy - 16; this.z0 = cz - 16; }
-  private at(x: number, y: number, z: number) { const X = x - this.x0, Y = y - this.y0, Z = z - this.z0; if ((X | Y | Z) & ~31) return shapeAt(this.get, this.minY, x, y, z); const i = X << 10 | Z << 5 | Y; return this.own[i] ??= shapeAt(this.get, this.minY, x, y, z); }
+  private at(x: number, y: number, z: number) { const X = x - this.x0, Y = y - this.y0, Z = z - this.z0; if ((X | Y | Z) & ~31) return shapeAt(this.get, this.minY, x, y, z); const i = X << 10 | Z << 5 | Y; if (OWN_OF[i] === this.n) return OWN[i]; OWN_OF[i] = this.n; return OWN[i] = shapeAt(this.get, this.minY, x, y, z); }
   private into(x: number, y: number, z: number) {
     let out = NONE; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const b of this.at(x + i, y + j, z + k)) if (b[0] < x + 1 && b[3] > x && b[1] < y + 1 && b[4] > y && b[2] < z + 1 && b[5] > z) { if (out === NONE) out = []; out.push(b); } return out;
   }
   hit(a: number[]): boolean {
-    const x0 = Math.floor(a[0]), y0 = Math.floor(a[1]), z0 = Math.floor(a[2]), X = Math.floor(a[3]), Y = Math.floor(a[4]), Z = Math.floor(a[5]), { all } = this;
+    const x0 = Math.floor(a[0]), y0 = Math.floor(a[1]), z0 = Math.floor(a[2]), X = Math.floor(a[3]), Y = Math.floor(a[4]), Z = Math.floor(a[5]);
     if (x0 < this.x0 || y0 < this.y0 || z0 < this.z0 || X > this.x0 + 31 || Y > this.y0 + 31 || Z > this.z0 + 31) return bumps(this.get, this.minY, a);
-    for (let x = x0; x <= X; x++) for (let z = z0; z <= Z; z++) for (let y = y0; y <= Y; y++) if (hit(all[x - this.x0 << 10 | z - this.z0 << 5 | y - this.y0] ??= this.into(x, y, z), a)) return true;
+    for (let x = x0; x <= X; x++) for (let z = z0; z <= Z; z++) for (let y = y0; y <= Y; y++) { const i = x - this.x0 << 10 | z - this.z0 << 5 | y - this.y0; if (ALL_OF[i] !== this.n) { ALL[i] = this.into(x, y, z); ALL_OF[i] = this.n; } if (hit(ALL[i], a)) return true; }
     return false;
   }
 }
