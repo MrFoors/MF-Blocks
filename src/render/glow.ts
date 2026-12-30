@@ -30,6 +30,8 @@ function collect(now: number) {
   for (const [k, p, g] of frames) put(k, V.set(p[0], p[1], p[2]), 0, g);
 }
 const V = new THREE.Vector3();
+/** шар вокруг всех источников: дальше него свет от них не достаёт */
+function ball() { const b = lit.litBall.value; if (!live.length) { b.w = 0; return; } V.set(0, 0, 0); for (const s of live) V.addScaledVector(s.p, 1 / live.length); let r = 0; for (const s of live) r = Math.max(r, s.p.distanceTo(V) + s.cur); b.set(V.x, V.y, V.z, r * r); }
 frameHooks.push(Object.assign(now => {
   const dt = Math.min(100, now - last) / 1000; last = now;
   if (!lit.litOn.value || gfx.glow === false && !glow.test) { if (all.size) { all.clear(); live = []; } lit.litN.value = 0; shining(false); return false; }
@@ -38,7 +40,7 @@ frameHooks.push(Object.assign(now => {
   for (const s of near) if (!live.includes(s) && live.length < SOURCES) live.push(s); // мест нет — ждёт, пока дальний погаснет
   for (const s of live) { const to = want.has(s) ? s.w : 0; if (s.cur !== to) { busy = true; s.cur = s.cur < to ? Math.min(to, s.cur + dt * 60) : Math.max(to, s.cur - dt * 60); } }
   live = live.filter(s => s.cur > 0 || want.has(s)); for (const [k, s] of all) if (!s.w && !s.cur) all.delete(k);
-  live.forEach((s, i) => lit.litSrc.value[i].set(s.p.x, s.p.y, s.p.z, s.cur / 15)); lit.litN.value = live.length; shining(live.length > 0); return busy;
+  live.forEach((s, i) => lit.litSrc.value[i].set(s.p.x, s.p.y, s.p.z, s.cur / 15)); lit.litN.value = live.length; ball(); shining(live.length > 0); return busy;
 }, { tag: 'свет предметов' }));
 /** кто нужнее: ярче и ближе; кто уже светит — чуть важнее, чтобы два равных не мигали по очереди */
 const score = (s: Src) => s.w - s.p.distanceTo(cam.position) + (s.cur ? 1 : 0);
