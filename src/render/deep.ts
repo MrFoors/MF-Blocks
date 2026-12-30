@@ -11,7 +11,7 @@ import { corePerf, sendPause, world } from '../editor/edit.ts';
 import { ck, ckXZ } from '../core/world/world.ts';
 import { landLeft, made, making, pair } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
-import { MAXR, even, shown, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
+import { MAXR, even, shown, turn, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf, slabCache, dirty, undone } from './chunks.ts';
 import { compose, order, span } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
@@ -120,13 +120,13 @@ let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
 async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 21 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 24 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
   const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
   const leg = async (name: string, len: number, way: (t: number) => number, set?: () => void, off?: () => void, /** поворот камеры, градусы */ turn: (t: number) => number = () => 0) => {
-    await say(name); try { set?.(); const t0 = performance.now(), move = () => { const t = (performance.now() - t0) / 1000; go(way(t), turn(t)); }; while (performance.now() - t0 < 1200) { move(); await frame(); } const l: string[] = []; await measure(l, name, len, move); const pure = still1 ? flow() : null;
-      const take = (re: RegExp) => { for (const s of l) { const m = re.exec(s); if (m) return m[1]; } return '?'; }; out.push(`  ${take(/: ([\d.]+) FPS/)} FPS${pure ? `, подряд ${pure.all.toFixed(1)} мс` : ''} — ${name}: кадр готов через ${take(/кадр готов через ([^;]+)/)}, видеокарта занята ${take(/занята, (\d+%)/)}, страница ${take(/страница считает ([\d.,]+ мс)/)}, ушло ${take(/буферы [\d.]+ раза, (\d+ КБ)/)} и картинок ${take(/картинки [\d.]+ раза, (\d+ КБ)/)}`); if (!still1 && (step === 3 || way === ahead)) tail.push('', ...l); } finally { off?.(); } };
+    await say(name); try { set?.(); const t0 = performance.now(), move = () => { const t = (performance.now() - t0) / 1000; go(way(t), turn(t)); }; while (performance.now() - t0 < 1200) { move(); await frame(); } const l: string[] = []; await measure(l, name, len, move);
+      const take = (re: RegExp) => { for (const s of l) { const m = re.exec(s); if (m) return m[1]; } return '?'; }; out.push(`  ${take(/: ([\d.]+) FPS/)} FPS — ${name}: кадр готов через ${take(/кадр готов через ([^;]+)/)}, видеокарта занята ${take(/занята, (\d+%)/)}, страница ${take(/страница считает ([\d.,]+ мс)/)}, ушло ${take(/буферы [\d.]+ раза, (\d+ КБ)/)} и картинок ${take(/картинки [\d.]+ раза, (\d+ КБ)/)}`); if (!still1 && (step === 3 || way === ahead)) tail.push('', ...l); } finally { off?.(); } };
   /** туда и обратно на 48 блоков: новой земли нет */ const swing = (t: number) => { const s = t * V % 96; return s < 48 ? s : 96 - s; }, still = () => 0, /** крутит головой, как играет человек: то медленно, то рывком, и полный круг за заход (пользователь, 2026-12-29: взгляд в одну сторону показывал FPS выше, чем в игре) */ spin = (t: number) => 60 * t + 70 * Math.sin(t * 2.3); let far = 0; const ahead = (t: number) => far = t * V;
   try {
     { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || making() || undone() > 4 && built.n !== n ? 0 : calm + 1; n = built.n; /* одну-две клетки ждёт всегда: растёт бамбук, течёт вода, — из-за них проверка стояла минуту с «ещё 0» (заметил пользователь, 2026-12-29) */ } } step = 1; const L = 6000;
@@ -153,13 +153,15 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   const hide = (pick: (o: THREE.Object3D) => boolean) => { let was: [THREE.Object3D, number][] = []; return [() => { was = []; for (const o of scene.children.filter(pick)) o.traverse(q => { was.push([q, q.layers.mask]); }); for (const [q] of was) q.layers.mask = 0; }, () => { for (const [q, m] of was) q.layers.mask = m; }] as const; };
   const land = new Map([...regions.values()].map(r => [r.mesh as THREE.Object3D, r.mesh.material as THREE.Material])), weeds = new Set([...chunkMeshes.values()].flat().filter(m => m.userData.deco).map(m => matOf(m)));
   const pr = renderer.getPixelRatio(), sharp = (k: number) => { renderer.setPixelRatio(pr * k); resize(); }, all = () => leg('кадр как есть');
-  // «подряд» — кадры друг за другом, без ожидания экрана: сколько видеокарте нужно на кадр на самом деле. По одному FPS мелкий выигрыш не виден: 30.12 он стоял на 39–40, что ни убирай, — телефон, похоже, сам сбавляет ей частоту
-  out.push('■ Кадр: что тяжело (стоишь, по 3,5 секунды; «подряд» — сколько кадру нужно без ожидания экрана; сравнивай с соседним «как есть»)'); await all();
+  out.push('■ Кадр: что тяжело (стоишь, по 3,5 секунды; сравнивай с соседним «как есть»)'); await all();
+  // «кадры подряд, без ожидания экрана» здесь были и убраны: на Redmi так выходило 34–50 мс, медленнее самой игры (25) — замер врал (30.12, 21:14)
+  await leg('очередь кадров как до этого: место проверяем только по такту', () => { turn.late = false; }, () => { turn.late = true; });
+  await leg('очередь из трёх кадров, по такту', () => { turn.late = false; turn.most = 3; }, () => { turn.late = true; turn.most = 2; }); await all();
   await leg('без травы, цветов и лиан', ...hide(o => weeds.has(land.get(o)!)));
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
   const look = (name: string, off: string) => leg(name, () => relook(off), () => relook());
-  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await look('место точки передают вершины (как до этого)', 'n'); await all();
+  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await look('место точки передают вершины', 'n'); await all();
   { const draw = renderer.render; await leg('каждый кадр рисуется дважды', () => { renderer.render = (s, c) => { if (s === scene) draw(s, c); draw(s, c); }; }, () => { renderer.render = draw; }); }
   await look('растения: без света и дымки', 'w'); await look('растения: без вырезов', 'd'); await all();
   await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1));
