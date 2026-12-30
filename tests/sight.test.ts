@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { links, OPEN, Sight } from '../src/core/world/sight.ts';
 
 let seed = 5; const rnd = (n: number) => (seed = seed * 16807 % 2147483647) % n, real = () => rnd(1e6) / 1e6;
-const X = 80, Y = 48, Z = 80; // 5×6×5 клеток
+const NX = 14, NY = 12, NZ = 14, X = NX * 16, Y = NY * 8, Z = NZ * 16; // в клетках и блоках
 function grid(solid: (x: number, y: number, z: number) => boolean) {
   const b = new Uint8Array(X * Y * Z); for (let y = 0; y < Y; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) if (solid(x, y, z)) b[(y * Z + z) * X + x] = 1;
-  const s = new Sight(); s.size([-1, -1, -1], [5, 6, 5]);
-  for (let cy = 0; cy < 6; cy++) for (let cz = 0; cz < 5; cz++) for (let cx = 0; cx < 5; cx++) { const d = new Uint8Array(2048); let n = 0; for (let i = 0; i < 2048; i++) if (d[i] = b[((cy * 8 + (i >> 8)) * Z + cz * 16 + (i >> 4 & 15)) * X + cx * 16 + (i & 15)]) n++; s.set(cx, cy, cz, links(d, n)); }
+  const s = new Sight(); s.size([-1, -1, -1], [NX, NY, NZ]);
+  for (let cy = 0; cy < NY; cy++) for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) { const d = new Uint8Array(2048); let n = 0; for (let i = 0; i < 2048; i++) if (d[i] = b[((cy * 8 + (i >> 8)) * Z + cz * 16 + (i >> 4 & 15)) * X + cx * 16 + (i & 15)]) n++; s.set(cx, cy, cz, links(d, n)); }
   return { b, s, at: (x: number, y: number, z: number) => x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z ? 0 : b[(y * Z + z) * X + x] };
 }
 /** луч по клеткам блоков: куда попал */
@@ -19,18 +19,19 @@ function ray(at: (x: number, y: number, z: number) => number, p: number[], d: nu
 function shoot(g: ReturnType<typeof grid>, eyes: number, rays: number, note: string) {
   let hits = 0, seenN = 0, all = 0;
   for (let e = 0; e < eyes; e++) {
-    const p = [real() * 160 - 40, real() * 90 - 20, real() * 160 - 40]; if (g.at(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2]))) continue;
+    const p = [real() * (X + 40) - 20, real() * (Y + 40) - 20, real() * (Z + 40) - 20]; if (g.at(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2]))) continue;
     g.s.look(Math.floor(p[0] / 16), Math.floor(p[1] / 8), Math.floor(p[2] / 16));
     for (let r = 0; r < rays; r++) { const to = [real() * X, real() * Y, real() * Z], h = ray(g.at, p, to.map((v, i) => v - p[i])); if (!h) continue; hits++;
       assert.ok(g.s.sees(h[0] >> 4, h[1] >> 3, h[2] >> 4), `${note}: из ${p.map(v => v.toFixed(1))} виден блок ${h}, а клетка спрятана`); }
-    for (let y = 0; y < 6; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) { all++; if (g.s.sees(x, y, z)) seenN++; }
+    for (let y = 0; y < NY; y++) for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) { all++; if (g.s.sees(x, y, z)) seenN++; }
   }
   return { hits, part: seenN / all };
 }
 test('видно всё, во что попадает луч', () => {
-  const holes = Array.from({ length: 40 }, () => [rnd(X), rnd(Y), rnd(Z), 3 + rnd(6)]), cave = (x: number, y: number, z: number) => holes.some(h => (x - h[0]) ** 2 + (y - h[1]) ** 2 + (z - h[2]) ** 2 < h[3] ** 2);
+  const holes = Array.from({ length: 260 }, () => [rnd(X), rnd(Y), rnd(Z), 3 + rnd(9)]), cave = (x: number, y: number, z: number) => holes.some(h => (x - h[0]) ** 2 + (y - h[1]) ** 2 + (z - h[2]) ** 2 < h[3] ** 2);
   const walls = (x: number, y: number, z: number) => (x % 11 === 0 || z % 13 === 0 || y % 9 === 0) && !((x * 7 + y * 3 + z * 5) % 29 === 0);
-  for (const [n, f] of [['пещеры', (x: number, y: number, z: number) => !cave(x, y, z)], ['комнаты с щелями', walls], ['шум', () => rnd(100) < 62], ['редкий шум', () => rnd(100) < 20]] as [string, (x: number, y: number, z: number) => boolean][]) { const r = shoot(grid(f), 150, 400, n); assert.ok(r.hits > 1000); console.log(n, 'попаданий', r.hits, 'видно клеток', Math.round(r.part * 100) + '%'); }
+  const hill = (x: number, z: number) => 60 + 14 * Math.sin(x / 23) * Math.cos(z / 19) + 5 * Math.sin(x / 7 + z / 9);
+  for (const [n, f] of [['холмы с пещерами', (x: number, y: number, z: number) => y < hill(x, z) && !cave(x, y, z)], ['пещеры', (x: number, y: number, z: number) => !cave(x, y, z)], ['комнаты с щелями', walls], ['шум', () => rnd(100) < 62], ['редкий шум', () => rnd(100) < 20]] as [string, (x: number, y: number, z: number) => boolean][]) { const r = shoot(grid(f), 150, 1500, n); assert.ok(r.hits > 1000); console.log(n, 'попаданий', r.hits, 'видно клеток', Math.round(r.part * 100) + '%'); }
 });
 test('пещера под сплошной землёй сверху не видна', () => {
   const g = grid((x, y, z) => y < 34 && !(y > 4 && y < 12 && x > 4 && x < 70 && z > 4 && z < 70)); g.s.look(2, 5, 2); assert.ok(g.s.sees(1, 4, 1)); assert.ok(!g.s.sees(2, 0, 2)); assert.ok(!g.s.sees(2, 1, 2));
