@@ -33,3 +33,13 @@ test('поток собирает то же, что страница', async t =
   const edge = mesher({ ...env, idAt: (x, y, z) => gone(x, z) ? stone : w.idAt(x, y, z), rgb: (k, x, y, z) => { const v = blendColor(k, (a, c, d) => gone(a, d) ? w.biomeAt(in1(a), c, in1(d)) : w.biomeAt(a, c, d), x, y, z); return [0, 0, 0, v >> 16, v >> 8 & 255, v & 255]; } });
   const cut = (await ask())!; for (const q of cut.keys()) { const a = edge({ ...w.chunks.get(ck(0, 0))!, x: 0, z: 0 }, q)!; for (const [m, g] of a.groups) for (const f of ['p', 'c']) assert.ok(Buffer.compare(bytes(cut.get(q)!.groups.get(m)[f]), bytes((g as any)[f])) === 0, `край ${q} ${m.n} ${f}`); }
 });
+
+test('между клетками тропинки и грядки боков нет', () => {
+  // модель ниже блока на 1/16, стороны — у самой границы. Ошибка возвращалась дважды: 26.12 и 29.12 (общая сетка для мелких моделей пошла в обход проверки соседа)
+  const mat = { n: 'тропинка' }, t = cube(mat) as any; t.opaque = t.cube = false; t.boxes = [[-.5, -.5, -.5, .5, .4375, .5]]; t.quads = t.quads.map((q: any) => ({ ...q, p: q.p.map((v: number, i: number) => i % 3 === 1 && v > 0 ? .4375 : v) }));
+  const w = new World(); w.min = -64; w.max = 319; const path = w.id('dirt_path'), soil = w.id('farmland'); for (let x = 2; x < 6; x++) for (let z = 2; z < 5; z++) w.setId(x, 0, z, x < 4 ? path : soil);
+  const b = (...l: number[]) => Uint8Array.from(l), z3 = b(0, 0, 0), info = (m: any): Info => ({ mat: m, layer: 0, r: 9, g: 8, b: 7, kind: null, two: false });
+  const env = { T: [null, t, t], O: z3, Hd: z3, C: b(0, 2, 2), Lv: z3, Oc: z3, Ft: z3, Fa: z3, Lq: z3, Sd: b(0, 1, 1), Ov: z3, By: z3, Lk: [0, 1, 2], Bk: b(0, 1, 1), idAt: (x: number, y: number, z: number) => w.idAt(x, y, z), min: w.min, cutY: 999, leaves: 'off', rgb: () => [0, 0, 0, 9, 9, 9], info, stamp: () => null, lushOf: () => null, water: null, fall: () => false, bare: () => 0 } as unknown as Env;
+  const s = mesher(env)({ ...w.chunks.get(ck(0, 0))!, x: 0, z: 0 }, 0)!; let sides = 0; for (const g of s.groups.values()) for (let i = 0; i < g.v; i += 4) if (g.n[i * 4]) { const x = g.p[i * 4] / U1 - U0; sides++; assert.ok(Math.abs(x - 1.5) < .01 || Math.abs(x - 5.5) < .01, `бок внутри, x = ${x}`); }
+  assert.ok(sides >= 2);
+});
