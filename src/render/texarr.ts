@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noteErr } from '../core/assets/mc.ts';
 import { cutoutMips } from '../core/assets/mips.ts';
-import { litCheap, litPatch, look } from './lit.ts';
+import { litCheap, litPatch, look, RAW } from './lit.ts';
 import { LUSH, thinDeco, thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
@@ -9,14 +9,14 @@ import { LUSH, thinDeco, thinTwig } from './thin.ts';
 // все текстуры одного размера — слои одной DataArrayTexture, слой — у каждой вершины. Повтор текстуры на склеенной полосе
 // работает сам (у каждого слоя свой wrap), мип-карты — свои у слоя, без кровотечения соседей, как в атласе.
 // Тон (трава, листва, вода, флаги) — цветом вершин. Итог: на кусок — по команде на класс прозрачности, а не на текстуру.
-type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, /** слои с анимацией */ live: Map<number, THREE.Texture>, /** анимации, чьи кадры лежат в видеокарте все сразу (seat) */ seats: Map<THREE.Texture, Seat>, /** какой слой сейчас показать: место → слой */ now: { value: Float32Array }, /** свои мип-карты кадров; again — массив перезалит целиком, вернуть их */ own: Map<number, Mip[]>, again: boolean, todo: number[], anim: Map<number, { data: Uint8Array }[]>, /** картинки с анимацией — отдельным маленьким набором */ an: Arr | null };
+type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, /** слои с анимацией */ live: Map<number, THREE.Texture>, /** анимации, чьи кадры лежат в видеокарте все сразу (seat) */ seats: Map<THREE.Texture, Seat>, /** какой слой сейчас показать: место → слой */ now: { value: Float32Array }, /** свои мип-карты кадров; again — массив перезалит целиком, вернуть их */ own: Map<number, Mip[]>, again: boolean, /** залит целиком: уменьшенные копии видеокарта усреднила по числам, а не по яркости света — посчитать свои */ coarse: boolean, todo: number[], anim: Map<number, { data: Uint8Array }[]>, /** картинки с анимацией — отдельным маленьким набором */ an: Arr | null };
 type Mip = { data: Uint8Array };
 /** место анимации: с какого слоя начинается каждый шаг её расписания и на сколько ступенек он разбит */ type Seat = { n: number, at: number[], k: number[] };
 const arrs = new Map<number, Arr>();
 function make(size: number, cap: number, data: Uint8Array) {
   const t = new THREE.DataArrayTexture(data as any, size, size, cap);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = askew.k; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  t.generateMipmaps = true; t.anisotropy = askew.k; t.needsUpdate = true; // без пометки sRGB: земля берёт картинку в цвете экрана (lit.ts, lay)
   return t;
 }
 // слой текстуры (пиксели — строки снизу вверх, как у texture() в mc.ts); новая — копируется в массив своего размера
@@ -25,7 +25,7 @@ function unbleach(d: Uint8Array) {
   const c = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
   if (n) for (let i = 0; i < d.length; i += 4) if (!d[i + 3] && d[i] + d[i + 1] + d[i + 2]) for (let k = 0; k < 3; k++) d[i + k] = c[k] / n;
 }
-const fresh = (size: number, cap: number): Arr => { const data = new Uint8Array(size * size * 4 * cap), tex = make(size, cap, data); return { size, n: 0, cap, data, tex, uni: { value: tex }, layers: new Map(), leaves: new Map(), live: new Map(), seats: new Map(), now: { value: new Float32Array(SEATS) }, own: new Map(), again: false, todo: [], anim: new Map(), an: null }; };
+const fresh = (size: number, cap: number): Arr => { const data = new Uint8Array(size * size * 4 * cap), tex = make(size, cap, data); return { size, n: 0, cap, data, tex, uni: { value: tex }, layers: new Map(), leaves: new Map(), live: new Map(), seats: new Map(), now: { value: new Float32Array(SEATS) }, own: new Map(), again: false, coarse: false, todo: [], anim: new Map(), an: null }; };
 /** АНИМАЦИИ — ОТДЕЛЬНО. Вода, лава и огонь меняют картинку на ходу, а видеокарта в это время ещё рисует прошлый кадр из того же набора: на Mali запись нескольких килобайт в общий набор стоила 10–15 мс — похоже, он копируется целиком (Redmi, 4 картинки, 2026-12-27). Теперь пишем в набор из одних анимаций, он в сотню раз меньше.
  *  Номер слоя с ANIM и дальше — слой в нём */
 const ANIM = 3584, /** мест под анимации в одном массиве: их номера слоёв — в uniform вершинного шейдера */ SEATS = 128; const all = () => [...arrs.values()].flatMap(a => [a, a.an!]);
@@ -93,13 +93,14 @@ export function flushArr(r: THREE.WebGLRenderer) {
   const gl = r.getContext() as WebGL2RenderingContext, { k } = askew;
   for (const a of all()) {
     if (a.tex.anisotropy !== k) { a.tex.anisotropy = k; const e = r.extensions.get('EXT_texture_filter_anisotropic'), p = (r.properties.get(a.tex) as any).__webglTexture; if (e && p) { r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameterf(gl.TEXTURE_2D_ARRAY, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(k, r.capabilities.getMaxAnisotropy())); } }
-    if (!a.todo.length && !a.anim.size && !a.again) continue;
+    if (!a.todo.length && !a.anim.size && !a.again && !a.coarse) continue;
     const p: any = r.properties.get(a.tex);
-    if (!p.__webglTexture || a.tex.needsUpdate) { a.tex.needsUpdate = true; a.todo.length = 0; a.anim.clear(); a.again = a.own.size > 0; continue; } // массив зальётся целиком — с текущими кадрами
+    if (!p.__webglTexture || a.tex.needsUpdate) { a.tex.needsUpdate = true; a.todo.length = 0; a.anim.clear(); a.again = a.own.size > 0; a.coarse = !!a.an; continue; } // массив зальётся целиком — с текущими кадрами
     if (a.again) { a.again = false; for (const [l, lv] of a.own) a.anim.set(l, lv); }
     r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p.__webglTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     const px = a.size * a.size * 4;
+    if (a.coarse) { a.coarse = false; for (let l = 0; l < a.n; l++) if (!a.todo.includes(l)) { let d = a.data.subarray(l * px, (l + 1) * px); for (let m = 1, s = a.size >> 1; s >= 1; m++, s >>= 1) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, d = half(d, s)); } }
     if (a.todo.length) {
       // уменьшенные копии — только новым слоям и сами: generateMipmap пересчитывает весь массив, это до 1024 слоёв по 5 уровней ради одной картинки, и в пути по новой земле так было на каждый новый блок (10–16 мс кадра на компьютере, 2026-12-27)
       for (const l of a.todo) { let d = a.data.subarray(l * px, (l + 1) * px); for (let m = 0, s = a.size; s >= 1; m++, s >>= 1) { if (m) d = half(d, s); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); } }
@@ -127,11 +128,12 @@ const patch = (a: Arr) => (s: any) => {
   vec2 tp = vMapUv * vec2(textureSize(mapArr, 0).xy); // вдали мип-карты усредняют прозрачность — листва тает и мерцает; поднимаем её по уровню мипа
   tc.a *= 1. + .25 * max(0., .5 * log2(max(dot(dFdx(tp), dFdx(tp)), dot(dFdy(tp), dFdy(tp)))));
 #endif
+  ${RAW}
   diffuseColor *= tc;`);
 };
 /** бок дёрна: земля и трава одной картинкой, цвет биома — только траве; где красить — прозрачность (mc.ts, overlaid). У остальных сплошных картинок она полная — красится всё, как раньше */
 function bothTints(s: any) {
-  s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor, diffuseColor.a);').replace('diffuseColor.rgb * vColor', 'diffuseColor.rgb * mix(vec3(1.), vColor, diffuseColor.a)');
+  s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor, diffuseColor.a);');
 }
 /** ДВЕ ГРАНИ СПИНА К СПИНЕ — одной (chunks.ts, stampOf): у травы, папоротника, лианы в игре у каждой плоскости по грани с обеих сторон, и видеокарта считала вершины обеих, а рисовала одну. Смотрим сзади — нормаль и картинка поворачиваются
  *  к глазу, точь-в-точь как у второй грани; 16 в координате картинки — «сзади зеркально». Знак один у всех четырёх вершин: грань плоская */
@@ -159,7 +161,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: two ? THREE.DoubleSide : src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } if (kind === 'deco' && look.off.includes('d')) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '').replace(/if \(vThin < 1\.[^;]*discard;/, ''); litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); if (!alpha) bothTints(s); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha + look.off + (look.src ? 's' : '');
+    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } if (kind === 'deco' && look.off.includes('d')) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '').replace(/if \(vThin < 1\.[^;]*discard;/, ''); litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent, !alpha); if (!alpha) bothTints(s); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha + look.off + (look.src ? 's' : '');
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.live = a.live; m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');

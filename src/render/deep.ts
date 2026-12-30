@@ -161,7 +161,7 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
   const look = (name: string, off: string) => leg(name, () => relook(off), () => relook());
-  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('свет клеток: не читаем объёмную картинку', 'g'); await leg('свет клеток: объёмная картинка без сглаживания', () => light.rough(true), () => light.rough(false)); await look('свет клеток: без таблицы цветов', 't'); await all(); await look('земля: без дымки и света клеток', 'hm'); await look('место точки передают вершины', 'n'); await all();
+  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await all();
   for (const k of [.75, .85, 1]) if (Math.abs(MAXR * k - pr) > .02) await leg(`чёткость ${Math.round(k * 100)} %`, () => sharp(MAXR * k / pr), () => sharp(1));
   await all(); await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1));
   await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
