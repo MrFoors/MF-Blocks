@@ -4,6 +4,7 @@ import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { dims, f32, type Ent, type Get } from '../base.ts';
 import { Shapes, bumps } from './bump.ts';
+import { fastPath } from './pathFast.ts';
 
 /** PathType.ordinal */
 export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW: 5, ON_SNOW: 6, FENCE: 7, LAVA: 8, WATER: 9, WATER_BORDER: 10, RAIL: 11, NO_RAIL: 12, NEAR_FIRE: 13, FIRE: 14, NEAR_DAMAGE: 15, DAMAGE: 16, DOOR_OPEN: 17, DOOR_WOOD: 18, DOOR_IRON: 19,
@@ -79,7 +80,7 @@ const H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const AROUND = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 /** PathFinder.findPath: до клетки target (или рядом — reach); целей несколько — до той, что ближе; null не бывает: не дошёл — путь к ближайшей */
 export function findPath(w: Walker, target: number[] | number[][], reach: number, maxLen: number): Path {
-  const { get, minY, e } = w, amphi = w.nav === 'amphi', [hw, ht] = dims(e); if (amphi) w = { ...w, malus: { ...w.malus, [PT.WATER]: 0, [PT.WALKABLE]: 6, [PT.WATER_BORDER]: 4 } }; const width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
+  const { get, minY, e } = w, amphi = w.nav === 'amphi', [hw, ht] = dims(e); if (amphi) w = { ...w, malus: { ...w.malus, [PT.WATER]: 0, [PT.WALKABLE]: 6, [PT.WATER_BORDER]: 4 } }; { const q = fastPath(w, t => malusOf(w, t), typeof target[0] === 'number' ? [target as number[]] : target as number[][], reach, maxLen); if (q) return q; } /* модуль path.rs; не взялся — дальше прежний код */ const width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
   const know = w.memo ?? memo(); if (w.memo) { const c = MALUS.map((_, t) => cost(t)).join(); if (c !== know.costs) { know.costs = c; know.types.clear(); know.steps.clear(); } }
   const nodes = new Map<number, Node>(), { types, cells, floors } = know, /** клетка числом: от моба дальше 4096 путь не ищут */ key = (x: number, y: number, z: number) => ((x - own[0] + 4096) * 8192 + z - own[2] + 4096) * 8192 + y + 4096, own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], away = (c: number[], x: number, y: number, z: number) => (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2, at = (x: number, y: number, z: number) => { const X = x - own[0], Y = y - own[1], Z = z - own[2]; return cells.at(X, Y, Z) ?? cells.put(X, Y, Z, kindOf(x, y, z)); }, kindOf = (x: number, y: number, z: number): number => w.tied && away(w.tied, x, y, z) > 1024 && away(w.tied, x, y, z) >= away(w.tied, own[0], own[1], own[2]) ? PT.BLOCKED : w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : w.frogs && /^minecraft:(lily_pad|big_dripleaf)\b/.test(get(x, y - 1, z) ?? '') ? PT.OPEN : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
   const mine = ++search, fresh = (x: number, y: number, z: number): Node => ({ x, y, z, i: -1, g: 0, h: 0, f: 0, from: null, closed: false, walked: 0, malus: 0, type: PT.BLOCKED });
