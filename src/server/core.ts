@@ -193,7 +193,7 @@ export class Core {
     const w = this.world; w.lit = this.light = new Light(w);
     // свет у мобов и растений — из общего счёта (world/light.ts): небо и блоки отдельно, как в игре
     const day = (x: number, y: number, z: number, sky = true) => { const l = this.light.at(x, y, z); return sky ? Math.max(l >> 4, l & 15) : l & 15; };
-    this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
+    this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full); this.red.earsAt = (x, y, z) => this.hears()[w.idAt(x, y, z)];
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z)); this.red.onHeart = (x, y, z) => ({ signal: (this.hop.entry(K(x, y, z))?.own as { signal?: number } | undefined)?.signal ?? 0, awake: creaks(this.day.t) });
     this.hop = new BlockEntities({ min: () => w.min, get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time, tune: (x, y, z, on) => this.mobs.tune(x, y, z, on),
       spill: (x, y, z, it) => { const R = env.random || Math.random, tri = (m: number) => m + .11485000171139836 * (R() - R()), at = [x + R() * .75 + .125, y + R() * .75, z + R() * .75 + .125]; // большая стопка — кучками по 10–30
@@ -1307,6 +1307,8 @@ export class Core {
   private sorts = new Uint8Array(0); private sortN = 0;
   private kinds() { const { pal } = this.world; if (this.sorts.length < pal.length) { const n = new Uint8Array(pal.length * 2); n.set(this.sorts); this.sorts = n; }
     for (; this.sortN < pal.length; this.sortN++) { const s = pal[this.sortN]; this.sorts[this.sortN] = !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0) | ((info(s)?.flags ?? 0) & FLAG.conductor ? 8 : 0); } return this.sorts; }
+  /** кто слушает соседей, по номеру палитры (Redstone.ears) */ private heed = new Uint8Array(0); private heedN = 0;
+  private hears() { const { pal } = this.world, n = pal.length; if (this.heedN !== n) { if (this.heed.length < n) { const a = new Uint8Array(n * 2); a.set(this.heed); this.heed = a; } for (; this.heedN < n; this.heedN++) this.heed[this.heedN] = this.red.ears(pal[this.heedN] ?? undefined); } return this.heed; }
   private rouse(k: number) {
     this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, first = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
     if (!n) this.herds.push(k); // впервые — со стадами
@@ -1314,7 +1316,7 @@ export class Core {
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]] & 7; if (!f) continue; const x = c.x * 64 + (i & 63), z = c.z * 64 + (i >> 6); if (f & 1) lava.push(K(x, y, z)); if (f & 2) grow.push(x, y, z); if (f & 4) hk.push([K(x, y, z), this.world.pal[l[i]]!]); }
     this.fluids.seed(lava); this.grow.seed(grow);
     if (n?.hop) this.hop.paste(n.hop); for (const [key, s] of hk.sort((p, q) => { const a = P3(p[0]), b = P3(q[0]); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; })) if (!this.hop.has(key)) this.hop.sync(key, s);
-    for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of first?.flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1); } settle(this.mobs, this.carts, first?.mobs ?? []); }
+    for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of first?.flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1 + (x >> 4 & 3) + (z >> 4 & 3) * 4); } /* вода новой земли — по чанку 16×16 за тик: в игре они тоже становятся живыми по одному (LevelChunk.postProcessGeneration), а у нас в куске их шестнадцать, и все родники текли в один тик */ settle(this.mobs, this.carts, first?.mobs ?? []); }
     const mine = this.waiting.filter(e => chunkOf(e) === k); if (mine.length) { this.waiting = this.waiting.filter(e => chunkOf(e) !== k); this.restoreEnts(mine); }
   }
   // ─── мобы появляются сами (core/entity/natural.ts) ───

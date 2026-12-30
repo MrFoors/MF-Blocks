@@ -6,7 +6,10 @@ import { parse, str } from './blocks.ts';
 import { D, DIRS, HORIZ, K, OPP, P, conductorOf, next, type Dir, type Info } from './block/block.ts';
 import { blockOf } from './block/list.ts';
 import { land } from './block/piston.ts';
+import { liquid } from './block/simple.ts';
 import { powerOf } from './block/wire.ts';
+
+/** восемнадцать клеток через одну: соседи соседей */ const RING = [2, 0, 0, -2, 0, 0, 0, 2, 0, 0, -2, 0, 0, 0, 2, 0, 0, -2, 1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1, 0, 1, 0, 1, 1, 0, -1, -1, 0, 1, -1, 0, -1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1];
 
 /** движущийся блок (PistonMovingBlockEntity): что приедет (moved), куда толкает поршень (dir — FACING поршня), выдвигается ли, это ли сама голова или основание (source) */
 export type Moving = { /** каким его видит редстоун */ view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
@@ -175,18 +178,26 @@ export class Redstone {
     for (const k of keys) {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z)), was = old?.get(k), wi = was ? this.of(was) : null, same = i && wi?.n === i.n; i?.b.arrive?.(this, x, y, z, i, k);
       if (same && i.b.switched) { i.b.switched(this, x, y, z, i, k); continue; } if (i?.b.diode) this.out.delete(k);
-      const fresh = !!old && !!i && !same; this.src = ''; if (!fresh || !i.b.numb) this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
-      if (!old) this.bump(x, y, z);
-      else {
-        const now = this.get(x, y, z) || null; this.src = wi?.n ?? '';
-        if ((wi?.n || '') !== (i?.n || '')) { if (was) this.emit(x, y, z, was, false, old); if (now) this.emit(x, y, z, now, true, old); }
-        else if (i && was !== now && i.b.clicked?.(this, x, y, z, i, k)) { this.shape(k); continue; } // тот же блок, другое состояние — нажали (рычаг, кнопка, повторитель…)
-        if ((this.get(x, y, z) || null) !== now) continue; // Level.setBlock: onPlace сам поменял клетку (крюк записал нить) — соседи и формы от этой правки уже не оповещаются
-        this.src = wi?.n ?? ''; this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
-      }
+      if (!old) { this.rouse(x, y, z, k); continue; }
+      const fresh = !!i && !same; this.src = ''; if (!fresh || !i.b.numb) this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
+      const now = this.get(x, y, z) || null; this.src = wi?.n ?? '';
+      if ((wi?.n || '') !== (i?.n || '')) { if (was) this.emit(x, y, z, was, false, old); if (now) this.emit(x, y, z, now, true, old); }
+      else if (i && was !== now && i.b.clicked?.(this, x, y, z, i, k)) { this.shape(k); continue; } // тот же блок, другое состояние — нажали (рычаг, кнопка, повторитель…)
+      if ((this.get(x, y, z) || null) !== now) continue; // Level.setBlock: onPlace сам поменял клетку (крюк записал нить) — соседи и формы от этой правки уже не оповещаются
+      this.src = wi?.n ?? ''; this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
       this.shape(k); if (fresh && this.handy && this.get(x, y, z)) { const q = this.of(this.get(x, y, z)); q?.b.seated?.(this, x, y, z, q, k); }
       if (old?.size === 1 && same) i.b.relinked?.(this, x, y, z, i, wi!);
     }
+  }
+
+  /** чем занят блок с точки зрения оповещений, по номеру состояния (даёт ядро; нет — обходим всех): 1 — узнаёт о смене соседа, 2 — жидкость (узнаёт, если задано onLiquid), 4 — смотрит на вид соседа */ earsAt?: (x: number, y: number, z: number) => number;
+  /** то же по самому состоянию */ ears(s: string | undefined) { const b = this.of(s)?.b; return !b ? 0 : (b === liquid ? 2 : b.changed ? 1 : 0) | (b.shaped ? 4 : 0); }
+  /** touch() без old: оповестить клетку, её соседей и соседей соседей. Почти всегда вокруг камень, земля и вода, которым всё равно, а обход — 49 шагов стопки на клетку: у новой земли, где потекла вода, это было до 9 мс за тик (замер 2026-12-30).
+   *  Сперва смотрим, есть ли кому слушать; нет — обход ничего бы не сделал */
+  private rouse(x: number, y: number, z: number, k: string) {
+    const e = this.moving.size || this.trace || this.running ? undefined : this.earsAt; let near = 7, far = 7; if (e) { near = far = 0; const m = this.onLiquid ? 3 : 1; for (const d of DIRS) { const [a, b, c] = D[d]; near |= e(x + a, y + b, z + c); } far = near | e(x, y, z);
+      for (let i = 0; !(far & m) && i < RING.length; i += 3) far |= e(x + RING[i], y + RING[i + 1], z + RING[i + 2]); far &= m; }
+    this.src = ''; if (far) { this.queueAt(k); this.bump(x, y, z); this.shape(k); } else if (near & 4) this.shape(k);
   }
 
   // ─── тики и события ───
