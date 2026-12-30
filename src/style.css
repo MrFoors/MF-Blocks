@@ -1,4 +1,4 @@
-:root{--fh:calc(132px + env(safe-area-inset-bottom));--bg:#16181d;--panel:#22252c;--ink:#eef0f3;--dim:#9aa0aa;--acc:#7fd36a}
+:root{--gs:2;--fh:calc(132px + env(safe-area-inset-bottom));--bg:#16181d;--panel:#22252c;--ink:#eef0f3;--dim:#9aa0aa;--acc:#7fd36a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* поля игры — type="search": у обычных Chrome на телефоне показывает над клавиатурой полоску «пароли, карты, адреса» и съедает 64 точки (замер на Redmi 2026-12-27) */
 input[type=search]{-webkit-appearance:none;appearance:none;box-sizing:border-box}input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{display:none}
@@ -197,7 +197,7 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
 #atkI{position:absolute;left:-7px;top:22px;width:32px;height:8px;image-rendering:pixelated}#atkI div{position:absolute;inset:0;max-width:100%;background-size:32px 8px;background-repeat:no-repeat}#atkI div:first-child{height:32px;background-size:32px 32px}#atkI:not(.full) div:first-child,#atkI.full div:not(:first-child){display:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
 /* кнопки вверху посередине: вид, чат, меню — квадратами, как в Bedrock на телефоне (просил пользователь 2026-12-26); рисунки свои. Полоска босса — под ними (bossBar.ts) */
-#topB{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:3px;z-index:4}
+#topB{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%) scale(clamp(.68,var(--gs)/2,1));transform-origin:50% 0;display:flex;gap:3px;z-index:4} /* рисунок — по 2 px на клеточку: масштаб 2 — как есть; мельче 30 px не бывает */
 @media (min-width:900px) and (pointer:fine){#topB{display:none}} /* на ПК не нужны: Esc, T, F5 (просил пользователь 2026-12-27) */
 #walkUI #topB button{width:44px;height:44px;min-width:0;min-height:0;padding:4px;border:0;border-radius:0;display:grid;place-items:start center;color:#0b0d12;
   background:linear-gradient(#0b0d12,#0b0d12) 0 0/100% 2px no-repeat,linear-gradient(#0b0d12,#0b0d12) 0 100%/100% 2px no-repeat,linear-gradient(90deg,#0b0d12 2px,#0000 2px calc(100% - 2px),#0b0d12 calc(100% - 2px)),linear-gradient(#7d8190 0 4px,#62656fe0 4px 36px,#33363fee 36px);
@@ -386,6 +386,9 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 /* прогулка: хотбар и инвентарь поверх управления; подсказка — над хотбаром */
 /* в прогулке подвал и полоса хотбара шире самого хотбара и лежат поверх кнопок (прыжок) — нажатия проходят сквозь пустое место, ловят только хотбар и кнопка инвентаря */
 body.walking footer,body.walking #bar{pointer-events:none}body.walking #bar>*{pointer-events:auto}
+/* панель — у самого низа, как в Minecraft; кнопка инвентаря — высотой с неё, но не мельче 30 px (просил пользователь 2026-12-30) */
+body.walking footer{padding-top:0;padding-bottom:env(safe-area-inset-bottom)}body.walking #bar{align-items:flex-end}
+body.walking footer #more{width:max(30px,22px*var(--gs));height:max(30px,22px*var(--gs));min-height:0;border-radius:max(6px,4px*var(--gs))}body.walking footer #more svg{width:60%;height:60%}
 body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont,body.walking #own{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
