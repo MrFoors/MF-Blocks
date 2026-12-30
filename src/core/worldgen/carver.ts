@@ -27,13 +27,17 @@ export class Mask {
   has(x: number, y: number, z: number) { return this.cells[(y - this.min) << 8 | (z & 15) << 4 | x & 15] === 1; }
 }
 /** r2 — квадрат по сторонам, yd — по высоте, в долях радиуса; i — слой от дна */
-type Skip = (r2: number, yd: number, i: number) => boolean;
+type Skip = ((r2: number, yd: number, i: number) => boolean) & { /** обычный ход: пол; режется сплошной отрезок столбика, без пропусков */ bed?: number };
+const round = (floor: number): Skip => Object.assign((r2: number, yd: number) => yd <= floor || r2 + yd * yd >= 1, { bed: floor });
 function ellipsoid(m: Mask, x: number, y: number, z: number, h: number, v: number, skip: Skip) {
   const x0 = m.cx * 16, z0 = m.cz * 16, reach = 16 + h * 2; if (Math.abs(x - x0 - 8) > reach || Math.abs(z - z0 - 8) > reach) return;
   const ax = Math.max(Math.floor(x - h) - x0 - 1, 0), bx = Math.min(Math.floor(x + h) - x0, 15), az = Math.max(Math.floor(z - h) - z0 - 1, 0), bz = Math.min(Math.floor(z + h) - z0, 15);
   const ay = Math.max(Math.floor(y - v) - 1, m.min + 1), by = Math.min(Math.floor(y + v) + 1, m.min + m.height - 8); // нижний слой и верхние 7 — нетронуты
-  for (let i = ax; i <= bx; i++) { const xd = (x0 + i + .5 - x) / h; for (let k = az; k <= bz; k++) { const zd = (z0 + k + .5 - z) / h, r2 = xd * xd + zd * zd; if (r2 >= 1) continue;
-    for (let q = by; q > ay; q--) { if (skip(r2, (q - .5 - y) / v, q - m.min)) continue; const at = (q - m.min) << 8 | k << 4 | i; if (!m.cells[at]) { m.cells[at] = 1; m.count++; } } } }
+  const floor = skip.bed; for (let i = ax; i <= bx; i++) { const xd = (x0 + i + .5 - x) / h; for (let k = az; k <= bz; k++) { const zd = (z0 + k + .5 - z) / h, r2 = xd * xd + zd * zd; if (r2 >= 1) continue;
+    const { cells } = m, at = (k << 4 | i) - (m.min << 8);
+    if (floor !== undefined) { let q = Math.min(by, Math.floor(y + v * Math.sqrt(1 - r2)) + 2); // чуть выше края — дальше ровно по условию игры
+      for (; q > ay; q--) { const yd = (q - .5 - y) / v; if (r2 + yd * yd < 1) break; } for (; q > ay; q--) { const yd = (q - .5 - y) / v; if (yd <= floor || r2 + yd * yd >= 1) break; if (!cells[at + (q << 8)]) { cells[at + (q << 8)] = 1; m.count++; } } continue; }
+    for (let q = by; q > ay; q--) { if (skip(r2, (q - .5 - y) / v, q - m.min)) continue; if (!cells[at + (q << 8)]) { cells[at + (q << 8)] = 1; m.count++; } } } }
 }
 /** ход ещё может достать до чанка */
 const reaches = (m: Mask, x: number, z: number, left: number, w: number) => { const dx = x - m.cx * 16 - 8, dz = z - m.cz * 16 - 8, r = f(f(w + 2) + 16); return dx * dx + dz * dz - left * left <= r * r; };
@@ -75,7 +79,7 @@ function cave(o: any): Carver {
   };
   return { chance: f(o.probability), carve(r, sx, sz, m) {
     for (let n = count(r); n > 0; n--) {
-      const x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), hm = wide(r), vm = tall(r), ys = first(r), floor = bed(r), skip: Skip = (r2, yd) => yd <= floor || r2 + yd * yd >= 1; let tunnels = 1;
+      const x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), hm = wide(r), vm = tall(r), ys = first(r), floor = bed(r), skip = round(floor); let tunnels = 1;
       if (r.int(4) === 0) { const k = room(r), h = 1.5 + f(msin(HALF) * f(1 + f(r.float() * 6))); m.leg(skip, 0); m.step(x + 1, y, z, h, h * k, Infinity); tunnels += r.int(4); }
       while (tunnels--) { const yaw = f(r.float() * TURN), pitch = f(f(r.float() - .5) / 4); let w = width(r); if (o.weird_thickness_bias && r.int(10) === 0) { const a = f(r.float() * r.float()); w = f(w * f(f(a * 3) + 1)); } const end = FAR - r.int(FAR >> 2); tunnel(m, -1, r.long(), x, y, z, hm, vm, w, yaw, pitch, 0, end, ys, skip); }
     }
