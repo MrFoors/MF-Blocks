@@ -195,8 +195,9 @@ function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Arra
 /** выбор по числу: ветка, которая нигде не нужна, не считается. range — номер 1, если число от t[0] до t[1], иначе 0; без него — сколько порогов t пройдено */
 function choose(l: Node[], by: Float32Array, t: number[], range: boolean, v: Volume, m: Arena, out: Float32Array) {
   const n = out.length, lo = t[0], hi = t[1], which = m.take(n); let used = 0;
-  if (ours(by, which, out)) { // то же, что ниже, но на Rust (noise.rs)
-    used = range ? W.within(by.byteOffset, lo, hi, which.byteOffset, n) : W.steps(by.byteOffset, place(t), t.length, which.byteOffset, n);
+  const at = range ? 1 : place(t); /* 0 — порогам не хватило места в памяти модуля: считаем сами */
+  if (at && ours(by, which, out)) { // то же, что ниже, но на Rust (noise.rs)
+    used = range ? W.within(by.byteOffset, lo, hi, which.byteOffset, n) : W.steps(by.byteOffset, at, t.length, which.byteOffset, n);
     for (let k = 0; k < l.length; k++) if (used >> k & 1) { const p = get(l[k], v, m); if (used === 1 << k) out.set(p); else if (ours(p)) W.merge(p.byteOffset, which.byteOffset, k, out.byteOffset, n); else { const w = new Int32Array(which.buffer, which.byteOffset, n); for (let i = 0; i < n; i++) if (w[i] === k) out[i] = p[i]; } } return; }
   if (range) for (let i = 0; i < n; i++) { const q = by[i], k = q >= lo && q < hi ? 1 : 0; which[i] = k; used |= 1 << k; } else for (let i = 0; i < n; i++) { const q = by[i]; let k = 0; while (k < t.length && !(q < t[k])) k++; which[i] = k; used |= 1 << k; }
   for (let k = 0; k < l.length; k++) if (used >> k & 1) { const p = get(l[k], v, m); if (used === 1 << k) out.set(p); else for (let i = 0; i < n; i++) if (which[i] === k) out[i] = p[i]; }
