@@ -4,10 +4,10 @@ import { BIOMES, biomeColor, blendColor, type Tint } from '../core/world/biomes.
 import * as mc from '../core/assets/mc.ts';
 import { CH, SLAB, cellId, ck, ckXZ } from '../core/world/world.ts';
 import { compact, overlayTiles, pick } from '../core/assets/ctm.ts';
-import { arrMat, flushArr, layerOf, leafLayer } from './texarr.ts';
+import { arrMat, flushArr, layerOf, leafLayer, shining } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
-import { appear } from './lit.ts';
+import { appear, look } from './lit.ts';
 import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist, bench } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
@@ -211,7 +211,7 @@ export async function warmUp() {
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
   scene.add(g);
-  try { flushArr(renderer); renderer.compile(scene, cam);
+  const glows = look.src; try { flushArr(renderer); shining(!glows); renderer.compile(scene, cam); shining(glows); renderer.compile(scene, cam); // земля — двумя шейдерами: взял в руку факел — второй уже готов
     // не compileAsync: он ждёт материалы, и если какой-то за это время убрали — падает и не отвечает никогда (вход стоял все 20 с запаса)
     while (renderer.info.programs!.some(p => !(p as any).isReady())) await new Promise(r => setTimeout(r, 10));
     renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); } // тени — тоже: их программы собираются при первой отрисовке карты тени

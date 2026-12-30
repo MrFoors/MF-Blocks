@@ -133,7 +133,7 @@ frameHooks.push(Object.assign(now => {
   colStep(now); const w = Math.max(128, Math.min(256, Math.ceil((2 * (dist() || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
     [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, H, W); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
-    tex = front.t; lit.litT.value = tex; lit.litSize.value.set(W, H, W); mid = null; }
+    tex = front.t; lit.litT.value = tex; lit.litInv.value.set(1 / W, 1 / H, 1 / W); mid = null; }
   const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   // вдали новое подождёт: в полёте окно едет всё время, и 4 мс каждый кадр — это рывки
   if (left) { const t0 = performance.now(), on1 = lit.litOn.value > 0; for (let i = 0; i < order.length && left; i += 3) { const x = c[0] + order[i], y = c[1] + order[i + 1], z = c[2] + order[i + 2], k = cell(x, y, z); if (!todo[k]) continue; todo[k] = 0; left--; const was = fresh.get(k); if (was?.data) spare.push(was.data); fresh.set(k, take(x, y, z)); grid.boxes++; if (performance.now() - t0 > (!on1 ? 12 : i < 1000 ? 4 : 2)) break; } grid.ms += performance.now() - t0; }

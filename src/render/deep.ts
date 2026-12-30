@@ -62,7 +62,7 @@ function memory() {
 
 /** обычная игра len мс: кадры и из чего они; move — что делает игрок в долю пути k */
 const footer = (at: number[]) => { const heap = (performance as any).memory?.usedJSHeapSize;
-  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
+  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · светящихся рядом ${lit.litN.value} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
 async function measure(out: string[], name: string, len: number, move?: (k: number) => void, /** над чем сейчас игрок — разложить кадры по местам */ where?: () => string) {
   const sent = meter(), g0 = { ...ground }; try {
   await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, pair0 = pair.ms, read0 = made.read, t0 = performance.now(); let n = 0, ticks = 0, last = await frame(), worst = 0, seen = shown.n; const full0 = shown.full, lag0 = shown.lag, lags0 = shown.lags; const start = last, gaps: number[] = [];
@@ -158,7 +158,7 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   await leg('без травы, цветов и лиан', ...hide(o => weeds.has(land.get(o)!)));
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
-  await leg('прежний перевод цвета (три корня)', () => relook(1), () => relook(0)); await leg('точка земли — только картинка: без света, дымки, перевода', () => relook(2), () => relook(0)); await leg('точка земли — один цвет, без картинки', () => relook(3), () => relook(0)); await all();
+  await leg('со светом от предметов в расчёте (как до 30.12)', () => relook(1), () => relook(0)); await leg('точка земли — только картинка: без света, дымки, перевода', () => relook(2), () => relook(0)); await leg('точка земли — один цвет, без картинки', () => relook(3), () => relook(0)); await all();
   for (const g of [32, 48]) { try { await cut(g); await leg(`отрезков меньше, граней больше: ${bits()}`); } finally { await cut(gap); } } await leg(`кадр как есть, отрезков ${bits()}`);
   await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1)); await leg('чёткость в четыре раза меньше', () => sharp(.25), () => sharp(1)); await all();
   await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
