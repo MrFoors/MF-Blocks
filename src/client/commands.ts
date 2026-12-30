@@ -4,7 +4,7 @@ import { coreHooks, sendClock, sendOrder, sendSky, sendTime, turning, world } fr
 import { gfx, rule, saveGfx, setRule } from '../render/gfx.ts';
 import { LIVE, type Rule } from '../core/world/rules.ts';
 import { ck } from '../core/world/world.ts';
-import { EDGE, point, tree, type Coords } from '../core/player/commands.ts';
+import { EDGE, family, point, tree, type Coords } from '../core/player/commands.ts';
 import { Err, parse, smart } from '../core/player/brigadier.ts';
 import { select, type Selector, type Who } from '../core/player/select.ts';
 import { STACK, ANVIL } from '../core/world/gen/items.ts';
@@ -15,6 +15,7 @@ import { nameOf as wordOf } from '../core/assets/mc.ts';
 import { give, pinv, toBar } from './inv.ts';
 import { sound } from './sound.ts';
 import { setHome } from './bed.ts';
+import { seek } from './tiles.ts';
 import { dayTime } from './day.ts';
 import { skyNow } from './weather.ts';
 import { SOLO, soloPatch, store } from './state.ts';
@@ -23,7 +24,7 @@ import { me } from './item/item.ts';
 import { st } from './state.ts';
 import { setMode } from './walk.ts';
 
-type Say = (text: string, bad?: boolean) => void; type Word = (k: string, d: string, ...v: unknown[]) => string;
+type Say = (text: string | [string, string?][], bad?: boolean) => void; type Word = (k: string, d: string, ...v: unknown[]) => string;
 const LEVELS = ['peaceful', 'easy', 'normal', 'hard'], CLOCK = 'minecraft:overworld', MARK = { day: 'morning', noon: 'noon', night: 'night', midnight: 'midnight' } as const;
 const ME = () => t('chatMe');
 /** игрок глазами селектора */
@@ -52,6 +53,9 @@ export function command(run: string, args: Record<string, any>, path: string[], 
       const it = pinv.items[st.slot]; if (!it) throw new Err('commands.enchant.failed.itemless', '%s is not holding any item', ME()); const M = 'minecraft:', KEY = M + 'enchantments', c = (it.components ?? {}) as Record<string, any>, had = (c[KEY]?.levels ?? c[KEY] ?? {}) as Record<string, number>;
       if (!ANVIL.sets[ANVIL.on[id]]?.includes(bare(it.id)) || Object.keys(had).some(o => bare(o) === id || q.not?.includes(bare(o)) || TRADES.enchants[bare(o)]?.not?.includes(id))) throw new Err('commands.enchant.failed.incompatible', '%s cannot support that enchantment', wordOf(st.cur));
       if (lvl) { pinv.items[st.slot] = { ...it, components: { ...c, [KEY]: { ...had, [M + id]: lvl } } }; toBar(); } return tell(N('commands.enchant.success.single', "Applied enchantment %s to %s's item", N('enchantment.minecraft.' + id, id) + (q.max > 1 ? ' ' + N('enchantment.level.' + lvl, String(lvl)) : ''), ME())); }
+    case 'locate': { const s = self(), at = [s.x, s.y, s.z].map(Math.floor), what = path[1] as 'structure' | 'biome', v = args[what] as string, name = v.replace(/^(#?)/, '$1minecraft:'), gone = () => tell(N(`commands.locate.${what}.not_found`, what === 'biome' ? 'Could not find a biome of type "%s" within reasonable distance' : 'Could not find a structure of type "%s" nearby', name), true);
+      seek({ at, ...what === 'biome' ? { biome: v } : { kinds: family(v) } }).then(f => { if (!f) return gone(); const y = what === 'biome' ? f.at[1] : '~', [x, z] = [f.at[0], f.at.at(-1)!], d = Math.floor(Math.hypot(x - at[0], z - at[2], what === 'biome' ? f.at[1] - at[1] : 0));
+        tell([[N(`commands.locate.${what}.success`, 'The nearest %s is at %s (%s blocks away)', v[0] === '#' ? `${name} (minecraft:${f.kind})` : name, '\x01', d)]].flatMap(([s]) => { const [a, b] = s.split('\x01'); return [[a], [`[${x}, ${y}, ${z}]`, 'goto'], [b]] as [string, string?][]; })); }).catch(gone); return; }
     case 'spawnpoint': case 'worldspawn': {
       if (args.targets) folk(args.targets); const s = self(), at = (args.pos ? point(args.pos, [s.x, s.y, s.z], [s.yaw, s.pitch]) : [s.x, s.y, s.z]).map(Math.floor), r = args.rotation as Coords['v'] | undefined, turn = r ? r.map((q, i) => q.n + (q.rel ? [s.yaw, s.pitch][i] : 0)) : [0, 0];
       if (at[1] < world.min || at[1] > world.max || Math.max(Math.abs(at[0]), Math.abs(at[2])) > EDGE) throw new Err('argument.pos.outofbounds', 'That position is outside the allowed boundaries.');

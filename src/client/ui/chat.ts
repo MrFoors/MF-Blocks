@@ -66,7 +66,7 @@ function accept(i = cur) { cur = i; const h = list[i]; put(src.slice(0, h.from) 
 const turn = (d: number) => { cur = (cur + d + list.length) % list.length; draw(); };
 
 /** ответ команды: удачный — если не выключен (send_command_feedback) */
-const reply = (s: string, bad = false) => { if (bad || rule('send_command_feedback')) tell(s, bad); };
+const reply = (s: string | [string, string?][], bad = false) => { if (bad || rule('send_command_feedback')) tell(s, bad); };
 coreHooks.order = e => done(e, reply, N);
 /** выполнить; ошибка — красным, и где в строке она (Commands.finishParsing) */
 function run(text: string) {
@@ -83,7 +83,7 @@ export function openChat(text = '') {
 export function closeChat() { line.blur(); chatEl.hidden = true; open = false; }
 const enter = () => { const text = line.value.trim().replace(/\s+/g, ' '); closeChat(); if (!text || !me.w) return; remember(text); if (text[0] === '/') run(text); else tell(`<${t('chatMe')}> ${text}`, false, true); };
 box.onpointerdown = e => e.preventDefault(); // клавиатура телефона не прячется
-chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (b) accept(+b.dataset.q!); else if (e.target === chatEl) closeChat(); };
+chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (b) accept(+b.dataset.q!); else if ((e.target as HTMLElement).classList.contains('goto')) { put('/tp @s ' + (e.target as HTMLElement).textContent!.slice(1, -1).replaceAll(',', '')); line.focus(); read(false); } else if (e.target === chatEl) closeChat(); }; // координаты из /locate — сразу командой
 box.addEventListener('pointermove', e => { const i = +((e.target as HTMLElement).dataset.q ?? -1); if (e.pointerType === 'mouse' && i >= 0 && i !== cur) { cur = i; draw(); } });
 { // палец листает список подсказок
   let y = 0; box.addEventListener('pointerdown', e => { y = e.clientY; }); box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') return; const d = Math.trunc((e.clientY - y) / (ROW * S)); if (d) { y += d * ROW * S; slide(d); } }); }

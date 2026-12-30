@@ -5,7 +5,10 @@ import { EFFECT_COLORS, STACK } from '../world/gen/items.ts';
 import { TRADES } from '../world/gen/trades.ts';
 import { MOBS } from '../entity/kinds.ts';
 import { arg, Err, lit, Reader, type Arg, type Node } from './brigadier.ts';
+import type { BlockIn, Coords } from './coords.ts';
 import { who } from './select.ts';
+import { climateTable } from '../worldgen/climateTable.ts';
+import { KINDS } from '../structure/list.ts';
 
 /** подходит ли подсказка к набранному: с начала или после «_», «.», «/» (matchesSubStr) */
 export const fits = (part: string, name: string) => { for (let i = 0; ; i++) { if (name.startsWith(part, i)) return true; const n = name.slice(i).search(/[._/]/); if (n < 0) return false; i += n; } };
@@ -22,8 +25,7 @@ const bool: Arg = { read: r => r.bool(), hint: rest => ({ list: ['true', 'false'
 const int = (min = -2147483648, max = 2147483647): Arg => ({ read(r) { const at = r.at, n = r.number('int'); if (n < min || n > max) { r.at = at; throw (n < min ? new Err('argument.integer.low', 'Integer must not be less than %s, found %s', min, n) : new Err('argument.integer.big', 'Integer must not be more than %s, found %s', max, n)).on(r); } return n; } });
 const id: Arg = { read: r => r.id() };
 
-/** координаты: число, «~» — от себя, «^» — по взгляду (Vec3Argument, LocalCoordinates) */
-export type Coords = { local: boolean, v: { rel: boolean, n: number }[] };
+export { point, type Coords } from './coords.ts';
 const coords = (whole: boolean): Arg => { const a: Arg = {
   read(r): Coords {
     const start = r.at, local = r.sees('^'), v: Coords['v'] = [];
@@ -52,10 +54,13 @@ const kind = (type: string, list: () => Iterable<string>) => one(list, v => new 
 /** ponytail: свойства предметов в «[…]» не разбираем */ const item = one(() => Object.keys(STACK).filter(i => i !== 'air'), v => new Err('argument.item.id.invalid', "Unknown item '%s'", v));
 /** кого можно призвать: мобы и те немногие не мобы, что умеем ставить (server/order.ts) */
 export const SUMMON = () => [...Object.keys(MOBS), 'tnt', 'lightning_bolt', 'experience_orb', 'minecart', 'chest_minecart', 'furnace_minecart', 'hopper_minecart', 'tnt_minecart'];
+/** семьи построек (теги worldgen/structure): «#village» — любая деревня */ const FAMILY = ['village', 'mineshaft', 'ocean_ruin', 'ruined_portal', 'shipwreck'];
+/** какие постройки — по имени или по «#…» */ export const family = (v: string) => v[0] === '#' ? Object.keys(KINDS).filter(k => k.startsWith(v.slice(1))) : [v];
+const structure: Arg = { read(r) { const tag = r.sees('#'), from = r.at; if (tag) r.at++; const v = r.id(); if (!(tag ? FAMILY : Object.keys(KINDS)).includes(v)) { r.at = from; throw new Err('commands.locate.structure.invalid', 'There is no structure with type "%s"', (tag ? '#' : '') + 'minecraft:' + v).on(r); } return (tag ? '#' : '') + v; },
+  hint: rest => rest[0] === '#' ? { list: ids(rest.slice(1), FAMILY).list.map(v => '#' + v) } : { list: [...ids(rest, Object.keys(KINDS)).list, ...rest ? [] : FAMILY.map(v => '#minecraft:' + v)] } };
 export const EFFECTS = Object.keys(EFFECT_COLORS);
 
-/** блок и его свойства (BlockStateParser): name — без «minecraft:», props — только названные. ponytail: данные блока «{…}» и метки «#…» не разбираем */
-export type BlockIn = { name: string, props: Record<string, string> };
+/** разобрать блок и его свойства (BlockStateParser). ponytail: данные блока «{…}» и метки «#…» не разбираем */
 function readBlock(r: Reader, tip: { now?: { from: number, list: string[] } } = {}): BlockIn {
   const start = r.at, B = (k: string, d: string, ...v: unknown[]) => new Err('argument.block.' + k, d, ...v), back = (at: number, e: Err) => { r.at = at; return e.on(r); }, say = (list: string[]) => { tip.now = { from: r.at, list }; };
   const name = r.id(), full = 'minecraft:' + name, table = BLOCKS[name]; if (!table) throw back(start, B('id.invalid', "Unknown block type '%s'", full)); const props: BlockIn['props'] = {}, all = table[0], skip = () => { while (r.sees(' ')) r.at++; };
@@ -72,12 +77,6 @@ const block: Arg = { read: r => readBlock(r), hint(rest) {
   const { from, list } = tip.now, more = from === rest.length && !rest.includes('[') ? ids(rest, Object.keys(BLOCKS)).list.map(v => rest.includes(':') ? v : v.slice(10)).filter(v => v.startsWith(rest) && v !== rest).map(v => v.slice(from)) : []; return { from, list: [...list.filter(v => v.startsWith(rest.slice(from).toLowerCase())), ...more] };
 } };
 const text: Arg = { read(r) { const s = r.rest; r.at = r.text.length; return s; } };
-/** где это: at — ноги, look — поворот и наклон в градусах, как в игре (WorldCoordinates, LocalCoordinates) */
-export function point(c: Coords, at: number[], [yaw, pitch]: number[]): [number, number, number] {
-  if (!c.local) return c.v.map((q, i) => q.rel ? at[i] + q.n : q.n) as [number, number, number];
-  const R = Math.PI / 180, a = (yaw + 90) * R, b = -pitch * R, u = (-pitch + 90) * R, f = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)], up = [Math.cos(a) * Math.cos(u), Math.sin(u), Math.sin(a) * Math.cos(u)], left = [-(f[1] * up[2] - f[2] * up[1]), -(f[2] * up[0] - f[0] * up[2]), -(f[0] * up[1] - f[1] * up[0])], [l, h, w] = c.v.map(q => q.n);
-  return [0, 1, 2].map(i => at[i] + f[i] * w + up[i] * h + left[i] * l) as [number, number, number];
-}
 /** дальше этого не пускаем: номер куска — 16 бит (world.ts, ck), в игре — 30 000 000 */
 export const EDGE = 2000000;
 
@@ -102,6 +101,7 @@ export function tree(solo: boolean, cheats: boolean): Node {
       lit('gamerule', undefined, ...GAME_RULES.map(([n, , d, min, max]): Node => ({ ...lit(n, 'gamerule', arg('value', typeof d === 'boolean' ? bool : int(min ?? 0, max), 'gamerule')), quiet: !LIVE.has(n) }))),
       lit('give', undefined, arg('targets', folk, undefined, arg('item', item, 'give', num('count', 1, undefined, 'give')))),
       lit('kill', 'kill', arg('targets', ent, 'kill')),
+      lit('locate', undefined, lit('structure', undefined, arg('structure', structure, 'locate')), lit('biome', undefined, arg('biome', kind('worldgen/biome', () => climateTable().biomes), 'locate'))),
       lit('setblock', undefined, arg('pos', cell, undefined, arg('block', block, 'setblock', ...['destroy', 'keep', 'replace', 'strict'].map(w => lit(w, 'setblock'))))),
       lit('setworldspawn', 'worldspawn', arg('pos', cell, 'worldspawn', arg('rotation', rotation, 'worldspawn'))),
       lit('spawnpoint', 'spawnpoint', arg('targets', folk, 'spawnpoint', arg('pos', cell, 'spawnpoint', arg('rotation', rotation, 'spawnpoint')))),

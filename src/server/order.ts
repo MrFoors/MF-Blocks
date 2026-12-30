@@ -3,7 +3,7 @@
 import { BLOCKS } from '../core/world/gen/states.ts';
 import { parse, str } from '../core/world/blocks.ts';
 import { Err } from '../core/player/brigadier.ts';
-import { point, type BlockIn, type Coords } from '../core/player/commands.ts';
+import { point, type BlockIn, type Coords } from '../core/player/coords.ts';
 import { select, type Selector, type Who } from '../core/player/select.ts';
 import { KIN } from '../core/world/gen/items.ts';
 import { MOBS } from '../core/entity/kinds.ts';

@@ -97,6 +97,7 @@ export async function openEndless(step: (done: number) => void) {
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {
     if (giveFile(worker!, m, file)) return; if (m.at) return loadChunk(m.at[0], m.at[1], m.at[2]);
+    if ('find' in m) { const f = seeks.shift(); if (m.error) f?.[1](Error(m.error)); else f?.[0](m.find); return; }
     if (m.spawn) { home = m.spawn; placed = true; loadFocus(home[0], home[1]); store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     const was = opened.get(m.k); if (was) { opened.delete(m.k); if (m.error) was[1](Error(m.error)); else was[0](m.t); return; }
     busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; for (const [q, v] of Object.entries(m.cost as Record<string, number>)) made.by[q] = (made.by[q] ?? 0) + v; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
@@ -116,6 +117,8 @@ export async function genSpeed(threads: number) {
       if (!t0) { t0 = performance.now(); left = N; for (let x = 0; x < N; x++) w.postMessage({ k: x, x: x + 9, z: 0 }); } else if (!--left) ok(N * 16 * 1000 / (performance.now() - t0)); };
     w.postMessage({ seed: '20261225', gen: GEN, threads, blocks: BLOCKS }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
 }
+/** /locate: ищет поток земли — у него и числа мира. ponytail: ответы — по порядку просьб; две сразу — вторая может обогнать, поэтому шлём по одной */ const seeks: [(v: any) => void, (e: Error) => void][] = []; let turn: Promise<unknown> = Promise.resolve();
+export function seek(q: { kinds?: string[], biome?: string, at: number[] }): Promise<{ kind: string, at: number[] } | null> { if (!worker) return Promise.resolve(null); const p = turn.then(() => new Promise<any>((ok, no) => { seeks.push([ok, no]); worker!.postMessage({ find: q }); })); turn = p.catch(() => { }); return p; }
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
 /** правки куска — в late */

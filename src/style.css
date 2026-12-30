@@ -207,7 +207,7 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
 /* чат — как в Java: числа из ChatScreen, ChatComponent, CommandSuggestions; --s — масштаб интерфейса. Строка: полоса 12 от краёв на 2; сообщения — в 40 от низа, 332 в ширину, строка 9 */
 #chatLog,#chat{--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--c:#fff;font:calc(8px*var(--s))/calc(9px*var(--s)) 'MF Minecraft','Pixelify Sans',monospace;color:#fff}
 #chatLog span,#chat span,#chat .use div,#chat .hints button{color:var(--c);text-shadow:calc(1px*var(--s)) calc(1px*var(--s)) color-mix(in srgb,var(--c) 25%,#000)}
-#chatLog .bad,#chat .bad,#chat .cut,#chatLog .cut,#chat .here,#chatLog .here{--c:#f55}#chat .dim,#chatLog .dim{--c:#aaa}.bad .cut{text-decoration:underline}.bad .here{font-style:italic}
+#chatLog .bad,#chat .bad,#chat .cut,#chatLog .cut,#chat .here,#chatLog .here{--c:#f55}#chat .dim,#chatLog .dim{--c:#aaa}#chat .goto,#chatLog .goto{--c:#5f5;cursor:pointer}.bad .cut{text-decoration:underline}.bad .here{font-style:italic}
 #chatLog,#chat .all{position:absolute;left:var(--l);bottom:calc(40px*var(--s) + var(--b));width:min(calc(332px*var(--s)),100% - var(--l));overflow-wrap:anywhere;white-space:pre-wrap}
 #chatLog{pointer-events:none;z-index:3;max-height:calc(90px*var(--s));overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
 #chatLog p,#chat .all p{margin:0;padding:0 calc(8px*var(--s)) 0 calc(4px*var(--s));background:#00000080;flex:none}#chat .all .sys{box-shadow:inset calc(2px*var(--s)) 0 #d0d0d0}
