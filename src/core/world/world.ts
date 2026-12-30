@@ -37,6 +37,7 @@ export class World {
   private revs = new Uint32Array(16384); private bulk = 0;
   /** сумма правок в коробке (клетки включительно); та же — там ничего не менялось. ver — то же про весь мир */
   revOf(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) { let n = this.bulk; for (let x = x0 >> 3; x <= x1 >> 3; x++) for (let z = z0 >> 3; z <= z1 >> 3; z++) for (let y = y0 >> 3; y <= y1 >> 3; y++) n += this.revs[(y & 15) << 10 | (z & 31) << 5 | x & 31]; return n; }
+  /** те же счётчики — модулю поиска пути (ai/pathFast.ts); ответ — правки кусков целиком */ revsTo(out: Uint32Array) { out.set(this.revs); return this.bulk; }
   /** кусок, который спрашивали последним: спрашивают почти всегда рядом */ private hot: Chunk | null = null;
   /** нижний и верхний слой мира: у редактора — 0…1023, у одиночного мира — −64…319 */
   min = 0; max = 1023;

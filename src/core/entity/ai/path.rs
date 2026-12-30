@@ -1,23 +1,23 @@
-// Поиск пути мобов — тот же счёт, что findPath в path.ts, до бита; прежний код — запасной. Правишь там — правь и здесь: разницу покажет tests/path-fast.test.ts
-// Клетки мира берутся участками 8×8×8 и помнятся между поисками: участок спрашивается у JS, только когда в мире что-то менялось (World.revOf).
+// Поиск пути мобов — тот же счёт, что findPath в path.ts, до бита (и «видит ли моб цель», sight, — как blind в base.ts); прежний код — запасной. Правишь там — правь и здесь: разницу покажет tests/path-fast.test.ts
+// Клетки мира берутся участками 8×8×8 и помнятся между поисками: участок берётся у JS заново, только если в нём что-то менялось (счётчики правок — World.revs, приходят разом).
 // Моб дальше 56 клеток от начала (по высоте — 24) не ищет: ответ −1, считает прежний код. Так же, когда летучему нужно случайное.
 // Сборка: bash tools/path-wasm.sh
-#[link(wasm_import_module = "env")] extern "C" { /** блоки участка — в IDS, если они сменились; ответ — сменились ли */ fn sec(slot: usize, sx: i32, sy: i32, sz: i32) -> u32; /** вид клетки, жидкость и коробки этого номера — в KIND, BOX_OF */ fn learn(id: u32); }
+#[link(wasm_import_module = "env")] extern "C" { /** блоки участка — в его ids */ fn sec(slot: usize, sx: i32, sy: i32, sz: i32); /** вид клетки, жидкость и коробки этого номера — в KIND, BOX_OF */ fn learn(id: u32); }
 const BLOCKED: u8 = 0; const OPEN: u8 = 1; const WALKABLE: u8 = 2; const DOOR: u8 = 3; const TRAPDOOR: u8 = 4; const SNOW: u8 = 5; const ON_SNOW: u8 = 6; const FENCE: u8 = 7; const LAVA: u8 = 8; const WATER: u8 = 9; const WATER_BORDER: u8 = 10; const RAIL: u8 = 11; const NO_RAIL: u8 = 12;
 const NEAR_FIRE: u8 = 13; const FIRE: u8 = 14; const NEAR_DAMAGE: u8 = 15; const DAMAGE: u8 = 16; const DOOR_WOOD: u8 = 18; const DOOR_IRON: u8 = 19; const BREACH: u8 = 20; const LEAVES: u8 = 21; const COCOA: u8 = 23; const HONEY: u8 = 22; const CAUTIOUS: u8 = 24; const ON_TRAPDOOR: u8 = 25; const NEAR_DANGER_BIG: u8 = 26; const NONE: u8 = 255;
 const KINDS: usize = 27; const SLOTS: usize = 2048; const PAGES: usize = 512; const NODES: usize = 8192; const GOALS: usize = 256; const BOXES: usize = 8192; const PATH: usize = 1024;
 /// свойства номера: вид | жидкость << 8 (1 вода, 2 лава) | кувшинка << 10 | известен << 11 | сам блок воды << 12
 static mut KIND: [u16; 65536] = [0; 65536]; /// начало коробок << 8 | сколько
 static mut BOX_OF: [u32; 65536] = [0; 65536]; static mut BOX: [[f64; 6]; BOXES] = [[0.0; 6]; BOXES];
-#[derive(Clone, Copy)] struct Sec { ids: [u16; 512], raw: [u8; 512], /** вид клетки (path_type) там, где он зависит только от этого участка */ own: [u8; 512], /** есть ли опасное или вода */ bad: bool, /** когда спрашивали у JS и какой это участок: место одно на участки через 128 блоков */ seen: u32, at: (i32, i32, i32) }
-static mut SECS: [Sec; SLOTS] = [Sec { ids: [0; 512], raw: [0; 512], own: [0; 512], bad: false, seen: 0, at: (0, 0, 0) }; SLOTS];
+#[derive(Clone, Copy)] struct Sec { ids: [u16; 512], raw: [u8; 512], /** вид клетки (path_type) там, где он зависит только от этого участка */ own: [u8; 512], /** есть ли опасное или вода */ bad: bool, /** посчитаны ли raw и own: взгляду они не нужны */ typed: bool, /** есть ли блоки; при каком числе правок взяты */ have: bool, rev: u32, bulk: u32, /** когда сверяли с правками и какой это участок: место одно на участки через 128 блоков */ seen: u32, at: (i32, i32, i32) }
+static mut SECS: [Sec; SLOTS] = [Sec { ids: [0; 512], raw: [0; 512], own: [0; 512], bad: false, typed: false, have: false, rev: 0, bulk: 0, seen: 0, at: (0, 0, 0) }; SLOTS];
 /// клетка одного поиска: n — номер поиска, в котором она заполнялась
 #[derive(Clone, Copy)] struct Cell { n: u32, node: u16, cell: u8, mob: u8, level: f64 }
 static mut CELLS: [[Cell; 512]; PAGES] = [[Cell { n: 0, node: 0, cell: 0, mob: 0, level: 0.0 }; 512]; PAGES]; static mut PAGE: [(u32, u32); SLOTS] = [(0, 0); SLOTS];
 #[derive(Clone, Copy)] struct Node { x: i32, y: i32, z: i32, i: i32, from: i32, g: f64, h: f64, f: f64, walked: f64, malus: f64, kind: u8, closed: bool }
 static mut NODE: [Node; NODES] = [Node { x: 0, y: 0, z: 0, i: 0, from: 0, g: 0.0, h: 0.0, f: 0.0, walked: 0.0, malus: 0.0, kind: 0, closed: false }; NODES]; static mut HEAP: [u16; NODES] = [0; NODES];
 static mut INP: [f64; 64 + GOALS * 3] = [0.0; 64 + GOALS * 3]; static mut OUT: [f64; 8 + PATH * 8] = [0.0; 8 + PATH * 8];
-static mut SEARCH: u32 = 0; static mut USED: usize = 0; static mut EPOCH: u32 = 1;
+static mut SEARCH: u32 = 0; static mut USED: usize = 0; static mut EPOCH: u32 = 1; static mut REVS: [u32; 16384] = [0; 16384]; static mut BULK: u32 = 0;
 #[no_mangle] pub extern "C" fn ids() -> *const u16 { &raw const SECS as *const u16 }
 #[no_mangle] pub extern "C" fn step() -> usize { core::mem::size_of::<Sec>() }
 #[no_mangle] pub extern "C" fn kinds() -> *const u16 { &raw const KIND as *const u16 }
@@ -25,10 +25,11 @@ static mut SEARCH: u32 = 0; static mut USED: usize = 0; static mut EPOCH: u32 = 
 #[no_mangle] pub extern "C" fn boxes() -> *const f64 { &raw const BOX as *const f64 }
 #[no_mangle] pub extern "C" fn inp() -> *const f64 { &raw const INP as *const f64 }
 #[no_mangle] pub extern "C" fn out() -> *const f64 { &raw const OUT as *const f64 }
-/// в мире что-то менялось — участки надо спросить заново
-#[no_mangle] pub extern "C" fn moved() { unsafe { EPOCH += 1; } }
+#[no_mangle] pub extern "C" fn revs() -> *const u32 { &raw const REVS as *const u32 }
+/// в мире что-то менялось: новые счётчики уже в REVS
+#[no_mangle] pub extern "C" fn moved(bulk: u32) { unsafe { EPOCH += 1; BULK = bulk; } }
 /// другой мир: номера значат другое
-#[no_mangle] pub extern "C" fn forget() { unsafe { let k = &mut *(&raw mut KIND); k.fill(0); EPOCH += 1; } }
+#[no_mangle] pub extern "C" fn forget() { unsafe { let k = &mut *(&raw mut KIND); k.fill(0); for q in &mut *(&raw mut SECS) { q.have = false; } EPOCH += 1; } }
 
 const NEXT: usize = 26; const fn b(l: &[u32]) -> u32 { let mut m = 0; let mut i = 0; while i < l.len() { m |= 1 << l[i]; i += 1; } m }
 /// соседи летучего (FlyNodeEvaluator.getNeighbors): сдвиг и кто ещё должен быть свободен — номера раньше в списке, битами
@@ -54,8 +55,7 @@ impl S {
   #[inline(always)] fn slot(&mut self, x: i32, y: i32, z: i32) -> Option<(usize, usize)> {
     let (sx, sy, sz) = (x >> 3, y >> 3, z >> 3); if ((sx - (self.ox >> 3) + 8) | (sz - (self.oz >> 3) + 8)) & !15 != 0 || (sy - (self.oy >> 3) + 4) & !7 != 0 { self.bail = true; return None; }
     Some((((sy & 7) << 8 | (sx & 15) << 4 | sz & 15) as usize, ((y & 7) << 6 | (z & 7) << 3 | x & 7) as usize)) }
-  #[inline(always)] fn sec(&mut self, x: i32, y: i32, z: i32) -> Option<(&'static mut Sec, usize)> { let (s, i) = self.slot(x, y, z)?; let q = unsafe { &mut (*(&raw mut SECS))[s] };
-    let at = (x >> 3, y >> 3, z >> 3); if q.seen != self.epoch || q.at != at { fill(q, s, at.0, at.1, at.2); q.seen = self.epoch; q.at = at; } Some((q, i)) }
+  #[inline(always)] fn sec(&mut self, x: i32, y: i32, z: i32) -> Option<(&'static mut Sec, usize)> { let (s, i) = self.slot(x, y, z)?; let q = part(s, x, y, z, self.epoch); if !q.typed { types(q); } Some((q, i)) }
   #[inline(always)] fn id(&mut self, x: i32, y: i32, z: i32) -> u16 { if y < self.min { return 0; } match self.sec(x, y, z) { Some((q, i)) => q.ids[i], None => 0 } }
   #[inline(always)] fn raw(&mut self, x: i32, y: i32, z: i32) -> u8 { if y < self.min { return BLOCKED; } match self.sec(x, y, z) { Some((q, i)) => q.raw[i], None => OPEN } }
   fn fluid(&mut self, x: i32, y: i32, z: i32) -> u16 { let i = self.id(x, y, z); if i == 0 { 0 } else { kind(i) >> 8 & 3 } }
@@ -150,10 +150,28 @@ impl S {
       for n in [up, if here == TRAPDOOR { 0 } else { down }] { if n != 0 && !nd(n).closed && (nd(n).malus >= 0.0 || c.malus < 0.0) && nd(n).kind == WATER { out[k] = n; k += 1; } } }
     k }
 }
+/// участок 8×8×8 с этой клеткой, уже свежий
+#[inline(always)] fn part(s: usize, x: i32, y: i32, z: i32, epoch: u32) -> &'static mut Sec { let q = unsafe { &mut (*(&raw mut SECS))[s] }; let at = (x >> 3, y >> 3, z >> 3); if q.seen != epoch || q.at != at { fill(q, s, at.0, at.1, at.2); q.seen = epoch; q.at = at; } q }
+/// упрётся ли взгляд из a в b в блок — как blind в base.ts: клетки вдоль луча, форма выходит из своей не дальше 1/4, вверх — 1/2
+#[no_mangle] pub extern "C" fn sight(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, min: i32) -> i32 {
+  let epoch = unsafe { EPOCH }; let a = [ax, ay, az]; let d = [bx - ax, by - ay, bz - az]; let p = [ax + d[0] * 0.001, ay + d[1] * 0.001, az + d[2] * 0.001]; const E: f64 = 0.26; let f = |v: f64| v.floor() as i32;
+  let lo = |i: usize, s: f64, t: f64| (a[i] + d[i] * s).min(a[i] + d[i] * t); let hi = |i: usize, s: f64, t: f64| (a[i] + d[i] * s).max(a[i] + d[i] * t);
+  let cut = |i: usize, c: i32, s: f64, t: f64| { if d[i].abs() < 1e-9 { return (s, t); } let c = c as f64; let (u, v) = ((c - E - a[i]) / d[i], (c + 1.0 + E - a[i]) / d[i]); (s.max(u.min(v)), t.min(u.max(v))) };
+  let wall = |c: [f64; 6]| crosses(&c, &a, &d) || (0..3).all(|i| c[i] <= p[i] && p[i] < c[i + 3]);
+  for x in f(lo(0, 0.0, 1.0) - E)..=f(hi(0, 0.0, 1.0) + E) { let (s, t) = cut(0, x, 0.0, 1.0); if s > t { continue; }
+    for z in f(lo(2, s, t) - E)..=f(hi(2, s, t) + E) { let (q, r) = cut(2, z, s, t); if q > r { continue; }
+      for y in f(lo(1, q, r) - 0.51)..=f(hi(1, q, r) + E) { let (u, v, w) = (x as f64, y as f64, z as f64); if y < min { if wall([u, v, w, u + 1.0, v + 1.0, w + 1.0]) { return 1; } continue; }
+        let id = unsafe { (&raw const part(((y >> 3 & 7) << 8 | (x >> 3 & 15) << 4 | z >> 3 & 15) as usize, x, y, z, epoch).ids as *const u16).add(((y & 7) << 6 | (z & 7) << 3 | x & 7) as usize).read_volatile() };
+        for o in boxes_of(id) { if wall([u + 0.5 + o[0], v + 0.5 + o[1], w + 0.5 + o[2], u + 0.5 + o[3], v + 0.5 + o[4], w + 0.5 + o[5]]) { return 1; } } } } } 0 }
+/// AABB.clip: отрезок a…b входит в коробку
+fn crosses(c: &[f64; 6], f: &[f64; 3], d: &[f64; 3]) -> bool { for i in 0..3 { let point = if d[i] > 1e-7 { c[i] } else if d[i] < -1e-7 { c[i + 3] } else { continue }; let s = (point - f[i]) / d[i]; if !(0.0 < s && s < 1.0) { continue; }
+  let (j, k) = ((i + 1) % 3, (i + 2) % 3); let (q, r) = (f[j] + s * d[j], f[k] + s * d[k]); if c[j] - 1e-7 < q && q < c[j + 3] + 1e-7 && c[k] - 1e-7 < r && r < c[k + 3] + 1e-7 { return true; } } false }
 #[inline(always)] fn nd(i: usize) -> &'static mut Node { unsafe { &mut (*(&raw mut NODE))[i & (NODES - 1)] } }
 #[inline(always)] fn kind(id: u16) -> u16 { unsafe { let k = (*(&raw const KIND))[id as usize]; if k == 0 { learn(id as u32); (&raw const KIND as *const u16).add(id as usize).read_volatile() } else { k } } }
 fn boxes_of(id: u16) -> &'static [[f64; 6]] { if id == 0 { return &[]; } kind(id); unsafe { let b = (&raw const BOX_OF as *const u32).add(id as usize).read_volatile() as usize; &(&*(&raw const BOX))[b >> 8..(b >> 8) + (b & 255)] } }
-#[inline(never)] fn fill(q: &mut Sec, s: usize, x: i32, y: i32, z: i32) { if unsafe { sec(s, x, y, z) } == 0 { return; } q.bad = false; q.own = [NONE; 512];
+#[inline(never)] fn fill(q: &mut Sec, s: usize, x: i32, y: i32, z: i32) { let r = unsafe { (&raw const REVS as *const u32).add(((y & 15) << 10 | (z & 31) << 5 | x & 31) as usize).read_volatile() }; let b = unsafe { BULK };
+  if q.have && q.at == (x, y, z) && q.rev == r && q.bulk == b { return; } unsafe { sec(s, x, y, z) }; q.typed = false; q.have = true; q.rev = r; q.bulk = b; }
+#[inline(never)] fn types(q: &mut Sec) { q.typed = true; q.bad = false; q.own = [NONE; 512];
   for i in 0..512 { let id = unsafe { (&raw const q.ids as *const u16).add(i).read_volatile() }; let t = if id == 0 { OPEN } else { kind(id) as u8 }; q.raw[i] = t; q.bad |= t == DAMAGE || t == FIRE || t == LAVA || t == WATER || t == CAUTIOUS; } }
 /// Math.hypot, как его считает V8: с делением на наибольшее и поправкой
 fn hypot(d: [f64; 3]) -> f64 { let m = d[0].abs().max(d[1].abs()).max(d[2].abs()); if m == 0.0 { return 0.0; } let (mut s, mut c) = (0.0, 0.0); for v in d { let n = v.abs() / m; let a = n * n - c; let p = s + a; c = (p - s) - a; s = p; } s.sqrt() * m }
