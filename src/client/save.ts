@@ -2,11 +2,12 @@ import '../render/chunks.ts'; // сначала выполняется пред�
 import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
 import { SOLO, st, store } from './state.ts';
-import { flushEndless, openEndless } from './tiles.ts';
-import { liveDump, loadCore, simHooks, world } from '../editor/edit.ts';
+import { flushEndless, flushFast, openEndless } from './tiles.ts';
+import { liveDump, liveText, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
+import { soloUrl } from './worlds.ts';
 import { cam, controls } from '../render/scene.ts';
 import { dumpEnts, hooks, loadEnts } from '../render/ents.ts';
 import { beHooks, dumpBes, loadBes } from '../core/world/bes.ts';
@@ -17,23 +18,25 @@ simHooks.change = () => saveWorld(); // вагонетки, предметы н�
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout> | undefined;
-/** где лежит мир с таким номером (у редактора свой адрес — старый) */
-export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 export const WKEY = SOLO ? soloUrl(SOLO.id) : 'https://mfb.local/world';
-let since = 0, saving: Promise<void> | null = null;
-/** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с */
-export function saveWorld() { const now = Date.now(); since ||= now; clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, Math.max(0, Math.min(500, since + 3000 - now))); }
+let since = 0, own = 0, saving: Promise<void> | null = null;
+/** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с.
+ *  Одиночный мир меняется всегда (мобы, вода, рост), и так выходила запись почти в мегабайт каждые 3 с. Быстро пишем только то, что сделал игрок; остальное — раз в 5 минут, как в игре (просил пользователь 2026-12-29), на паузе и когда игру свернули */
+export function saveWorld() { const now = Date.now(); since ||= now; clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, Math.max(0, !world.endless || own ? Math.min(500, (own || since) + 3000 - now) : since + 300000 - now)); }
+simHooks.own = () => { own ||= Date.now(); saveWorld(); };
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
-const hide = () => { if (since || world.unsaved.size || entsDirty || besDirty || world.bioDirty) flushWorld(); };
-addEventListener('pagehide', hide); document.addEventListener('visibilitychange', () => document.hidden && hide());
+const hide = () => { if (st.paused) return; /* записано при входе в паузу (ui/pause.ts), с тех пор мир стоит */ if (since || world.unsaved.size || entsDirty || besDirty || world.bioDirty) flushWorld(); };
+/** закрывают вкладку: браузер спрашивает «закрыть?» (walk.ts), и страница замирает — дописать успеют только потоки. Передумал — обычная запись следом */
+export function hurry() { if (!world.endless || !loaded) return hide(); if (!saving && (st.paused || !since && !own)) return; if (flushFast(besDirty)) saveWorld(); else hide(); }
+addEventListener('beforeunload', hurry); addEventListener('pagehide', hurry); document.addEventListener('visibilitychange', () => document.hidden && hide());
 /** по одной записи за раз: следующая ждёт, пока допишется прошлая */
-export async function flushWorld() { clearTimeout(wSaveT); since = 0; while (saving) await saving; saving = flush().finally(() => { saving = null; }); return saving; }
+export async function flushWorld() { clearTimeout(wSaveT); since = own = 0; while (saving) await saving; saving = flush().finally(() => { saving = null; }); return saving; }
 /** одиночный мир не прочитался — ничего не пишем: иначе пустой мир лёг бы поверх настоящего */
 let loaded = !SOLO;
 async function flush() {
   if (!loaded) return;
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
-  if (world.endless) { const b = besDirty; besDirty = false; return flushEndless(await liveDump(), b); }
+  if (world.endless) { const b = besDirty; besDirty = false; return flushEndless(await liveText(), b); }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
   if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef, z: [...world.zones] }))) world.bioDirty = true; } // биомы — отдельной записью
   // Блоки и тики редстоуна — снимок одного момента: повторитель без своего тика застыл бы навсегда. Поэтому до записи кусков — без await,

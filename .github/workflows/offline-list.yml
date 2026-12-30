@@ -1,0 +1,20 @@
+name: Список файлов для игры без сети
+# Какие файлы игры существуют и сколько весят (имена, не сами файлы): data/game/26.3/files.txt. По нему tools/offline.mjs решает, что скачать заранее
+on:
+  push:
+    paths: ['.github/workflows/offline-list.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    if: github.ref_name != 'main'
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          V=26.3; mkdir -p data/game/$V; : > data/game/$V/files.txt
+          for b in assets data; do
+            git clone -q --bare --depth 1 --single-branch -b $V-$b https://github.com/misode/mcmeta /tmp/$b
+            git -C /tmp/$b ls-tree -r -l HEAD | awk -v b=$b '{print b, $4, $5}' | grep -E "^$b [0-9]+ $b/minecraft/" | sed "s# $b/minecraft/# #" >> data/game/$V/files.txt
+          done
+          wc data/game/$V/files.txt; git add data/game; git -c user.name=MF-GameDump -c user.email=noreply@github.com commit -qm "Список файлов игры"; git push -q origin HEAD:${{ github.ref_name }}

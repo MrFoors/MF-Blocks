@@ -12,7 +12,7 @@ export const lit = {
   /** картинка света, её размер в клетках, середина окна и сколько от неё верно */
   litT: { value: none as THREE.Data3DTexture }, litSize: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
-  /** за окном: столбцы мира 512×512 по кругу — где кончается глухое (r + 256·g от дна) и сколько воды или листвы над ним (b); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
+  /** за окном: столбцы мира 512×512 по кругу — где кончается открытое небо, какой свет под навесом и до какой глубины, сколько воды над дном (litCols.ts); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
@@ -37,8 +37,8 @@ const UNI = `uniform highp vec4 litSrc[${SOURCES}]; uniform int litN; uniform hi
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном */
 const LIGHT = (corners: boolean) => `
   mediump vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
-  if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); highp vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); highp float lt0 = lh.r + lh.g * 256. + litMin, ld = max(0., lt0 + lh.b - float(lq.y));
-    lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 1.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
+  if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); highp vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); highp float ls = floor(lh.g / 4.), lt0 = lh.r + (lh.g - ls * 4.) * 256. + litMin, ly = float(lq.y), ld = ly >= lt0 ? 15. - max(0., lt0 + lh.b - ly) : ls - max(0., lt0 - lh.a - ly);
+    lt = mix(lt, vec4(clamp(ld / 15., 0., 1.), 0., 1., 1.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
   mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
   for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
   mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;

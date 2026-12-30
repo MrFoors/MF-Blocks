@@ -1,6 +1,7 @@
 // Формула плотности (DensityFunction): дерево узлов из файлов игры (worldgen/density_function, noise) → числа сразу на целый объём клеток.
 // Больше нуля — камень. Все числа — float, округление после каждого действия, как в игре: иначе край пещеры сдвинется (docs/worldgen.md, раздел 2).
 // Одинаковые части считаются один раз на объём; то, что не зависит от высоты, — один слой на весь столбик. Сверка — tests/worldgen-density.test.ts
+import { dotFast } from './rust.ts';
 import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
 import { md5 } from './md5.ts';
@@ -87,7 +88,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, nee
 }
 let ONE: Float32Array = new Float32Array(1); const DOT = volume(1, 1, 1, 0, 0, 0);
 /** шум в одной точке со своим сдвигом (Noise.get) */
-export function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
+export function at(l: Layer[], x: number, y: number, z: number) { const v = dotFast(l, x, y, z); if (v === v) return v; ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
 
 /** NormalNoise: два набора октав, у второго частота чуть больше. Множитель — чтобы разброс вышел заданным */
 export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom, old?: (octave: string) => [any, any]): Layer[] { // old — случайное октав прежнего вида (LegacyRandomSource): цветы
@@ -143,7 +144,9 @@ export class Density {
   /** шум по имени в одной точке */ point(name: string, x: number, y: number, z: number) { return at(this.noise(name), x, y, z); }
 
   /** посчитать часть формулы на объёме. Числа живут до reset() */
-  sample(root: Json, v: Volume) { return get(this.node(root), v, this.arena); }
+  sample(root: Json, v: Volume) { let n = this.tops.get(root); if (!n) { n = this.node(root); n.uses++; /* спросят ещё: числа помнить */ this.tops.set(root, n); } return get(n, v, this.arena); }
+  /** части, которые спрашивают снаружи: ключ — сам объект, а не его текст */ private tops = new Map<Json, Node>();
+  /** часть — выбор по высоте: от и до (не включая); нет — null */ heights(part: string): [number, number] | null { const o = this.json.get('density_function/' + bare(part)); return o?.type && bare(o.type) === 'range_choice' && typeof o.input === 'string' && bare(o.input) === 'y' ? [o.min_inclusive, o.max_exclusive] : null; }
   value(root: Json, x: number, y: number, z: number) { return this.sample(root, volume(1, 1, 1, x, y, z))[0]; }
   /** чанк посчитан: память — следующему */
   reset() { this.arena.reset(); }

@@ -59,12 +59,16 @@ export class Surface {
   }
   /** рудная жила: медь в граните, железо в туфе (OreVeinRule) */
   private vein(o: any): Rule {
-    // жила бывает, только где общий для обеих шум дальше 0,4 от нуля: медь — выше, железо — ниже. В трёх чанках из четырёх это видно уже по узлам сетки, и три шума на каждую клетку не нужны
-    const { c } = this, sign = o.density.includes('copper') ? 1 : -1; if (this.d.sample('overworld/ore_vein/toggle', volume(5, 17, 5, c.cx * 16, c.min, c.cz * 16, 4, 8, 4)).every(v => v * sign < .39)) return SILENT;
-    const H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
-    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, c.min, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
-    const q: Rule = () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + c.min; q.hi = hi + c.min; return q;
+    // жила бывает, только где общий для обеих шум дальше 0,4 от нуля: медь — выше, железо — ниже. Это видно уже по узлам сетки 4×8×4: между ними число плавное и дальше узлов не уходит. Три шума на клетку считаем только в коробке из таких ячеек (в трёх чанках из четырёх её нет вовсе)
+    const { c } = this, sign = o.density.includes('copper') ? 1 : -1, g = this.d.sample('overworld/ore_vein/toggle', volume(5, 17, 5, c.cx * 16, c.min, c.cz * 16, 4, 8, 4)), span = this.d.heights(o.density) ?? [c.min, 56]; let ax = 4, bx = 0, ay = 16, by = 0, az = 4, bz = 0;
+    for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) for (let y = Math.max(0, span[0] - c.min >> 3), e = Math.min(15, span[1] - 1 - c.min >> 3); y <= e; y++) { let near = false; for (let k = 0; k < 8 && !near; k++) near = g[((z + (k >> 2)) * 5 + x + (k >> 1 & 1)) * 17 + y + (k & 1)] * sign >= .39; if (!near) continue;
+      ax = Math.min(ax, x); bx = Math.max(bx, x + 1); ay = Math.min(ay, y); by = Math.max(by, y + 1); az = Math.min(az, z); bz = Math.max(bz, z + 1); }
+    if (!bx) return SILENT; const X = c.cx * 16 + ax * 4, Y = c.min + ay * 8, Z = c.cz * 16 + az * 4, W = (bx - ax) * 4, H = (by - ay) * 8, D = (bz - az) * 4, box = volume(W, H, D, X, Y, Z), part = (p: string) => this.d.sample(p, box), d = part(o.density);
+    let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT;
+    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, Y, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
+    const q: Rule = () => { const x = this.x - X, y = this.y - Y, z = this.z - Z; if (y < 0 || y >= H || x < 0 || x >= W || z < 0 || z >= D) return -1; const i = (z * W + x) * H + y; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + Y; q.hi = hi + Y; return q;
   }
+  /** число шума в клетке или столбике — одно на все условия чанка: полосы серных пещер спрашивали одно и то же три раза */ private points = new Map<string, () => number>();
   private test(o: any): Test {
     if (typeof o === 'string') o = this.rules.json.get('material_condition/' + bare(o)); const k = o.surface_depth_multiplier ?? 0, add = !!o.add_stone_depth, off = o.offset ?? 0, { c } = this, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);
     switch (bare(o.type)) {
@@ -77,7 +81,7 @@ export class Surface {
       case 'stone_depth': { this.asks = true; const roof = o.surface_type === 'ceiling', wide = o.secondary_depth_range ?? 0, more = wide ? this.lazy2(() => Math.trunc((this.noise('surface_secondary') + 1) / 2 * wide)) : () => 0; return () => (roof ? this.below() : this.above) <= 1 + off + (o.add_surface_depth ? this.depth : 0) + more(); }
       case 'water': this.asks = true; return () => this.wet === DRY || this.y + (add ? this.above : 0) >= this.wet + off + this.depth * k;
       case 'y_above': { if (add) this.asks = true; const y = at(o.anchor); return () => this.y + (add ? this.above : 0) >= y + this.depth * k; }
-      case 'noise_threshold': { const n = bare(o.noise), lo = o.min_threshold, hi = o.max_threshold, v = o.is_3d ? this.lazy3(() => this.d.point(n, this.x, this.y, this.z)) : this.lazy2(() => this.noise(n)); return () => { const q = v(); return q >= lo && q <= hi; }; }
+      case 'noise_threshold': { const n = bare(o.noise), lo = o.min_threshold, hi = o.max_threshold, key = n + (o.is_3d ? ' 3d' : ''), v = this.points.get(key) ?? (o.is_3d ? this.lazy3(() => this.d.point(n, this.x, this.y, this.z)) : this.lazy2(() => this.noise(n))); this.points.set(key, v); return () => { const q = v(); return q >= lo && q <= hi; }; }
       case 'vertical_gradient': { const lo = at(o.true_at_and_below), hi = at(o.false_at_and_above), r = new Spot(this.d.named(o.random_name).positional()); return this.lazy3(() => this.y <= lo || this.y < hi && r.at(this.x, this.y, this.z).float() < 1 - (this.y - lo) / (hi - lo)); }
     }
     throw new Error('условие материала ' + o.type);
@@ -93,7 +97,7 @@ export class Surface {
   private liquid: number[] = []; /** спросили про одну клетку, а не про столбик */ private solo = false;
   private at(y: number, above: number, wet: number) { this.y = y; this.above = above; this.wet = wet; this.cell++; this.who = null; }
   private slope(x: number, z: number) { const { c } = this, h = (a: number, b: number) => c.top('WORLD_SURFACE_WG', a, b); x &= 15; z &= 15; this.gx = h(Math.min(x + 1, 15), z) - h(Math.max(x - 1, 0), z); this.gz = h(x, Math.min(z + 1, 15)) - h(x, Math.max(z - 1, 0)); }
-  private start(c: Chunk) { this.c = c; this.set = c.around; this.floors = null; this.who = null; return this.rule(this.root); }
+  private start(c: Chunk) { this.c = c; this.set = c.around; this.floors = null; this.who = null; this.points.clear(); return this.rule(this.root); }
 
   /** весь чанк. Возвращает «какой верх в этой клетке» — туннелям: под срезанной травой земля снова становится травой (topMaterial). Звать до следующего fill() */
   build(c: Chunk, stone: string) {

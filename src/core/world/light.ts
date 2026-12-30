@@ -216,14 +216,15 @@ export class Light {
   /** слушатель новый: в следующий раз отдать всё */ again() { this.whole = true; }
   /** что отдать картинке: весь свет или только сменившиеся клетки 16×16; ничего нового — null */
   take(): Sent | null {
-    this.settle(); const list: Sent['list'] = [], text = (l: Uint8Array) => String.fromCharCode.apply(null, l as unknown as number[]);
+    this.settle(); const list: Sent['list'] = [], parts: Uint8Array[] = []; let size = 0; const put = (l: Uint8Array) => { if (l === DARK) return -1; const at = size; parts.push(l); size += l.length; return at; };
+    const bytes = () => { const o = new Uint8Array(size); let at = 0; for (const l of parts) { o.set(l, at); at += l.length; } return o; };
     if (this.whole) { this.whole = false; this.touched.clear(); this.pack();
-      for (const c of this.chunks.values()) c.L.forEach((l, y) => { if (l !== FULL) list.push([c.x, c.z, y + this.min, -1, l === DARK ? '' : text(l)]); });
-      return { all: true, min: this.min, list }; }
+      for (const c of this.chunks.values()) c.L.forEach((l, y) => { if (l !== FULL) list.push([c.x, c.z, y + this.min, -1, put(l)]); });
+      return { all: true, min: this.min, list, bytes: bytes() }; }
     if (!this.touched.size && !this.fresh.size) return null;
-    for (const k of this.fresh) { const [x, z] = ckXZ(k); this.touched.delete(k); list.push([x, z, 0, -2, '']); this.chunks.get(k)?.L.forEach((l, y) => { if (l !== FULL) list.push([x, z, y + this.min, -1, l === DARK ? '' : text(l)]); }); } this.fresh.clear();
-    for (const [k, ys] of this.touched) { const c = this.chunks.get(k)!; for (const [y, bits] of ys) { const l = c.L[y - this.min]; for (let q = 0; q < 16; q++) if (bits >> q & 1) { const o = new Uint8Array(256), at = (q >> 2) * 1024 + (q & 3) * 16; for (let j = 0; j < 16; j++) o.set(l.subarray(at + j * 64, at + j * 64 + 16), j * 16); list.push([c.x, c.z, y, q, text(o)]); } } }
-    this.touched.clear(); return { all: false, min: this.min, list };
+    for (const k of this.fresh) { const [x, z] = ckXZ(k); this.touched.delete(k); list.push([x, z, 0, -2, -1]); this.chunks.get(k)?.L.forEach((l, y) => { if (l !== FULL) list.push([x, z, y + this.min, -1, put(l)]); }); } this.fresh.clear();
+    for (const [k, ys] of this.touched) { const c = this.chunks.get(k)!; for (const [y, bits] of ys) { const l = c.L[y - this.min]; for (let q = 0; q < 16; q++) if (bits >> q & 1) { const o = new Uint8Array(256), at = (q >> 2) * 1024 + (q & 3) * 16; for (let j = 0; j < 16; j++) o.set(l.subarray(at + j * 64, at + j * 64 + 16), j * 16); list.push([c.x, c.z, y, q, put(o)]); } } }
+    this.touched.clear(); return { all: false, min: this.min, list, bytes: bytes() };
   }
 
   /** целиком светлые и тёмные слои — общими; сколько байт занято */
@@ -233,24 +234,28 @@ export class Light {
   }
 }
 
-/** свет сообщением: [кусок x, z, высота, клетка 16×16 (−1 — весь слой, −2 — забыть прежний свет куска), байты строкой (пусто — темно)]; чего нет — открытое небо */
-export type Sent = { all: boolean, min: number, list: [number, number, number, number, string][] };
+/** свет сообщением: [кусок x, z, высота, клетка 16×16 (−1 — весь слой, −2 — забыть прежний свет куска), где в bytes лежат её байты (−1 — темно)]; чего нет — открытое небо.
+ *  Байты — одним массивом: он переходит на страницу без копии. Раньше шли строкой, и страница разбирала их по букве: кусок новой земли — больше миллиона, на телефоне это рывок */
+export type Sent = { all: boolean, min: number, list: [number, number, number, number, number][], bytes: Uint8Array };
 /** копия света у картинки: из сообщений ядра */
 export class LightCopy {
   private L = new Map<number, Map<number, Uint8Array>>(); private min = 0;
   apply(e: Sent) {
     if (e.all) { this.L.clear(); this.min = e.min; }
-    for (const [cx, cz, y, q, s] of e.list) {
+    let own: Uint8Array | null = null, from = 0, whose = NaN; // слои куска идут подряд — одна копия на кусок: сотни своих массивов стоили дороже самих байтов, а вид на всю посылку держал бы её в памяти
+    for (let n = 0; n < e.list.length; n++) { const [cx, cz, y, q, at] = e.list[n];
       const k = ck(cx, cz); let c = this.L.get(k); if (!c) this.L.set(k, c = new Map());
-      if (q === -2) { this.L.delete(k); continue; }
-      if (q < 0) { const l = new Uint8Array(N); for (let i = 0; i < s.length; i++) l[i] = s.charCodeAt(i); c.set(y, l); continue; }
-      let l = c.get(y); if (!l) c.set(y, l = FULL.slice()); const at = (q >> 2) * 1024 + (q & 3) * 16; for (let i = 0; i < 256; i++) l[at + (i >> 4) * 64 + (i & 15)] = s.charCodeAt(i);
+      if (q === -2) { this.L.delete(k); own = null; continue; }
+      if (q < 0) { if (at < 0) { c.set(y, DARK); continue; } if (k !== whose || !own) { let to = at + N; for (let j = n + 1; j < e.list.length && e.list[j][0] === cx && e.list[j][1] === cz && e.list[j][3] === -1; j++) if (e.list[j][4] >= 0) to = e.list[j][4] + N; own = e.bytes.slice(from = at, to); whose = k; }
+        c.set(y, own.subarray(at - from, at - from + N)); continue; }
+      let l = c.get(y); if (!l || l === DARK) c.set(y, l = (l ?? FULL).slice()); const to = (q >> 2) * 1024 + (q & 3) * 16; for (let j = 0; j < 16; j++) if (at < 0) l.fill(0, to + j * 64, to + j * 64 + 16); else l.set(e.bytes.subarray(at + j * 16, at + j * 16 + 16), to + j * 64);
     }
   }
+  /** свет куска уже прислан */ has(cx: number, cz: number) { return this.L.has(ck(cx, cz)); }
   layer(cx: number, cz: number, y: number) { return this.L.get(ck(cx, cz))?.get(y); }
   /** глухой блок сломан: пока ядро не прислало свет, в клетке — догадка по соседям. Внутри блока было темно, и место на кадр чернело (заметил пользователь 2026-12-26) */
   open(x: number, y: number, z: number) {
-    const l = this.layer(x >> 6, z >> 6, y); if (!l) return; let sky = 0, blk = 0; for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const v = this.at(x + a, y + b, z + c); sky = Math.max(sky, b > 0 && v >> 4 === 15 ? 16 : v >> 4); blk = Math.max(blk, v & 15); }
+    let l = this.layer(x >> 6, z >> 6, y); if (!l) return; if (l === DARK) this.L.get(ck(x >> 6, z >> 6))!.set(y, l = DARK.slice()); let sky = 0, blk = 0; for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const v = this.at(x + a, y + b, z + c); sky = Math.max(sky, b > 0 && v >> 4 === 15 ? 16 : v >> 4); blk = Math.max(blk, v & 15); }
     l[(z & 63) << 6 | (x & 63)] = Math.max(0, sky - 1) << 4 | Math.max(0, blk - 1);
   }
   at(x: number, y: number, z: number) { if (y < this.min) return 0; const l = this.L.get(ck(x >> 6, z >> 6))?.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 240; }

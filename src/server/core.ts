@@ -72,6 +72,7 @@ import { Effects } from '../core/player/effects.ts';
 import { GEAR, EFFECT_COLORS } from '../core/world/gen/items.ts';
 import { INSTANT } from '../core/world/potion.ts';
 import { allied, crown } from '../core/entity/monster/illager.ts';
+import { ruleOf } from '../core/world/rules.ts';
 import { aim } from '../core/entity/ai/goal/patrol.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
 import { HAS, MOVING, aroundOf, blind, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
@@ -113,7 +114,7 @@ import { cells, supports, survives, type Ent, type Variant } from '../core/world
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
 import { ORE_XP } from '../core/world/gen/items.ts';
-import type { Action, Cell, Change, Event, Fx, Guard, Nap, Perf, Rules } from './protocol.ts';
+import type { Live, Action, Cell, Change, Event, Fx, Guard, Nap, Perf, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
 export type Env = {
@@ -157,6 +158,7 @@ export class Core {
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
   rules: Rules = { flow: true, fire: true, gravity: true, redstone: true, grow: 3 };
+  /** правило игры (в редакторе — по умолчанию) */ private rule(id: string) { return ruleOf(this.rules.game, id); }
   readonly fluids: Fluids; readonly red: Redstone; readonly hop: BlockEntities; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   /** падающие блоки (сущности, Э7) */
   falling!: FallingBlocks;
@@ -531,12 +533,13 @@ export class Core {
         if (o?.rays.length) this.hop.env.lamp!.sound(x, y, z, 'power_select'); this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, to && JSON.stringify(to)]]); this.hand = false; this.wake(); break; }
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
       case 'light': this.light.watch = a.on; if (a.on) { this.light.again(); this.flushNow(); } break;
+      case 'clock': this.day.t = Math.max(0, a.to); this.tellDay = true; this.wake(); break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
-      case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.weather.snow = !!this.sky(); this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.wake(); break;
+      case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.weather.snow = !!this.sky(); this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.fluids.fireNear = this.fireReach(); this.grow.speed = a.rules.grow ?? 3; this.wake(); break;
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.timed(() => this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones)); break;
       case 'drop': this.timed(() => this.streamDrop(a.k)); break;
-      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) } }); return;
+      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -873,6 +876,8 @@ export class Core {
     if (from && to) return sweptHits(e, from, to, b);
     const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2];
   }
+  /** правило fire_spread_radius_around_player (canSpreadFireAround): −1 — везде; 128, как по умолчанию, у нас дальше живых кусков — не проверяем */
+  private fireReach() { const r = +this.rule('fire_spread_radius_around_player'); return r < 0 || r >= 128 ? null : (x: number, y: number, z: number) => { const p = this.hero(); return !!p && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < r * r; }; }
   /** Block.dropResources: таблица добычи блока → предметы на земле (popResource: центр ± 0.25, задержка подбора 10).
    *  Случайное добычи — лентой из записи игры (сверка со сценой), иначе своё */
   private dropLoot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k)) {
@@ -1315,7 +1320,7 @@ export class Core {
   herdEnv(): Wild { return { ...this.wildEnv(), fits: (t, at) => SWIMS.test(t) || !this.wetIn(this.mobRoom(t, at, BORN[t])) }; }
   /** набеги (core/entity/raid.ts) */
   readonly raids = new Raids({
-    get: (x, y, z) => this.world.at(x, y, z), min: () => this.world.min, top: (x, z) => this.world.endless ? this.topOf(x, z) : this.world.top(x, z), live: (cx, cz) => { const k = ck(cx >> 2, cz >> 2); return this.world.endless ? this.awake.has(k) : this.world.chunks.has(k); }, diff: () => this.guard?.diff ?? 2,
+    get: (x, y, z) => this.world.at(x, y, z), min: () => this.world.min, top: (x, z) => this.world.endless ? this.topOf(x, z) : this.world.top(x, z), live: (cx, cz) => { const k = ck(cx >> 2, cz >> 2); return this.world.endless ? this.awake.has(k) : this.world.chunks.has(k); }, diff: () => this.guard?.diff ?? 2, on: () => !!this.rule('raids'),
     village: c => this.mobs.places.village(c), taken: c => this.mobs.places.near(c, 64, t => t !== 'hive', 'taken').map(p => p.at), hero: () => this.guard?.dead ? null : this.hero(), here: e => !e.removed && this.sim.includes(e), idle: e => this.mobs.brain(e).noAction,
     born: (type, at) => { const e = this.mobs.hatch(type, at, 0, false); e.onGround = true; this.wake(); return e; }, crown: e => { crown(e); e.patrol!.on = true; }, mount: (e, v) => this.mobs.mount(e, v), horn: (x, y, z) => this.snd(x, y, z, 'event.raid.horn', 64, 1), bless: (id, ticks, amp) => this.send({ t: 'effect', id, ticks, amp }),
     arm: (e, wave, odds) => { // applyRaidBuffs
@@ -1351,9 +1356,9 @@ export class Core {
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
-    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length;
-    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
-    if (this.guard?.dead) this.odd.rest = 0; else strange(this.strangeEnv(w), this.odd, !!this.nap.bed); if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
+    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
+    const k = this.herds.shift(); if (mobs && k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
+    if (this.guard?.dead) this.odd.rest = 0; else if (mobs) strange({ ...this.strangeEnv(w), rule: id => foes && !!this.rule(id) }, this.odd, !!this.nap.bed); if (!this.guard?.dead && mobs) roam(w, h, this.level.time, this.guard?.diff === 0 || !foes, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
   private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }

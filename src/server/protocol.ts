@@ -9,6 +9,7 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { RuleSet } from '../core/world/rules.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Banner } from '../core/world/banner.ts';
 import type { Chart, Flag } from '../core/world/charts.ts';
@@ -34,6 +35,7 @@ export type Rules = {
   fire: boolean,     // огонь горит и перекидывается
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
+  game?: RuleSet,    // правила игры одиночного мира — только изменённые (core/world/rules.ts)
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
   weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean, /** погода меняется сама; weather и storm тогда не нужны */ turns?: boolean,
   cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
@@ -167,6 +169,8 @@ export type Action =
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }
+  /** часы — ровно на столько тиков (/time set 5000, /time add) */
+  | { t: 'clock', to: number }
   /** погоду выбрали, а меняется она сама (/weather) */
   | { t: 'weather', sky: Sky }
   | { /** присылать ли свет (light.ts): сразу весь, потом — что изменилось */ t: 'light', on: boolean }
@@ -176,7 +180,7 @@ export type Action =
   | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area, /** жильцы построек: родятся, когда игрок придёт сюда впервые */ mobs?: Mob[], /** зоны построек, что здесь начинаются */ zones?: [string, Zone][] } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
   /** замер: сколько занимали тики с прошлого раза */ | { t: 'perf', /** дальше — ещё и по видам мобов */ on?: boolean }
-  | { t: 'liveDump' }
+  | { /** text — ответить текстом (JSON): так сохраняется одиночный мир */ t: 'liveDump', text?: boolean, /** и не странице, а сразу потоку диска: под каким именем и чем закончить */ to?: [key: string, tail: string] }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
   | { t: 'assets', blocks?: Record<string, { props: Record<string, string[]>, def: Record<string, string> }>, palette?: string[], dataVersion?: number,
@@ -264,7 +268,7 @@ export type Event =
   | { t: 'perf' } & Perf
   /** карта: поменялись точки at (новые номера — v) и флаги */
   | { t: 'chart', id: number, at: number[], v: number[], flags?: Flag[] }
-  | { t: 'live', live: Live };
+  | { t: 'live', live: Live } | { t: 'liveText', text: string, to?: [key: string, tail: string] };
 
 /** сообщение можно передать в поток и по сети: только простые данные */
 export function plain(v: unknown): boolean {

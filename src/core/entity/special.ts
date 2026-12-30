@@ -11,6 +11,7 @@ type Siege = { /** сегодня будет */ on: boolean, /** место уж
 export const calmNight = (): Siege => ({ on: false, set: false, left: 0, wait: 0, at: [0, 0, 0] });
 export const odd = (rest = 0): Odd => ({ ghost: 0, gang: 0, cat: 0, rest, siege: calmNight() });
 export type Strange = Wild & {
+  /** правила игры: нет — всё как по умолчанию */ rule?: (id: string) => boolean,
   /** клетка игрока */ hero: () => number[] | null, /** сложность 0…3 и местная (getEffectiveDifficulty) */ diff: () => number, hard: () => number, /** часы мира; насколько темно небо (getSkyDarken) */ clock: () => number, dim: () => number,
   /** участков до деревни; занятых кроватей в 48 блоках; кошек в коробке вокруг клетки */ village: (c: number[]) => number, beds: (c: number[]) => number, cats: (c: number[], side: number) => number, /** в хижине ведьмы */ hut: (c: number[]) => boolean,
   /** поставить: chief — главарь патруля, keep — не пропадёт */ born: (type: 'phantom' | 'pillager' | 'cat' | 'zombie', at: number[], yaw: number, o?: { chief?: boolean, keep?: boolean }) => void };
@@ -40,7 +41,7 @@ export function cats(w: Strange, s: Odd) {
 }
 /** в полночь — один раз из десяти; двадцать зомби, по одному в три тика */
 export function siege(w: Strange, s: Odd) {
-  const r = w.dice, q = s.siege; if (day(w) || !w.diff()) { if (q.on || q.set) s.siege = calmNight(); return; } if (hour(w.clock()) === 18000) q.on = r.int(10) === 0; if (!q.on) return;
+  const r = w.dice, q = s.siege; if (day(w) || !w.diff() || w.rule?.('spawn_monsters') === false) { if (q.on || q.set) s.siege = calmNight(); return; } if (hour(w.clock()) === 18000) q.on = r.int(10) === 0; if (!q.on) return;
   const spot = () => { // findRandomSpawnPos
     for (let i = 0; i < 10; i++) { const x = q.at[0] + r.int(16) - 8, z = q.at[2] + r.int(16) - 8, y = w.top(x, z) + 1; if (w.village([x, y, z]) <= 1 && may('zombie', w, x, y, z, r)) return [x + .5, y, z + .5]; } return null; };
   if (!q.set) {
@@ -50,4 +51,4 @@ export function siege(w: Strange, s: Odd) {
   if (q.wait > 0) q.wait--; else { q.wait = 2; if (q.left > 0) { const at = spot(); if (at) w.born('zombie', at, f32(r.float() * 360)); q.left--; } else q.on = false; }
 }
 /** один тик (tickCustomSpawners); asleep — лежит или мёртв: бессонница заново */
-export function strange(w: Strange, s: Odd, asleep: boolean) { s.rest = asleep ? 0 : s.rest + 1; if (w.diff()) { phantoms(w, s); patrol(w, s); } cats(w, s); siege(w, s); }
+export function strange(w: Strange, s: Odd, asleep: boolean) { s.rest = asleep ? 0 : s.rest + 1; if (w.diff()) { if (w.rule?.('spawn_phantoms') !== false) phantoms(w, s); if (w.rule?.('spawn_patrols') !== false) patrol(w, s); } cats(w, s); siege(w, s); }

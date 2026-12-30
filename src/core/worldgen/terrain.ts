@@ -2,14 +2,15 @@
 // Материал (бедрок, жилы, поверхность, сланец) — surface.ts, туннели — после него, их клетки решает тот же aquifer с плотностью 0
 import type { Chunk } from './chunk.ts';
 import { Aquifer, AquiferWorld, AIR, LAVA, STONE, WATER } from './aquifer.ts';
-import { beardify, REACH, type Beard } from './beard.ts';
+import { beardFast, beardify, KERNEL, REACH, type Beard } from './beard.ts';
+import { R, startRust } from './rust.ts';
 import type { Mask } from './carver.ts';
 import { Density, Rims, volume, type Files } from './density.ts';
 
 const M = 'minecraft:', LIQUID = { [WATER]: M + 'water[level=0]', [LAVA]: M + 'lava[level=0]' };
 export class Terrain {
   readonly density: Density; readonly settings: any; private water: AquiferWorld; readonly stone: string; private slope: any; private rims = new Rims();
-  private constructor(density: Density, settings: any, slope: any) { this.slope = slope; this.density = density; this.settings = settings; this.stone = settings.default_block; this.water = new AquiferWorld(density, settings.aquifers, settings.sea_level); }
+  private constructor(density: Density, settings: any, slope: any) { startRust(KERNEL); this.slope = slope; this.density = density; this.settings = settings; this.stone = settings.default_block; this.water = new AquiferWorld(density, settings.aquifers, settings.sea_level); }
   /** files — файлы игры из папки worldgen; extra — какие части формулы ещё понадобятся (жилы, климат), noises — какие шумы (поверхность) */
   static async load(seed: bigint, files: Files, extra: any[] = [], noises: string[] = []) {
     const s = await files('noise_settings/overworld.json'), slope = (await files('density_function/overworld/sloped_cheese.json')).input.left.left.input; return new Terrain(await Density.load(seed, [s.noise_router.final_density, s.noise_router.chunk_surface_level, ...Object.values(s.aquifers), ...Object.keys(Object.assign({}, ...s.spawn_target)), ...extra], files, noises), s, slope);
@@ -30,7 +31,10 @@ export class Terrain {
   fill(c: Chunk, beard?: Beard) {
     const { density: d } = this; d.reset(); const X = c.cx * 16, Z = c.cz * 16, a = new Aquifer(this.water, c.cx, c.cz, c.min, c.height), id = [c.pal.id(this.stone), 0, c.pal.id(LIQUID[WATER]), c.pal.id(LIQUID[LAVA])];
     const H = Math.min(c.height, Math.ceil((Math.max(this.roof(c, beard), a.high + 1, this.settings.sea_level) - c.min) / 32) * 32); // по 32 — чтобы у соседей чаще совпадало: общий край не считается дважды
-    const p = d.sample(this.settings.noise_router.final_density, volume(16, H, 16, X, c.min, Z)); if (beard) beardify(p, beard, X, c.min, Z, H); // последнее слагаемое формулы
+    const p = d.sample(this.settings.noise_router.final_density, volume(16, H, 16, X, c.min, Z));
+    if (R) { // то же, что ниже, но на Rust (land.rs)
+      R.P.set(p); R.begin(X, c.min, Z, H); if (beard) beardFast(R, beard); a.fast(R); const n = R.fill(id[STONE], id[WATER], id[LAVA]); c.ids.set(R.IDS.subarray(0, H << 8)); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), c.min + (m >> 8), Z + (m >> 4 & 15)]); } return a; }
+    if (beard) beardify(p, beard, X, c.min, Z, H); // последнее слагаемое формулы
     for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) { const col = (z * 16 + x) * H; for (let h = H - 1; h >= 0; h--) { const q = p[col + h], r = q > 0 ? STONE : a.cell(X + x, c.min + h, Z + z, q); if (r === AIR) continue; c.ids[h << 8 | z << 4 | x] = id[r]; if (r !== STONE && a.flows) c.marks.push([X + x, c.min + h, Z + z]); } }
     return a;
   }

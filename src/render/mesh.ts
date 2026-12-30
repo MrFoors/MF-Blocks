@@ -15,22 +15,29 @@ export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * 
 export type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
 /** соединённые текстуры (CTM) — только на странице: правила — функции */
 type Hook = { ctm(q: any, x: number, y: number, z: number, lift: boolean): void, ov(q: any, x: number, y: number, z: number, lift: boolean): void };
-export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number> };
-export type Env = Tables & { idAt(x: number, y: number, z: number): number, min: number, /** срез по высоте */ cutY: number, leaves: string, /** цвет по биому: байты — в 3…5 */ rgb(kind: Tint, x: number, y: number, z: number): ArrayLike<number>, info(mat: any, leaf: boolean): Info, stamp(id: number): Stamp, lushOf(t: any): any, water: any, /** течение вниз (level 8…15) */ fall(id: number): boolean, /** рисуется иначе, чем стоит */ bare(x: number, y: number, z: number): number,
+export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number>, /** простая модель (ступенька, забор, бамбук): в общую сетку; 2 — и сверху такая же стоит вплотную */ Bk: Uint8Array };
+export type Env = Tables & { idAt(x: number, y: number, z: number): number, min: number, /** срез по высоте */ cutY: number, leaves: string, /** цвет по биому: байты — в 3…5 */ rgb(kind: Tint, x: number, y: number, z: number): ArrayLike<number>, info(mat: any, leaf: boolean): Info, stamp(id: number): Stamp, lushOf(t: any): any, water: any, /** течение вниз (level 8…15) */ fall(id: number): boolean, /** рисуется иначе, чем стоит */ bare(x: number, y: number, z: number): number, /** есть ли такие вообще: тогда закрытые блоки смотрим по одному */ moving?(): boolean,
   ctm?: (o: { emit: (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => void, idAt: Env['idAt'], nb: number[], cid: () => number, off: (v: number) => void }) => Hook };
 export type Layers = { x: number, z: number, layers: Map<number, Uint16Array> };
 export type Slab = { groups: Map<any, G>, twigs: Map<any, G>[], /** трава, цветы, факелы, рельсы */ deco: Map<any, G>, inst: Map<number, number[]>, /** какие грани клетки видны друг из друга (sight.ts) */ see: number };
-const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint8Array(65536);
+const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint16Array(65536);
+const words = (a: { buffer: ArrayBufferLike }) => new Uint32Array(a.buffer);
+/** ближние — раньше: из граней, что смотрят в одну сторону, та, что дальше в эту сторону, никогда не закрыта другими. Нарисовал её первой — точки за ней видеокарта уже не красит (замер 2026-12-29: в кроне джунглей каждая красилась дважды). По полблока, 64 полки на сторону; грани на одной полке — в прежнем порядке */
+const shelf = new Uint32Array(7 * 64);
+/** в каком порядке стороны лежат в клетке: верх, «в любую», восток, юг, запад, север, низ. Видно обычно верх и две соседние стороны — так они чаще одним отрезком (cull.ts, runs) */
+export const LINE = [2, 6, 0, 4, 1, 5, 3];
 /** грани клетки — подряд по сторонам, куда смотрят (cull.ts прячет повёрнутые от камеры); two — видны с обеих сторон. Сторона — по обходу вершин, как у видеокарты; грань вне клетки — «в любую» */
 function bySide(g: G, two: boolean, deco = false) { // deco — вместо сторон по стойкости: самые стойкие — первыми
-  const n = g.v / 4, d = g.d = new Uint32Array(deco ? 16 : 7), P = g.p, side = n > sideOf.length ? new Uint8Array(n) : sideOf;
-  for (let i = 0; i < n; i++) { let s = 6;
+  const n = g.v / 4, d = g.d = new Uint32Array(deco ? 16 : 7), P = g.p, side = n > sideOf.length ? new Uint16Array(n) : sideOf; shelf.fill(0);
+  for (let i = 0; i < n; i++) { let s = 6, w = 0;
     if (deco) s = 15 - (g.c[i * 16 + 3] >> 4); else if (!two) { const a = i * 16, c = a + 12, b = a + 8, x1 = P[c] - P[a], y1 = P[c + 1] - P[a + 1], z1 = P[c + 2] - P[a + 2], x2 = P[b] - P[a], y2 = P[b + 1] - P[a + 1], z2 = P[b + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
-      const k = x && !y && !z ? 0 : y && !x && !z ? 1 : z && !x && !y ? 2 : -1; if (k >= 0) { const plus = (k ? k === 1 ? y : z : x) > 0, at = P[a + k]; if (P[a + 4 + k] === at && (plus ? at >= LO : at <= HI[k])) s = k * 2 + (plus ? 0 : 1); } }
-    side[i] = s; d[s]++; }
-  const at = new Uint32Array(d.length); for (let s = 1; s < d.length; s++) at[s] = at[s - 1] + d[s - 1];
+      const k = x && !y && !z ? 0 : y && !x && !z ? 1 : z && !x && !y ? 2 : -1; if (k >= 0) { const plus = (k ? k === 1 ? y : z : x) > 0, at = P[a + k]; if (P[a + 4 + k] === at && (plus ? at >= LO : at <= HI[k])) { s = k * 2 + (plus ? 0 : 1); w = plus ? 63 - (at >> 10) : at >> 10; } } }
+    d[s]++; if (deco) side[i] = s; else shelf[side[i] = s * 64 + w]++; }
+  const at = deco ? new Uint32Array(16) : shelf; if (deco) for (let s = 1; s < 16; s++) at[s] = at[s - 1] + d[s - 1]; else { let k = 0; for (const s of LINE) for (let i = s * 64, e = i + 64; i < e; i++) { const c = at[i]; at[i] = k; k += c; } }
   const p = new Uint16Array(n * 16), u = new Uint16Array(n * 8), c = new Uint8Array(n * 16), m = new Int8Array(n * 16);
-  for (let i = 0; i < n; i++) { const o = at[side[i]]++; for (let j = 0; j < 16; j++) { p[o * 16 + j] = P[i * 16 + j]; c[o * 16 + j] = g.c[i * 16 + j]; m[o * 16 + j] = g.n[i * 16 + j]; } for (let j = 0; j < 8; j++) u[o * 8 + j] = g.u[i * 8 + j]; }
+  // переписываем по 4 байта: у грани место — 8 чисел, картинка, цвет и нормаль — по 4 (массивы — каждый в своей памяти, с её начала)
+  const p1 = words(p), u1 = words(u), c1 = words(c), m1 = words(m), p0 = words(P), u0 = words(g.u), c0 = words(g.c), m0 = words(g.n);
+  for (let i = 0; i < n; i++) { let o = at[side[i]]++ * 4, a = i * 4, O = o * 2, A = a * 2; for (let j = 0; j < 8; j++) p1[O++] = p0[A++]; for (let j = 0; j < 4; j++, o++, a++) { u1[o] = u0[a]; c1[o] = c0[a]; m1[o] = m0[a]; } }
   g.p = p; g.u = u; g.c = c; g.n = m;
 }
 // номера блоков слоя (z·64 + x) по клеткам 16×16: CELL[qz·4 + qx] — по строкам z, в строке по x (полосы граней идут по x)
@@ -44,18 +51,22 @@ export function selfFaces(t: any): boolean[] {
     return true; });
 }
 const deaf = new Uint8Array(256 * SLAB);
+/** строки клетки по 16 блоков битами, слоями от нижнего соседа до верхнего: что-то стоит, глухой, глухой, но пропускать нельзя (рисуется не гранями) */
+const SOME = new Uint16Array((SLAB + 2) * 16), DEAF = new Uint16Array((SLAB + 2) * 16), KEEP = new Uint16Array((SLAB + 2) * 16);
 /** сборщик клеток; null — в клетке есть то, что умеет только страница */
 export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
-  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk } = env; let leaf = false, cid = 0;
+  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk } = env; let leaf = false, cid = 0;
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры и тон
-  const grow = (g: G) => { const n = g.v * 2 || 4096, p = new Uint16Array(n * 4), u = new Uint16Array(n * 2), c = new Uint8Array(n * 4), m = new Int8Array(n * 4); p.set(g.p); u.set(g.u); c.set(g.c); m.set(g.n); g.p = p; g.u = u; g.c = c; g.n = m; }, nb = [0, 0, 0, 0, 0, 0];
+  /** черновики граней — одни на все клетки: в готовое (bySide) они переписываются, а по 64 КБ новой памяти на каждую картинку клетки стоили четверть времени */
+  const spare: Pick<G, 'p' | 'u' | 'c' | 'n'>[] = [], rough = (two: boolean): G => { const a = spare.pop(); return a ? { p: a.p, u: a.u, c: a.c, n: a.n, v: 0, two } : { p: new Uint16Array(4096), u: new Uint16Array(2048), c: new Uint8Array(4096), n: new Int8Array(4096), v: 0, two }; };
+  const grow = (g: G) => { const n = g.p.length >> 1, p = new Uint16Array(n * 4), u = new Uint16Array(n * 2), c = new Uint8Array(n * 4), m = new Int8Array(n * 4); p.set(g.p); u.set(g.u); c.set(g.c); m.set(g.n); g.p = p; g.u = u; g.c = c; g.n = m; }, nb = [0, 0, 0, 0, 0, 0];
   let groups = new Map<any, G>(), inst = new Map<number, number[]>(), twigs = [0, 1, 2, 3].map(() => new Map<any, G>()), runs = new Map<number, any>();
   // веточки листвы — отдельными сетками по четвертям куска (32×32): «Пышная листва: рядом» показывает только ближние
   let decos = new Map<any, G>();
   const plant = (t: Stamp, x: number, y: number, z: number) => { // растение из заготовки: только прибавить место
     const dx = (x - X0) * U1, dy = (y - Y0) * U1, dz = (z - Z0) * U1, cw = cq0 | (t.weed ? hardy(x, z) : 15) << 4;
     for (const f of t.mats) { const k = f.p.length >> 2, bc = f.kind && env.rgb(f.kind, x, y, z), R = bc ? bc[3] : f.r, Gr = bc ? bc[4] : f.g, B = bc ? bc[5] : f.b;
-      let g = decos.get(f.mat); if (!g) decos.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0, two: f.two }); while ((g.v + k) * 4 > g.p.length) grow(g);
+      let g = decos.get(f.mat); if (!g) decos.set(f.mat, g = rough(f.two)); while ((g.v + k) * 4 > g.p.length) grow(g);
       g.u.set(f.u, g.v * 2); g.n.set(f.n, g.v * 4);
       for (let i = 0, j = g.v * 4, e = k * 4; i < e; i += 4, j += 4) { g.p[j] = f.p[i] + dx; g.p[j + 1] = f.p[i + 1] + dy; g.p[j + 2] = f.p[i + 2] + dz; g.p[j + 3] = f.p[i + 3] | tile; g.c[j] = R; g.c[j + 1] = Gr; g.c[j + 2] = B; g.c[j + 3] = cw; g.n[j + 3] = cy; }
       g.v += k; }
@@ -65,7 +76,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
     const f = env.info(q.mat, leaf);
-    let g = into.get(f.mat); if (!g) into.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0, two: f.two });
+    let g = into.get(f.mat); if (!g) into.set(f.mat, g = rough(f.two));
     if ((g.v + 4) * 4 > g.p.length) grow(g);
     const nx = Math.round(q.n[0] * 127), ny = Math.round(q.n[1] * 127), nz = Math.round(q.n[2] * 127);
     for (let v = 0, j = g.v * 4, w = 0; v < 4; v++, j += 4, w += 2) {
@@ -88,13 +99,13 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   /** лёд, цветное стекло — кубы с полупрозрачной картинкой */ const pane = (o: number) => { const t = T[o]; return !!t && (t.pane ??= !!t.quads?.[0]?.mat && !!env.info(t.quads[0].mat, false).one); };
   // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
   // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше
-  let rects = new Map<string, any>();
+  let rects = new Map<number, any>();
   const flush = (r: any) => {
     if (r.az || !r.q.gz) return emit(r.q, r.x, r.y, r.z, r.lift, r.az ? 1 : r.len, r.az ? r.len : 1);
-    const k = r.key + '|' + r.x + '|' + r.len + '|' + r.y, o = rects.get(k);
+    const k = ((r.key * 17 + r.len) * 16 + r.x - X0) * SLAB + r.y - Y0, o = rects.get(k); // число до 2⁵³: ключ полосы, длина, место
     if (o && o.z + o.zl === r.z) { o.zl++; return; }
     if (o) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); // тот же ключ — и under тот же
-    rects.set(k, { ...r, zl: 1 });
+    r.zl = 1; rects.set(k, r);
   };
   // жидкость с неровной поверхностью — как LiquidBlockRenderer: углы по соседям, верх — «текущая» текстура по направлению течения,
   // бока — от низа до углов; грань к той же жидкости и к сплошному блоку не рисуется. Ровная (озеро из источников) — false: обычными гранями (склеиваются)
@@ -137,18 +148,29 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   };
   return (c, cell) => {
     const b = Math.floor(cell / 16), q = cell - b * 16, ids = CELL[q]; X0 = c.x * CH + (q & 3) * 16; Y0 = b * SLAB; Z0 = c.z * CH + (q >> 2) * 16; cq0 = q; cy = b; tile = ((c.z & 3) << 2 | c.x & 3) << 12;
-    groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; deaf.fill(0); let dn0 = 0; // грани — в клетку; deaf — глухие блоки клетки
+    groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; let dn0 = 0; // грани — в клетку
+    // Внутри земли не видно почти ничего, и спрашивать у каждого блока шесть соседей долго: блоки строки — битами, закрытых со всех сторон отсеиваем по 16 сразу
+    const qx = (q & 3) * 16, qz = (q >> 2) * 16, wx0 = c.x * CH + qx, wz0 = c.z * CH + qz;
+    for (let h = 0, o = 0; h < SLAB + 2; h++) { const y = b * SLAB - 1 + h, l = y > env.cutY ? undefined : c.layers.get(y);
+      for (let z = 0; z < 16; z++, o++) { let a = 0, d = 0, k = 0; if (l) for (let x = 0, i = (qz + z) * 64 + qx; x < 16; x++, i++) { const id = l[i]; if (id) { a |= 1 << x; if (O[id]) { d |= 1 << x; if (!C[id] || Ft[id]) k |= 1 << x; } } } SOME[o] = a; DEAF[o] = d; KEEP[o] = k; } }
+    const wide = (y: number, z: number) => { let d = 0; for (let x = 0; x < 16; x++) if (O[idAt(wx0 + x, y, z)]) d |= 1 << x; return d; }, sure = !env.moving?.();
   for (let y = b * SLAB; y < b * SLAB + SLAB; y++) {
     const l = c.layers.get(y); if (!l || y > env.cutY) continue;
     const up = y + 1 > env.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
-    for (let j = 0; j < 256; j++) { const i = ids[j];
-      const id = l[i]; if (!id) continue; cid = id; leaf = !!Lv?.[id]; if (O[id]) { deaf[(y - b * SLAB) * 256 + j] = 1; dn0++; }
+    for (let row = 0, o = (y - b * SLAB + 1) * 16; row < 16; row++, o++) { let todo = SOME[o], s = DEAF[o];
+      if (s) { for (let w = s; w; w &= w - 1) dn0++;
+        let hid = s & DEAF[o - 16] & DEAF[o + 16] & ~KEEP[o]; if (hid && sure) { hid &= row ? DEAF[o - 1] : wide(y, wz0 - 1); if (hid) hid &= row < 15 ? DEAF[o + 1] : wide(y, wz0 + 16);
+          if (hid & 0x7fff) hid &= s >> 1 | 0x8000; if (hid & 0xfffe) hid &= s << 1 | 1; if (hid & 1 && !O[idAt(wx0 - 1, y, wz0 + row)]) hid &= ~1; if (hid & 0x8000 && !O[idAt(wx0 + 16, y, wz0 + row)]) hid &= 0x7fff; todo &= ~hid; } }
+    for (; todo; todo &= todo - 1) { const j = row * 16 + 31 - Math.clz32(todo & -todo), i = ids[j];
+      const id = l[i]; cid = id; leaf = !!Lv?.[id];
       const lx = i & 63, lz = i >> 6, odd = env.bare(c.x * CH + lx, y, c.z * CH + lz);
       if (Ft[id] === 1 && !Lq[id]) { // залит водой (ступенька, плита, ламинария…): вода внутри — как источник
         const x = c.x * CH + lx, z = c.z * CH + lz, W = env.water;
         if (W) { for (let d = 0; d < 6; d++) nb[d] = idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > env.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
       }
       if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; plant(env.stamp(id), x, y, z); continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
+      if (!odd && Bk[id]) { // ступеньки, заборы, плиты, бамбук — тоже в общую сетку, как в игре: копиями моделей выходила команда видеокарте на каждый вид в каждом куске, половина команд кадра в лесу, и рисовались грани, закрытые соседом
+        const x = c.x * CH + lx, z = c.z * CH + lz, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0; leaf = false; for (const q of T[id].quads) { const d = q.di; if (d >= 0) { const o = d === 2 ? a2 : d === 3 ? a3 : idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (O[o] || Bk[id] > 1 && o === id && (d === 2 || d === 3)) continue; } emit(q, x, y, z, false, 1, 1); } continue; }
       if (odd || !C[id]) { const as = odd || id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
@@ -179,15 +201,16 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
         under = lq === 1 && q.di >= 0 && pane(nb[q.di]) ? 32 : 0; const key = (((Lk[id] * 64 + qi) * 4 + (under ? 2 : 0) + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
         if (r && r.nx === at && r.y === y && (az ? r.x === x : r.z === z)) { r.len++; r.nx++; under = 0; continue; }
         if (r) { const was = leaf, now = under; leaf = r.leaf; under = r.under; flush(r); leaf = was; under = now; }
-        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az, key, leaf, under }); under = 0;
+        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az, key, leaf, under, zl: 1 }); under = 0;
       }
-    }
+    } }
   }
+    if (dn0 > 127 && dn0 < deaf.length) for (let i = 0; i < deaf.length; i++) deaf[i] = DEAF[16 + (i >> 4)] >> (i & 15) & 1; // иначе links ответит и так
     for (const r of runs.values()) { leaf = r.leaf; under = r.under; flush(r); }
     for (const o of rects.values()) { leaf = o.leaf; under = o.under; emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); }
     leaf = false; under = 0;
-    const trim = (gs: Map<any, G>) => { for (const g of gs.values()) bySide(g, g.two); return gs; }; // в памяти — без запаса
-    for (const g of decos.values()) bySide(g, true, true);
+    const done = (g: G, two: boolean, deco = false) => { const a = { p: g.p, u: g.u, c: g.c, n: g.n }; bySide(g, two, deco); if (a.p.length <= 1 << 18) spare.push(a); }, trim = (gs: Map<any, G>) => { for (const g of gs.values()) done(g, g.two); return gs; }; // в памяти — без запаса
+    for (const g of decos.values()) done(g, true, true);
     return { groups: trim(groups), twigs: twigs.map(trim), deco: decos, inst, see: links(deaf, dn0) };
   };
 }

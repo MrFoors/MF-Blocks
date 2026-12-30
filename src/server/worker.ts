@@ -10,8 +10,10 @@ import type { Action } from './protocol.ts';
 const shapes = new Map<string, Shape>(); let variants = new Map<string, Variant>();
 setModels(s => shapes.get(s)); // опора, соединения — по тем же формам
 import { BIOMES } from '../core/world/biomes.ts';
-const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants), e => (self as any).postMessage(e));
-(self as any).onmessage = (m: { data: Action }) => {
+/** прямой путь к потоку записи (client/storeWorker.ts) */ let disk: MessagePort | null = null;
+const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants), e => { if (e.t === 'liveText' && e.to) disk?.postMessage([0, e.to[0], `{"live":${e.text},${e.to[1]}`]); else (self as any).postMessage(e, e.t === 'light' ? [e.bytes.buffer] : []); });
+(self as any).onmessage = (m: { data: Action | MessagePort }) => {
+  if (m.data instanceof MessagePort) { disk = m.data; return; }
   const a = m.data;
   if (a.t === 'assets') {
     if (a.blocks) setBlocks(a.blocks as any, a.palette || [], a.dataVersion || 0);

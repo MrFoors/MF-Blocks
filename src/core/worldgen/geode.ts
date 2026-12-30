@@ -5,6 +5,7 @@ import { noise, perlin, type Octave } from '../structure/endTerrain.ts';
 import { fluid } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { int } from './blocks.ts';
+import { dotFast } from './rust.ts';
 import { full } from './ore.ts';
 import { CarveRandom } from './random.ts';
 
@@ -13,7 +14,8 @@ const bare = (s: string) => s.replace(/^#?minecraft:/, '').replace(/\[.*/, ''), 
 /** NormalNoise с одной октавой −4: два шума, второй чуть чаще. Случайное — от хеша имени октавы (String.hashCode «octave_-4») */
 function rough(seed: bigint) {
   const r = new CarveRandom(seed), name = BigInt([...'octave_-4'].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 0)), one = (key: bigint, freq: number): Octave => ({ ...perlin(new CarveRandom(name ^ key)), fudge: 1e9, freq, amp: Math.fround(5 / 6) });
-  const a = one(r.long(), 1 / 16), b = one(r.long(), 1.0181268882175227 / 16), at = (o: Octave, x: number, y: number, z: number) => Math.fround(o.amp * noise(o, x * o.freq, y * o.freq, z * o.freq)); return (x: number, y: number, z: number) => Math.fround(at(a, x, y, z) + at(b, x, y, z));
+  const a = one(r.long(), 1 / 16), b = one(r.long(), 1.0181268882175227 / 16), at = (o: Octave, x: number, y: number, z: number) => Math.fround(o.amp * noise(o, x * o.freq, y * o.freq, z * o.freq)); const both = [a, b].map(o => ({ ...o, smear: false }));
+  return (x: number, y: number, z: number) => { const v = dotFast(both, x, y, z); return v === v ? v : Math.fround(at(a, x, y, z) + at(b, x, y, z)); }; // на жеоду 36 тысяч точек: считает модуль на Rust (rust.ts), нет его — прежний код
 }
 
 export class Geode {

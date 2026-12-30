@@ -9,13 +9,14 @@ import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { SOLO } from '../client/state.ts';
 import { early, lit, litColor } from './lit.ts';
+import { cellsOf, profile, SOFT } from './litCols.ts';
 import { bench, cam, controls, dist, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), buf = new Uint16Array(B * B * B);
 let W = 0, tex: THREE.Data3DTexture | null = null, mid: number[] | null = null, got = false, on = false, last = 0;
-let kinds = new Uint8Array(0); // состояния по номеру палитры: 1 — глухое, 2 — гасит свет (вода, листва); + 4 — затеняет соседние углы (getShadeBrightness 0,2: полный куб — листва, лёд, слизь; стекло и решётки — нет)
+let kinds = new Uint8Array(0); // состояния по номеру палитры: 1 — глухое, 2 — гасит свет (вода, листва); + 8 — гасит, но не жидкость (litCols.ts); + 4 — затеняет соседние углы (getShadeBrightness 0,2: полный куб — листва, лёд, слизь; стекло и решётки — нет)
 const CLEAR = /(^|_)glass$|_grate$|^(barrier|structure_void|light)$/, OPEN = 0xf0ff; // небо 15, блоки 0, открыта, не затеняет
-function learn() { const o = kinds.length, n = new Uint8Array(world.pal.length); n.set(kinds); kinds = n; for (let i = o; i < n.length; i++) { const d = damp(world.pal[i]); const s = world.pal[i], full = (info(s)?.flags ?? 0) & FLAG.collisionFull && !CLEAR.test(s.replace(/^minecraft:|\[.*/g, '')); kinds[i] = (d >= 15 ? 1 : d > 0 || /^minecraft:(water|bubble_column|kelp|seagrass|tall_seagrass)\b/.test(s) ? 2 : 0) | (full ? 4 : 0); } }
+function learn() { const o = kinds.length, n = new Uint8Array(world.pal.length); n.set(kinds); kinds = n; for (let i = o; i < n.length; i++) { const d = damp(world.pal[i]); const s = world.pal[i], full = (info(s)?.flags ?? 0) & FLAG.collisionFull && !CLEAR.test(s.replace(/^minecraft:|\[.*/g, '')); kinds[i] = (d >= 15 ? 1 : d > 0 || /^minecraft:(water|bubble_column|kelp|seagrass|tall_seagrass)\b/.test(s) ? 2 : 0) | (full ? 4 : 0) | (d > 0 && d < 15 && !/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b|waterlogged=true/.test(s) ? SOFT : 0); } }
 const solid = (id: number) => { if (id >= kinds.length) learn(); return (kinds[id] & 3) === 1; }, dims = (id: number) => { if (id >= kinds.length) learn(); return (kinds[id] & 3) === 2; }, shades = (id: number) => { if (id >= kinds.length) learn(); return kinds[id] & 5; };
 // Окно ходит по кругу: у коробки 16×16×16 своё место в картинке, и на каждом месте — ровно одна коробка окна. Поэтому «что переписать» — пометки по местам, без ключей-строк
 let NW = 0, order: Int16Array = new Int16Array(0), left = 0, todo = new Uint8Array(0); const NH = H / B;
@@ -59,6 +60,13 @@ function swap() {
 const forget = () => { front?.t.dispose(); back?.t.dispose(); front = back = tex = null; idle = null; drop(fresh); drop(owe); W = 0; };
 const inside = (bx: number, by: number, bz: number, c = mid) => !!c && bx >= c[0] - W / 2 / B && bx < c[0] + W / 2 / B && by >= c[1] - H / 2 / B && by < c[1] + H / 2 / B && bz >= c[2] - W / 2 / B && bz < c[2] + W / 2 / B;
 const want = (x: number, y: number, z: number) => { const a = x >> 4, b = y >> 4, c = z >> 4; if (inside(a, b, c)) flag(cell(a, b, c)); };
+/** НА КАКОЙ ВЫСОТЕ ОКНО СВЕТА. Точный свет — на 47 блоков вверх и вниз от его середины, дальше — догадка по столбцу: под кронами и на дне оврагов она чёрная. Летишь высоко — вся земля оказывалась ниже окна, и лес был в чёрных пятнах (заметил пользователь 2026-12-29).
+ *  Поэтому чем выше камера над самым высоким местом рядом, тем ниже под неё уходит окно: выше земли света считать незачем, там открытое небо */
+let roofAt = '', roofT = 0, roof = 0;
+function low(eye: THREE.Vector3) {
+  const x = Math.round(eye.x / 16), z = Math.round(eye.z / 16), k = x + ',' + z; if (k !== roofAt || last - roofT > 2000) { roofAt = k; roofT = last; roof = -Infinity; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) roof = Math.max(roof, world.top((x + i) * 16, (z + j) * 16)); }
+  const over = eye.y - roof - 4; return over > 0 && roof > -Infinity ? Math.max(roof - 24, roof + 4 - over * 1.5) : eye.y;
+}
 function window(c: number[], from: number[] | null) { // все коробки окна, которых в прежнем не было
   mid = c; const r = W / 2 / B, h = H / 2 / B; // не вошедшие в новое окно коробки забывать не надо: на их местах теперь новые, и они помечены
   for (let x = c[0] - r; x < c[0] + r; x++) for (let y = c[1] - h; y < c[1] + h; y++) for (let z = c[2] - r; z < c[2] + r; z++) if (!from || !inside(x, y, z, from)) flag(cell(x, y, z));
@@ -67,20 +75,21 @@ function window(c: number[], from: number[] | null) { // все коробки �
 // ─── СТОЛБЦЫ — свет за окном (lit.ts: litCol). Раньше там было открытое небо, и дно моря дальше 47 блоков вниз светлело пятнами (заметил пользователь 2026-12-25) ───
 const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = new THREE.DataTexture(cols, CW, CW), /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
 const slot = (x: number, z: number) => (x & 7) << 3 | z & 7; let colAt = '', colT = 0;
+const one = new Uint8Array(4096 * 4);
+/** столбцы куска — заново: who — какие (места в слое) */
+function scan(k: number, who: ArrayLike<number>) {
+  const c = world.chunks.get(k)!, [cx, cz] = ckXZ(k); if (kinds.length < world.pal.length) learn(); let top = world.min - 1; for (const y of c.layers.keys()) if (y > top) top = y;
+  profile(top, world.min, y => c.layers.get(y), y => copy.layer(cx, cz, y), copy.has(cx, cz), kinds, one, who);
+  const p = new Uint32Array(cols.buffer), q = new Uint32Array(one.buffer), at = (cz & 7) * 64 * CW + (cx & 7) * 64; for (let i = 0; i < who.length; i++) p[at + (who[i] >> 6) * CW + (who[i] & 63)] = q[i]; colPut.add(slot(cx, cz));
+}
+const EVERY = Uint16Array.from({ length: 4096 }, (_, i) => i);
+/** в этих кусках сменился свет: тень под навесами — заново, когда свет уляжется (0,6 с тишины, но не дольше 3 с): новой земле он приходит в несколько приёмов. Кусок → когда, крайний срок, какие клетки 16×16 (маска): считаем только их */ const colLate = new Map<number, [number, number, number]>();
 function columns(k: number) {
-  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); const ys = c ? [...c.layers.keys()].sort((a, b) => b - a) : [], floor = new Int16Array(4096).fill(-1), roof = new Int16Array(4096).fill(-1); let left = 4096;
-  if (kinds.length < world.pal.length) learn(); const K = kinds;
-  for (const y of ys) { const l = c!.layers.get(y)!, h = y - world.min + 1; for (let i = 0; i < 4096; i++) { if (floor[i] >= 0) continue; const k = K[l[i]] & 3; if (k === 1) { floor[i] = h; left--; } else if (k === 2 && roof[i] < 0) roof[i] = h; } if (!left) break; }
-  for (let i = 0; i < 4096; i++) { const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4, f = Math.max(0, floor[i]); cols[o] = f & 255; cols[o + 1] = f >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof[i] - f)); }
-  colPut.add(slot(cx, cz));
+  const c = world.chunks.get(k), [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), c ? k : -1); if (c) return scan(k, EVERY);
+  for (let z = 0; z < 64; z++) cols.fill(0, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64) * 4, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64 + 64) * 4); colPut.add(slot(cx, cz));
 }
-/** поменялся блок — пересчитать один столбец, а не 4096 */
-const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>();
-function column(k: number, i: number, top: number) {
-  const [cx, cz] = ckXZ(k), c = world.chunks.get(k); if (!c || owner.get(slot(cx, cz)) !== k) return; let floor = 0, roof = -1;
-  for (let y = top; y >= world.min; y--) { const id = c.layers.get(y)?.[i]; if (!id) continue; if (solid(id)) { floor = y - world.min + 1; break; } if (roof < 0 && dims(id)) roof = y - world.min + 1; }
-  const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4; cols[o] = floor & 255; cols[o + 1] = floor >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof - floor)); colPut.add(slot(cx, cz));
-}
+/** поменялись блоки — пересчитать их столбцы, а не 4096 */
+const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>(), mine = (k: number) => { const [x, z] = ckXZ(k); return world.chunks.has(k) && owner.get(slot(x, z)) === k; };
 early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const [i, [x, y, z]] of hot) if ((todo[i] || fresh.has(i)) && inside(x, y, z)) { if (todo[i]) { todo[i] = 0; left--; } putNow(x, y, z); } hot.clear(); }); // сломал — свет в том же кадре; много сразу — как обычно, понемногу
 /** записать участок картинки столбцов; вся (1 МБ) — только в первый раз */
 function colSend(s: number) {
@@ -91,7 +100,8 @@ function colSend(s: number) {
 function colStep(now: number) { // кусок-два за кадр
   const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
   if (at !== colAt) { colAt = at; for (let x = cx - 4; x < cx + 4; x++) for (let z = cz - 4; z < cz + 4; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
-  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k)) { let top = -Infinity; for (const y of world.chunks.get(k)?.layers.keys() ?? []) if (y > top) top = y; for (const i of s) column(k, i, top); } } colOne.clear();
+  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k) && mine(k)) scan(k, [...s]); } colOne.clear();
+  for (const [k, [t, end, mask]] of colLate) if (now > t || now > end) { colLate.delete(k); if (mine(k) && !colTodo.has(k)) { scan(k, mask === 65535 ? EVERY : cellsOf(mask)); break; } }
   let n = 0; for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - 4 || x >= cx + 4 || z < cz - 4 || z >= cz + 4) continue; columns(k); if (++n > 1) break; }
   if (!colPut.size) return; if (colPut.size > 16 || !(renderer.properties.get(colTex) as any).__webglTexture || (renderer.properties.get(colTex) as any).__version !== colTex.version) { if (now - colT > 200) { colT = now; colTex.needsUpdate = true; colPut.clear(); } } else { for (const s of colPut) colSend(s); colPut.clear(); }
 }
@@ -99,7 +109,8 @@ function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 
 
 world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); if (NW) hot.set(cell(x >> 4, y >> 4, z >> 4), [x >> 4, y >> 4, z >> 4]); } else if (shades(a) !== shades(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); for (let i = 0; i < 64; i++) colPut.add(i); } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
 coreHooks.light = (e: Sent) => {
-  if (!on) return; copy.apply(e); got = true; if (e.all) { if (mid) window(mid, null); return; }
+  if (!on) return; copy.apply(e); got = true; const now = performance.now(); if (e.all) { owner.clear(); colAt = ''; } else for (const [cx, cz, , q] of e.list) { if (q === -2) continue; const k = ck(cx, cz), bit = q < 0 ? 65535 : 1 << q, l = colLate.get(k); if (l) { l[0] = now + 600; l[2] |= bit; } else colLate.set(k, [now + 600, now + 3000, bit]); }
+  if (e.all) { if (mid) window(mid, null); return; }
   for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
 };
 // видеокарта забыла картинки (телефон был в фоне) — окно заново, свет у нас остался
@@ -117,13 +128,13 @@ export const lightNear = (x: number, y: number, z: number) => { const v = lit.li
 export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? left + fresh.size : -1, mb: () => W * W * H * 4 / 1048576, /** отправить те же n ближних коробок ещё раз — сколько стоит сама отправка (deep.ts) */ again(n: number) { if (!tex || !mid) return; for (let i = 0; i < n * 3; i += 3) { const x = mid[0] + order[i], y = mid[1] + order[i + 1], z = mid[2] + order[i + 2]; front!.blank[cell(x, y, z)] = 0; putNow(x, y, z); } }, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
 frameHooks.push(Object.assign(now => {
   const need = gfx.light !== false && (!!me.w || !!SOLO) || grid.force, dt = Math.min(100, now - last); last = now;
-  if (need !== on) { on = need; got = false; mid = null; todo.fill(0); left = 0; sendLight(on); owner.clear(); colAt = ''; if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [] }); forget(); lit.litT.value = lit.none; } }
-  if (!on || !got || renderer.getContext().isContextLost()) return on;
+  if (need !== on) { on = need; got = false; mid = null; todo.fill(0); left = 0; sendLight(on); owner.clear(); colAt = ''; if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [], bytes: new Uint8Array(0) }); forget(); lit.litT.value = lit.none; } }
+  if (!on || !got || bench.dim || renderer.getContext().isContextLost()) return on;
   colStep(now); const w = Math.max(128, Math.min(256, Math.ceil((2 * (dist() || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
     [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, H, W); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
     tex = front.t; lit.litT.value = tex; lit.litSize.value.set(W, H, W); mid = null; }
-  const eye = grid.force ? controls.target : cam.position, c = [eye.x, eye.y, eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
+  const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   // вдали новое подождёт: в полёте окно едет всё время, и 4 мс каждый кадр — это рывки
   if (left) { const t0 = performance.now(), on1 = lit.litOn.value > 0; for (let i = 0; i < order.length && left; i += 3) { const x = c[0] + order[i], y = c[1] + order[i + 1], z = c[2] + order[i + 2], k = cell(x, y, z); if (!todo[k]) continue; todo[k] = 0; left--; const was = fresh.get(k); if (was?.data) spare.push(was.data); fresh.set(k, take(x, y, z)); grid.boxes++; if (performance.now() - t0 > (!on1 ? 12 : i < 1000 ? 4 : 2)) break; } grid.ms += performance.now() - t0; }
   swap();

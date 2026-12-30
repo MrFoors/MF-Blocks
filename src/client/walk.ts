@@ -8,6 +8,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
+import { rule, saveGfx } from '../render/gfx.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
 import { broken, lefty, own, pinv, spend, toBar, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
@@ -32,7 +33,7 @@ import './ui/stable.ts';
 import { sendPause, asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendLand, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
-import { SOLO, store } from './state.ts';
+import { SOLO, soloPatch, store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
 import { signUse } from './ui/sign.ts';
@@ -207,7 +208,7 @@ export function walkFrame(now: number) {
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
-  const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan((gfx.fov ?? 70) / 2 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
   fireOverlay(walker.fire > 0); wallOverlay(nap.side ? undefined : walker.blinds(v.x, v.y, v.z));
   lifeHud(); napFrame(guiS());
@@ -252,14 +253,14 @@ function lifeHud() {
   const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : walker!.frost >= 140 ? 3 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : walker!.frost >= 140 ? 'frozen_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
-  let h = ''; const ar = Math.floor(armorOf(pinv.items)[0]);
+  let h = ''; const hard = SOLO?.hard ? 'hardcore_' : '', ar = Math.floor(armorOf(pinv.items)[0]);
   if (ar > 0) for (let i = 0; i < 10; i++) h += img(spr('armor_' + (i * 2 + 1 < ar ? 'full' : i * 2 + 1 === ar ? 'half' : 'empty')), i * 8, -27 - (rows - 1) * rowH); // Hud.extractArmor
   for (let i = full + Math.ceil(gold / 2) - 1; i >= 0; i--) {
     const x = i % 10 * 8, g = i * 2 - full * 2; let y = -17 - Math.floor(i / 10) * rowH; if (hp + gold <= 4) y += r() % 2; if (i < full && i === wave) y -= 2;
-    h += img(spr('heart/container' + (blink ? '_blinking' : '')), x, y);
-    if (g >= 0 && g < gold) h += img(spr('heart/' + (sick === 'withered_' ? sick : 'absorbing_') + (g + 1 === gold ? 'half' : 'full')), x, y);
-    if (blink && i * 2 < shownHp) h += img(spr('heart/' + sick + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
-    if (i * 2 < hp) h += img(spr('heart/' + sick + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
+    h += img(spr('heart/container' + (SOLO?.hard ? '_hardcore' : '') + (blink ? '_blinking' : '')), x, y);
+    if (g >= 0 && g < gold) h += img(spr('heart/' + (sick === 'withered_' ? sick : 'absorbing_') + hard + (g + 1 === gold ? 'half' : 'full')), x, y);
+    if (blink && i * 2 < shownHp) h += img(spr('heart/' + sick + hard + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
+    if (i * 2 < hp) h += img(spr('heart/' + sick + hard + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
   }
   for (let i = 0; i < 10; i++) { const x = 182 - i * 8 - 9, y = -17 + (L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? r() % 3 - 1 : 0); h += img(spr('food_empty' + hun), x, y); if (i * 2 + 1 < L.food) h += img(spr('food_full' + hun), x, y); else if (i * 2 + 1 === L.food) h += img(spr('food_half' + hun), x, y); } // насыщение кончилось — окорочка дрожат
   h += `<div class="xpB" style="width:182px;background-image:url(${spr('experience_bar_background')})"></div><div class="xpB" style="width:${Math.floor(L.xp * 183)}px;background-image:url(${spr('experience_bar_progress')})"></div>` + (L.lvl ? `<div class="xpL">${L.lvl}</div>` : ''); // ExperienceBar
@@ -281,7 +282,7 @@ let prevMode: Mode | null = null, gmSel: Mode | null = null;
 const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true; $('walkUI').append(gmEl);
 /** новая жизнь: удары — через броню */
 /** надетая броня */ const suit = () => pinv.items.slice(36, 40);
-const newLife = () => { const l = new Life(); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.ward = (src, dmg) => warded(suit(), src, dmg); l.diff = diff(); l.relic = () => { const i = [st.slot, OFFHAND].find(i => pinv.items[i]?.id === 'minecraft:totem_of_undying'); if (i === undefined) return false; pinv.shrink(i, 1); toBar(); showItem('totem_of_undying'); sound('item.totem.use', 1, 1); navigator.vibrate?.(60); totemFx(() => { const w = walker; return w && { x: w.x + .5, y: w.y + .5, z: w.z + .5, w: .6, h: 1.8 }; }); return true; }; l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
+const newLife = () => { const l = new Life(); l.rule = id => !!rule(id); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.ward = (src, dmg) => warded(suit(), src, dmg); l.diff = diff(); l.relic = () => { const i = [st.slot, OFFHAND].find(i => pinv.items[i]?.id === 'minecraft:totem_of_undying'); if (i === undefined) return false; pinv.shrink(i, 1); toBar(); showItem('totem_of_undying'); sound('item.totem.use', 1, 1); navigator.vibrate?.(60); totemFx(() => { const w = walker; return w && { x: w.x + .5, y: w.y + .5, z: w.z + .5, w: .6, h: 1.8 }; }); return true; }; l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
 /** DamageEffects: чем ранило — свой звук */
 const HURT: Partial<Record<Src, string>> = { inFire: 'entity.player.hurt_on_fire', campfire: 'entity.player.hurt_on_fire', onFire: 'entity.player.hurt_on_fire', lava: 'entity.player.hurt_on_fire', hotFloor: 'entity.player.hurt_on_fire', drown: 'entity.player.hurt_drown', sweetBerryBush: 'entity.player.hurt_sweet_berry_bush', freeze: 'entity.player.hurt_freeze' };
 const diff = () => (gfx.diff ?? 2) as Difficulty;
@@ -289,14 +290,14 @@ const diff = () => (gfx.diff ?? 2) as Difficulty;
 export const saveLife = () => { const L = walker?.life; if (L) store.set('mfb-life', L.dead ? '' : JSON.stringify(L.save())); };
 const oldLife = () => { const l = newLife(); try { l.load(JSON.parse(store.get('mfb-life') || 'null')); } catch { } return l; };
 addEventListener('pagehide', saveLife); document.addEventListener('visibilitychange', () => document.hidden && saveLife());
-function setMode(m: Mode, say = true) {
+export function setMode(m: Mode, say = true) {
   const w = walker; if (!w) return; const was: Mode = w.life ? 'survival' : 'creative';
   if (say && m !== was) prevMode = was;
-  if (m === 'survival' && !w.life) { w.life = oldLife(); w.mayfly = false; w.flying = false; lastHp = shownHp = Math.ceil(w.life.hp); blinkT = lastHpT = 0; } // в выживании не летают: падаешь; мигание сердец — с нуля (у новой жизни тики с 0, старый срок мигал до его конца)
+  if (m === 'survival' && !w.life) { w.life = oldLife(); if (SOLO?.over) w.life.hp = 0; /* хардкор: жизнь была одна */ w.mayfly = false; w.flying = false; lastHp = shownHp = Math.ceil(w.life.hp); blinkT = lastHpT = 0; } // в выживании не летают: падаешь; мигание сердец — с нуля (у новой жизни тики с 0, старый срок мигал до его конца)
   if (m === 'creative') { saveLife(); w.life = null; w.mayfly = true; deathEl.hidden = true; }
   if (own.survival !== (m === 'survival')) { if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); if (!inv.hidden) closeInv(); own.survival = m === 'survival'; toBar(); } // в выживании предметы тратятся
   lifeKey = '';
-  if (gfx.mode !== m) { gfx.mode = m; store.set('mfb-gfx', JSON.stringify(gfx)); }
+  if (gfx.mode !== m) { gfx.mode = m; saveGfx(); }
   if (say && m !== was) { const n = N(GM.find(g => g[0] === m)![1], m), f = N('commands.gamemode.success.self', ''); toast(f ? f.replace(/%(1\$)?s/, n) : t('gmNow').replace('%', n)); } // строка игры: «режим изменён на …»
 }
 function gmKey() {
@@ -339,24 +340,26 @@ deathEl.addEventListener('pointercancel', () => hot(null));
 deathEl.addEventListener('click', e => { if ((e as PointerEvent).pointerType === 'touch') e.stopPropagation(); }, true); // нажал уже pointerup
 function showDeath(src: Src | null) {
   if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
-  for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it && !charmsOf(it).vanishing_curse) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
-  { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); sendXp([w.x + .5, w.y + .5, w.z + .5], n, true); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
+  const keep = !!rule('keep_inventory'); if (SOLO?.hard) soloPatch({ over: true });
+  if (!keep) for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it && !charmsOf(it).vanishing_curse) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
+  if (!keep) { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); sendXp([w.x + .5, w.y + .5, w.z + .5], n, true); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
+  if (rule('immediate_respawn') && !SOLO?.hard) { deathEl.innerHTML = ''; deathEl.hidden = false; return void respawn(); } // без экрана
   if (document.pointerLockElement) document.exitPointerLock();
   const by = killer && (src === 'mob' || src === 'arrow' || src === 'explosion') ? N('entity.minecraft.' + killer, killer) : '';
   const why = src ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';
   // места — как в игре, в точках интерфейса: заголовок ×2 на 60, причина 85, счёт 100, кнопки 200×20 на высота/4 + 72 и + 96; экран ниже — всё выше, но не налезая
   const S = Math.min(guiS(), innerHeight / 170, innerWidth / 210), H = innerHeight / S, up = Math.max(0, 60 - H / 4), btn = (id: string, y: number, s: string) => `<button id="${id}" style="top:${y}px" disabled>${s}</button>`, top = Math.min(H / 4 + 72, H - 48);
   deathEl.style.setProperty('--s', String(S)); for (const n of ['', '_highlighted', '_disabled']) deathEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
-  deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${N('deathScreen.title', 'You Died!')}</h1><p style="top:${94 - up}px;width:${Math.min(320, innerWidth / S - 8)}px;white-space:normal;transform:translate(-50%,-100%)">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, t('deathExit'))}</div>`;
+  deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${SOLO?.hard ? N('deathScreen.title.hardcore', 'Game over!') : N('deathScreen.title', 'You Died!')}</h1><p style="top:${94 - up}px;width:${Math.min(320, innerWidth / S - 8)}px;white-space:normal;transform:translate(-50%,-100%)">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, SOLO?.hard ? N('deathScreen.spectate', 'Spectate World') : N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, SOLO ? N('deathScreen.titleScreen', t('toTitle')) : t('deathExit'))}</div>`;
   deathEl.hidden = false;
-  setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = false), 1000); // как в игре: кнопки — через 20 тиков
+  setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = !!SOLO?.hard && b.id === 'respawnB'), 1000); // как в игре: кнопки — через 20 тиков
   ($('respawnB') as HTMLButtonElement).onclick = respawn; ($('deathX') as HTMLButtonElement).onclick = exitWalk;
 }
 const respawn = () => { if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
 export const reborn = () => spawnAt(spawn, spawn[3]);
 function spawnAt(p: number[], yaw: number) {
   const w = walker; if (!w) return; if (!w.life?.dead) { w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; return; }
-  w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; w.life = newLife(); w.fire = -20; w.fallDist = 0; w.flying = false;
+  w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; { const old = w.life; w.life = newLife(); if (rule('keep_inventory')) { w.life.lvl = old.lvl; w.life.xp = old.xp; w.life.score = old.score; } } w.fire = -20; w.fallDist = 0; w.flying = false;
   deathEl.hidden = true; lastHp = shownHp = 20; lifeKey = '';
   if (DESK.matches) lockMouse();
 }
@@ -617,7 +620,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
-  if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
+  if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) { if (SOLO?.cmds === false) toast(N('debug.gamemodes.error', '')); else gmKey(); } return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return walker.life?.dead ? exitWalk() : openPause(); }
   if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
