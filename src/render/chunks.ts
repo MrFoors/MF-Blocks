@@ -130,7 +130,7 @@ const more = (a: Uint8Array, n: number, from: number, f: (i: number) => unknown)
 function tables() { if (world.endless) { world.id(WATER); world.id(STONE); } // вода — и для залитых блоков: потоку она нужна в таблице; камень — край, за которым земли ещё нет
   const pal = world.pal, n = pal.length, T = pal.map(s => mc.READY.get(s)), old = tab.T; let from = old.length; if (from > n) from = 0; for (let i = 0; i < from; i++) if (T[i] !== old[i]) { from = 0; break; }
   tab.T = T; if (from === n) return; if (!from) { jobs.forget(); tab.first.clear(); Nm = []; Pp = []; Lk = []; }
-  tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => T[i]?.cube || /^minecraft:(dirt_path|farmland)\b/.test(pal[i])); /* тропинка и грядка ниже блока, но бока между соседними — закрыты, как в игре: раньше они просвечивали линиями по стыкам (заметил пользователь 2026-12-26) */ tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
+  tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => /^minecraft:(dirt_path|farmland)\b/.test(pal[i]) ? 2 : T[i]?.cube); /* тропинка и грядка ниже блока, но бока между соседними — закрыты, как в игре: раньше они просвечивали линиями по стыкам (заметил пользователь 2026-12-26) */ tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
   tab.Hd = more(tab.Hd, n, from, i => tab.O[i] || tab.Lv[i] && T[i]?.cube && T[i].full); // у пака листва бывает и не кубом
   Bk = more(Bk, n, from, i => bakes(T[i]));
   Oc = more(Oc, n, from, i => { const g = pal[i] && gInfo(pal[i]); return g && g.flags & FLAG.occlude && g.occlusion.some((b: number[]) => b[0] <= -.5 && b[1] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[4] >= .5 && b[5] >= .5); });
