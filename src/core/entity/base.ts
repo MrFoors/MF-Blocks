@@ -2,6 +2,7 @@
 // (Entity.move: коробки блоков из игры, сначала Y, потом бо́льшая из X/Z; отскок по данным игры — слизь, кровать), опорный блок
 // (трение, замедление — на нём), блоки, через которые прошла сущность (паутина, рыхлый снег, воронка).
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
+import { CROWD, bodyFast } from './bodyFast.ts';
 import { info, sturdy } from '../world/game.ts';
 import { fluidOf, type Fl } from '../world/fluid.ts';
 import { BLOCK_PHYS, FLUID_BLOCKING, NO_BOUNCE } from '../world/gen/items.ts';
@@ -42,11 +43,12 @@ export type Ent = {
 };
 let SEQ = 0;
 /** где мобы — плотной таблицей x, z: в тесном загоне каждый ищет соседей среди сотен, и читать координаты у самих мобов вчетверо дольше. Место в таблице — e.slot; его обновляет secTouch, а его зовёт всякий, кто двигает сущность */
-export let SPOTS = new Float64Array(1024); export let WHO: Ent[] = [];
-export function seat(l: Ent[]) { WHO = l; if (SPOTS.length < l.length * 2) SPOTS = new Float64Array(l.length * 4); for (let i = 0; i < l.length; i++) { const e = l[i]; e.slot = i; SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; } }
+export let SPOTS: Float64Array = new Float64Array(1024), WIDE: Float64Array = new Float64Array(512); export let WHO: Ent[] = [];
+export function seat(l: Ent[]) { WHO = l; const R = bodyFast(); if (R && l.length <= CROWD) { SPOTS = R.spots; WIDE = R.wide; } else if (SPOTS.length < l.length * 2 || R && SPOTS === R.spots) { SPOTS = new Float64Array(l.length * 4); WIDE = new Float64Array(l.length * 2); }
+  for (let i = 0; i < l.length; i++) { const e = l[i]; e.slot = i; SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; WIDE[i] = e.wide!; } }
 /** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
 export function secTouch(e: Ent) {
-  const i = e.slot; if (i !== undefined && WHO[i] === e) { SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; } else if (e.kind === 'mob') WHO = []; // новый — собрать заново: один пропал, другой появился, а длина списка та же
+  const i = e.slot; if (i !== undefined && WHO[i] === e) { SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; WIDE[i] = e.wide!; } else if (e.kind === 'mob') WHO = []; // новый — собрать заново: один пропал, другой появился, а длина списка та же
   const X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z);
   const n = (((X >> 4) + 2097152) * 4194304 + (Z >> 4) + 2097152) * 1024 + ((Y >> 4) & 1023); if (e.secN === n && e.sec !== undefined) return; e.secN = n;
   const k = (X >> 4) + ',' + (Y >> 4) + ',' + (Z >> 4); if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
