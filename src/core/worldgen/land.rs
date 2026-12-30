@@ -71,15 +71,18 @@ static mut L: Land = Land { x: 0, min: 0, z: 0, h: 0 };
 /** добавку — к плотности: одним разом в конце, от порядка зависит последний знак */
 #[no_mangle] pub unsafe extern "C" fn end() { for i in 0..(L.h * 256) as usize { if SUM[i] != 0. { P[i] += SUM[i]; } } }
 
+use core::arch::wasm32::*;
 // ─── ВОДА (Aquifer) ───
 const STONE: i32 = 0; const AIR: i32 = 1; const WATER: i32 = 2; const LAVA: i32 = 3; const DEEP: i32 = -54; const FLOW: f64 = 1. - 44. / 25.; const FAR: i32 = i32::MAX;
-#[derive(Clone, Copy, PartialEq)] struct Fluid { level: i32, kind: i32 }
+#[derive(Clone, Copy, PartialEq)] pub struct Fluid { level: i32, kind: i32 }
 impl Fluid { #[inline(always)] fn at(self, y: i32) -> i32 { if y < self.level { self.kind } else { AIR } } }
 #[inline(always)] fn near(a: i32, b: i32) -> f64 { 1. - (b as f64 - a as f64) / 25. }
-struct Aquifer { gx: i32, gy: i32, gz: i32, high: i32, sea: i32, group: i32, cx: i32, cz: i32, near: [i32; 12], flat: [i32; 12], up: [i32; 12], wall: f64, flows: bool }
-static mut A: Aquifer = Aquifer { gx: 0, gy: 0, gz: 0, high: 0, sea: 0, group: -1, cx: 0, cz: 0, near: [0; 12], flat: [0; 12], up: [0; 12], wall: f64::NAN, flows: false };
+pub struct Aquifer { gx: i32, gy: i32, gz: i32, high: i32, sea: i32, group: i32, cx: i32, cz: i32, near: [i32; 12], flat: [i32; 12], up: [i32; 12], wall: f64, pub flows: bool, /** у всех двенадцати ячеек вокруг одна жидкость */ one: bool, all: Fluid }
+pub static mut A: Aquifer = Aquifer { gx: 0, gy: 0, gz: 0, high: 0, sea: 0, group: -1, cx: 0, cz: 0, near: [0; 12], flat: [0; 12], up: [0; 12], wall: f64::NAN, flows: false, one: false, all: Fluid { level: 0, kind: 0 } };
 /** новый чанк: gx, gy, gz — первая ячейка, high — выше только воздух и море */
 #[no_mangle] pub unsafe extern "C" fn water(gx: i32, gy: i32, gz: i32, high: i32, sea: i32) { A.gx = gx; A.gy = gy; A.gz = gz; A.high = high; A.sea = sea; A.group = -1; KNOWN.fill(0); }
+/** перегородка — шум: слои в памяти модуля и шаг; слоёв нет — спрашиваем у JS */ static mut WALL: (i32, i32, f64, f64) = (0, 0, 0., 0.);
+#[no_mangle] pub unsafe extern "C" fn barrier(first: i32, n: i32, xz: f64, yy: f64) { WALL = (first, n, xz, yy); }
 #[inline(always)] unsafe fn global(y: i32) -> Fluid { if y < DEEP { Fluid { level: DEEP, kind: LAVA } } else { Fluid { level: A.sea, kind: WATER } } }
 #[inline(always)] unsafe fn fluid(i: i32) -> Fluid { let i = i as usize; if KNOWN[i] < 2 { decide(i as i32); KNOWN[i] = 2; } Fluid { level: LEVEL[i], kind: KIND[i] } }
 /** сколько камня между двумя водоёмами: больше всего — посередине между уровнями */
@@ -87,25 +90,31 @@ unsafe fn pressure(x: i32, y: i32, z: i32, a: Fluid, b: Fluid) -> f64 {
     let (p, q) = (a.at(y), b.at(y)); if p == LAVA && q == WATER || p == WATER && q == LAVA { return 2.; } let gap = (a.level as f64 - b.level as f64).abs(); if gap == 0. { return 0.; }
     let above = y as f64 + 0.5 - 0.5 * (a.level as f64 + b.level as f64); let inside = gap / 2. - above.abs(); let c = if above > 0. { inside } else { 3. + inside };
     let g = if above > 0. { if c > 0. { c / 1.5 } else { c / 2.5 } } else if c > 0. { c / 3. } else { c / 10. };
-    if g < -2. || g > 2. { return 2. * g; } if A.wall.is_nan() { A.wall = wall(x, y, z); } 2. * (A.wall + g)
+    if g < -2. || g > 2. { return 2. * g; } if A.wall.is_nan() { A.wall = if WALL.1 > 0 { dot(WALL.0, WALL.1, x as f64 * WALL.2, y as f64 * WALL.3, z as f64 * WALL.2) as f64 } else { wall(x, y, z) }; } 2. * (A.wall + g)
 }
 /** соседние ячейки — одни и те же у клеток столбика подряд, расстояние по горизонтали — тоже */
 #[cold] unsafe fn gather(g: i32, gx: i32, gy: i32, gz: i32, x: i32, z: i32) {
     if g != A.group { let mut n = 0; for a in 0..=1 { for b in -1..=1 { for c in 0..=1 { let i = ((gy + b) * 3 + gz + c) * 3 + gx + a; if KNOWN[i as usize] == 0 { place(i, gx + a + A.gx, gy + b + A.gy, gz + c + A.gz); KNOWN[i as usize] = 1; } A.near[n] = i; n += 1; } } } A.group = g; }
     A.cx = x; A.cz = z; for n in 0..12 { let o = A.near[n] as usize * 3; let (dx, dz) = (AT[o] - x, AT[o + 2] - z); A.flat[n] = dx * dx + dz * dz; A.up[n] = AT[o + 1]; }
+    A.one = A.near.iter().all(|&i| KNOWN[i as usize] == 2); if A.one { let i = A.near[0] as usize; A.all = Fluid { level: LEVEL[i], kind: KIND[i] }; A.one = A.near.iter().all(|&i| LEVEL[i as usize] == A.all.level && KIND[i as usize] == A.all.kind); }
 }
-unsafe fn cell(x: i32, y: i32, z: i32, density: f64) -> i32 {
+/** наименьшее из двенадцати */
+#[inline(always)] fn least(v: [v128; 3]) -> i32 { let m = i32x4_min(i32x4_min(v[0], v[1]), v[2]); let m = i32x4_min(m, i32x4_shuffle::<2, 3, 0, 1>(m, m)); i32x4_extract_lane::<0>(i32x4_min(m, i32x4_shuffle::<1, 0, 3, 2>(m, m))) }
+#[inline(always)] fn without(v: [v128; 3], k: i32) -> [v128; 3] { let (k, far) = (i32x4_splat(k), i32x4_splat(FAR)); v.map(|a| v128_bitselect(far, a, i32x4_eq(a, k))) }
+pub unsafe fn cell(x: i32, y: i32, z: i32, density: f64) -> i32 {
     A.flows = false; if density > 0. { return STONE; } let all = global(y); if y > A.high { return all.at(y); } if all.at(y) == LAVA { return LAVA; }
     let (gx, gy, gz) = ((x - 5 >> 4) - A.gx, (y + 1).div_euclid(12) - A.gy, (z - 5 >> 4) - A.gz); let g = (gy * 3 + gz) * 3 + gx; if g != A.group || x != A.cx || z != A.cz { gather(g, gx, gy, gz, x, z); }
-    let (mut d1, mut d2, mut d3, mut d4, mut i1, mut i2, mut i3, mut i4) = (FAR, FAR, FAR, FAR, 0, 0, 0, 0);
-    for n in 0..12 { let dy = A.up[n] - y; let q = A.flat[n] + dy * dy; if q > d4 { continue; } let i = A.near[n];
-        if d1 >= q { i4 = i3; i3 = i2; i2 = i1; i1 = i; d4 = d3; d3 = d2; d2 = d1; d1 = q; } else if d2 >= q { i4 = i3; i3 = i2; i2 = i; d4 = d3; d3 = d2; d2 = q; } else if d3 >= q { i4 = i3; i3 = i; d4 = d3; d3 = q; } else { i4 = i; d4 = q; } }
+    if A.one { let here = A.all.at(y); if !(here == WATER && y - 1 < DEEP) { return here; } } // границ рядом нет: ни перегородок, ни течения
+    // ближайшие ячейки: расстояние и номер — одним числом; при равном расстоянии ближе та, что позже
+    let (vy, tag) = (i32x4_splat(y), i32x4(15, 14, 13, 12)); let ups = A.up.as_ptr() as *const v128; let flats = A.flat.as_ptr() as *const v128; let mut far = [tag; 3];
+    for n in 0..3 { let dy = i32x4_sub(v128_load(ups.add(n)), vy); far[n] = v128_or(i32x4_shl(i32x4_add(v128_load(flats.add(n)), i32x4_mul(dy, dy)), 4), i32x4_sub(tag, i32x4_splat(n as i32 * 4))); }
+    let who = |k: i32| A.near[(15 - (k & 15)) as usize]; let k1 = least(far); far = without(far, k1); let k2 = least(far); let (d1, d2) = (k1 >> 4, k2 >> 4); let (i1, i2) = (who(k1), who(k2));
     let s1 = fluid(i1); let n12 = near(d1, d2); let here = s1.at(y);
     if n12 <= 0. { A.flows = n12 >= FLOW && s1 != fluid(i2); return here; }
     if here == WATER && global(y - 1).at(y - 1) == LAVA { A.flows = true; return here; }
     A.wall = f64::NAN; let s2 = fluid(i2); if density + n12 * pressure(x, y, z, s1, s2) > 0. { return STONE; }
-    let s3 = fluid(i3); let (n13, n23) = (near(d1, d3), near(d2, d3)); if n13 > 0. && density + n12 * n13 * pressure(x, y, z, s1, s3) > 0. { return STONE; } if n23 > 0. && density + n12 * n23 * pressure(x, y, z, s2, s3) > 0. { return STONE; }
-    A.flows = s1 != s2 || n23 >= FLOW && s2 != s3 || n13 >= FLOW && s1 != s3 || n13 >= FLOW && near(d1, d4) >= FLOW && s1 != fluid(i4); here
+    far = without(far, k2); let k3 = least(far); let d3 = k3 >> 4; let s3 = fluid(who(k3)); let (n13, n23) = (near(d1, d3), near(d2, d3)); if n13 > 0. && density + n12 * n13 * pressure(x, y, z, s1, s3) > 0. { return STONE; } if n23 > 0. && density + n12 * n23 * pressure(x, y, z, s2, s3) > 0. { return STONE; }
+    A.flows = s1 != s2 || n23 >= FLOW && s2 != s3 || n13 >= FLOW && s1 != s3 || n13 >= FLOW && { let k4 = least(without(far, k3)); near(d1, k4 >> 4) >= FLOW && s1 != fluid(who(k4)) }; here
 }
 /** одна клетка: что в ней, +4 — потечёт */
 #[no_mangle] pub unsafe extern "C" fn one(x: i32, y: i32, z: i32, density: f64) -> i32 { let r = cell(x, y, z, density); r | (A.flows as i32) << 2 }
@@ -128,6 +137,20 @@ static GX: [f32; 16] = [1., -1., 1., -1., 1., -1., 1., -1., 0., 0., 0., 0., 1., 
 #[inline(always)] fn floor(v: f64) -> f64 { core::arch::wasm32::f64x2_extract_lane::<0>(core::arch::wasm32::f64x2_floor(core::arch::wasm32::f64x2_splat(v))) }
 #[inline(always)] fn turn(v: f64) -> f64 { if v >= -16777216. && v < 16777216. { v } else { v - floor(v / 33554432. + 0.5) * 33554432. } }
 #[inline(always)] fn smooth(x: f32) -> f32 { ((x * x) * x) * ((x * ((x * 6.) - 15.)) + 10.) }
+#[inline(always)] unsafe fn four(t: &[f32; 16], i: [i32; 4]) -> v128 { let g = |k: usize| *t.get_unchecked((i[k] & 15) as usize); f32x4(g(0), g(1), g(2), g(3)) }
+/** то же, что dot(), для восьми клеток подряд вверх от y: клетка шума у них обычно одна, и углы её считаются один раз */
+pub unsafe fn eight(first: i32, n: i32, x: f64, y: i32, z: f64, out: &mut [f32; 8]) {
+    *out = [0.; 8];
+    for o in O.get_unchecked(first as usize..(first + n) as usize) {
+        let (x, z) = (turn(x * o.freq) + o.x, turn(z * o.freq) + o.z); let (fx, fz) = (floor(x), floor(z)); let (rx, rz) = ((x - fx) as f32, (z - fz) as f32); let (fx, fz) = (fx as i64 as i32, fz as i64 as i32); let (kx, kz) = (f32x4_splat(smooth(rx)), smooth(rz));
+        let p = |v: i32| *o.p.get_unchecked((v & 255) as usize) as i32; let (x0, x1) = (p(fx), p(fx + 1)); let zz = f32x4(rz, rz, rz - 1., rz - 1.); let (r0, r1) = (f32x4_splat(rx), f32x4_splat(rx - 1.)); let none = f32x4_splat(0.); let (mut a, mut ga, mut b, mut gb, mut was) = (none, none, none, none, i32::MIN);
+        for h in 0..8 { let v = turn((y + h as i32) as f64 * o.freq) + o.y; let fy = floor(v); let u = (v - fy) as f32; let fy = fy as i64 as i32;
+            if fy != was { was = fy; let (q0, q1, q2, q3) = (p(x0 + fy) + fz, p(x0 + fy + 1) + fz, p(x1 + fy) + fz, p(x1 + fy + 1) + fz); let (g, j) = ([p(q0), p(q1), p(q0 + 1), p(q1 + 1)], [p(q2), p(q3), p(q2 + 1), p(q3 + 1)]);
+                a = f32x4_add(f32x4_mul(four(&GX, g), r0), f32x4_mul(four(&GZ, g), zz)); ga = four(&GY, g); b = f32x4_add(f32x4_mul(four(&GX, j), r1), f32x4_mul(four(&GZ, j), zz)); gb = four(&GY, j); }
+            let w = u - 1.; let ky = smooth(u); let yy = f32x4(u, w, u, w); let s = f32x4_add(a, f32x4_mul(ga, yy)); let t = f32x4_add(b, f32x4_mul(gb, yy)); let m = f32x4_add(s, f32x4_mul(kx, f32x4_sub(t, s)));
+            let mix = |k: f32, a: f32, b: f32| a + k * (b - a); let d0 = mix(ky, f32x4_extract_lane::<0>(m), f32x4_extract_lane::<1>(m)); let d1 = mix(ky, f32x4_extract_lane::<2>(m), f32x4_extract_lane::<3>(m)); out[h] += o.amp * mix(kz, d0, d1); }
+    }
+}
 /** слои с first-го, n штук */
 #[no_mangle] pub unsafe extern "C" fn dot(first: i32, n: i32, x: f64, y: f64, z: f64) -> f32 {
     let mut out = 0f32;
@@ -135,8 +158,9 @@ static GX: [f32; 16] = [1., -1., 1., -1., 1., -1., 1., -1., 0., 0., 0., 0., 1., 
         let (x, y, z) = (turn(x * o.freq) + o.x, turn(y * o.freq) + o.y, turn(z * o.freq) + o.z); let (fx, fy, fz) = (floor(x), floor(y), floor(z)); let (rx, u, rz) = ((x - fx) as f32, (y - fy) as f32, (z - fz) as f32);
         let (fx, fy, fz) = (fx as i64 as i32, fy as i64 as i32, fz as i64 as i32); let (rx1, w, rz1, kx, ky, kz) = (rx - 1., u - 1., rz - 1., smooth(rx), smooth(u), smooth(rz));
         let p = |v: i32| *o.p.get_unchecked((v & 255) as usize) as i32; let (x0, x1) = (p(fx), p(fx + 1)); let (q0, q1, q2, q3) = (p(x0 + fy) + fz, p(x0 + fy + 1) + fz, p(x1 + fy) + fz, p(x1 + fy + 1) + fz);
-        let g = |h: i32, a: f32, b: f32, c: f32| { let i = (p(h) & 15) as usize; (GX.get_unchecked(i) * a + GZ.get_unchecked(i) * c) + GY.get_unchecked(i) * b }; let mix = |k: f32, a: f32, b: f32| a + k * (b - a);
-        let d0 = mix(ky, mix(kx, g(q0, rx, u, rz), g(q2, rx1, u, rz)), mix(kx, g(q1, rx, w, rz), g(q3, rx1, w, rz))); let d1 = mix(ky, mix(kx, g(q0 + 1, rx, u, rz1), g(q2 + 1, rx1, u, rz1)), mix(kx, g(q1 + 1, rx, w, rz1), g(q3 + 1, rx1, w, rz1)));
+        let (yy, zz) = (f32x4(u, w, u, w), f32x4(rz, rz, rz1, rz1)); // четыре угла клетки разом, x — от двух сторон
+        let side = |i: [i32; 4], r: f32| f32x4_add(f32x4_add(f32x4_mul(four(&GX, i), f32x4_splat(r)), f32x4_mul(four(&GZ, i), zz)), f32x4_mul(four(&GY, i), yy)); let a = side([p(q0), p(q1), p(q0 + 1), p(q1 + 1)], rx); let b = side([p(q2), p(q3), p(q2 + 1), p(q3 + 1)], rx1);
+        let m = f32x4_add(a, f32x4_mul(f32x4_splat(kx), f32x4_sub(b, a))); let mix = |k: f32, a: f32, b: f32| a + k * (b - a); let d0 = mix(ky, f32x4_extract_lane::<0>(m), f32x4_extract_lane::<1>(m)); let d1 = mix(ky, f32x4_extract_lane::<2>(m), f32x4_extract_lane::<3>(m));
         out += o.amp * mix(kz, d0, d1);
     }
     out

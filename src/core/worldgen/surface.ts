@@ -23,6 +23,8 @@ export async function loadRules(files: Files, root = 'overworld'): Promise<Rules
   read('material_rule', root); while (wait.length) await wait.pop(); return { json, noises: [...noises], parts: [...parts] };
 }
 
+/** «какой верх в этой клетке»; module — чанк ещё лежит в памяти модуля на Rust */ export type Look = ((x: number, y: number, z: number, under: boolean) => number) & { module?: boolean };
+
 export class Surface {
   private d: Density; private spot: Spot; private rules: Rules; private sea: number; private level: any; private bands: string[]; private warm: Record<string, Warm>; private root: any;
   // где сейчас идём
@@ -101,7 +103,7 @@ export class Surface {
   private start(c: Chunk) { this.c = c; this.set = c.around; this.floors = null; this.who = null; this.points.clear(); return this.rule(this.root); }
 
   /** весь чанк. Возвращает «какой верх в этой клетке» — туннелям: под срезанной травой земля снова становится травой (topMaterial). Звать до следующего fill() */
-  build(c: Chunk, stone: string) {
+  build(c: Chunk, stone: string): Look {
     const fast = this.fast(c); if (fast) return fast;
     const run = this.start(c), { pal, ids, min } = c, low = this.low(run, pal), S = pal.id(stone), water = pal.id(M + 'water[level=0]'), liquid = [water, pal.id(M + 'lava[level=0]')], air = (v: number) => v < 2, X = c.cx * 16, Z = c.cz * 16; this.liquid = liquid; this.solo = false; const badlands = this.set.has('eroded_badlands'), ice = this.set.has('frozen_ocean') || this.set.has('deep_frozen_ocean');
     for (let x = X; x < X + 16; x++) for (let z = Z; z < Z + 16; z++) { // порядок столбиков важен: столб бедленда меняет высоту — и уклон у следующего
@@ -123,7 +125,7 @@ export class Surface {
   private ready = new Map<string, Program | null>(); private pal: Chunk['pal'] | null = null; private slots: string[] = []; private loaded: Program | null = null;
   /** то же, что build(), но модулем; null — считать прежним кодом */
   private fast(c: Chunk) {
-    const z = c.zones; if (!R || !z || c.height > 384 || z.names.length > 128 || SPECIAL.some(b => c.around.has(b))) return null; if (this.pal !== c.pal) { this.ready.clear(); this.pal = c.pal; this.loaded = null; }
+    const z = c.zones; if (!R || !z || c.height !== 384 || z.names.length > 128 || SPECIAL.some(b => c.around.has(b))) return null; if (this.pal !== c.pal) { this.ready.clear(); this.pal = c.pal; this.loaded = null; }
     this.c = c; this.set = c.around; this.floors = null; const key = [...this.set].sort().join(); let p = this.ready.get(key); if (p === undefined) this.ready.set(key, p = this.compile(z.names)); if (!p) return null;
     const { T } = R, { min, height, pal } = c, X = c.cx * 16, Z = c.cz * 16, i32 = (t: number, n: number) => new Int32Array(T[t].buffer, T[t].byteOffset, n); if (this.loaded !== p) { T[0].set(p.code); T[1].set(p.masks); this.loaded = p; }
     // общее на весь мир: зёрна, полосы бедленда, где лежат шумы
@@ -131,9 +133,9 @@ export class Surface {
     const floors = this.d.sample(this.level, volume(16, 1, 16, X, 0, Z)), F = i32(5, 256); for (let i = 0; i < 256; i++) F[i] = Math.floor(floors[i]);
     const rows = height >> 2, ids = T[7]; ids.set(z.ids); const veins = p.veins.map(o => this.vein(o)); i32(6, 24).fill(0); veins.forEach((v, k) => v.box && i32(6, 24).set(v.box, k * 6));
     ground.vein = (k, x, y, z) => { this.x = x; this.y = y; this.z = z; return veins[k](); }; ground.cold = (b, x, y, q) => { const w = this.warm[z.names[b]]; return cold(w.t, w.patches, x, y, q, this.sea); };
-    let high = c.ids.length - 1; while (high >= 0 && c.ids[high] < 2) high--; high = (high >> 8) + 1; const water = pal.id(M + 'water[level=0]'), lava = pal.id(M + 'lava[level=0]'); R.IDS.set(c.ids);
-    const n = R.surface(X, min, Z, high, water, lava, rows, z.zoom.seed, p.deep); c.land(R.IDS); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), min + (m >> 8), Z + (m >> 4 & 15)]); }
-    return (x: number, y: number, z: number, under: boolean) => { this.slope(x, z); return R!.solo(x, y, z, +under, this.gx, this.gz); };
+    const water = pal.id(M + 'water[level=0]'), lava = pal.id(M + 'lava[level=0]'); R.IDS.set(c.ids);
+    const n = R.surface(X, min, Z, water, lava, rows, z.zoom.seed, p.deep); c.land(R.IDS); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), min + (m >> 8), Z + (m >> 4 & 15)]); }
+    const look: Look = (x: number, y: number, z: number, under: boolean) => { this.slope(x, z); return R!.solo(x, y, z, +under, this.gx, this.gz); }; look.module = true; return look;
   }
   private seeds: bigint[] = [];
   /** правила — в команды для surface.rs; биомы, которых в чанке нет, выброшены. null — есть шум, который в память модуля не вошёл */
