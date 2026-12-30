@@ -16,6 +16,8 @@ const patch = (s: any, at: string) => { s.uniforms.thinAll = thinAll;
   s.vertexShader = 'uniform float thinAll; varying float vThin;\n' + s.vertexShader.replace('#include <project_vertex>', at + '\n#include <project_vertex>'); // не begin_vertex: у кусков его уже заменила распаковка (texarr.ts)
   s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', NOISE); };
 /** трава, цветы, факелы — в общей сетке куска; стойкость (0…15 — hardy, 15 и у тех, кого не прореживаем) лежит у вершины в старших битах vc.w */
-export const thinDeco = (s: any) => patch(s, `vThin = max(thinAll, clamp((mix(${NEAR}., ${FAR}., (floor(vc.w / 16.) + 1.) / 16.) - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / ${FADE}., 0., 1.));`);
+export const thinDeco = (s: any) => { patch(s, `vThin = max(thinAll, clamp((mix(${NEAR}., ${FAR}., (floor(vc.w / 16.) + 1.) / 16.) - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / ${FADE}., 0., 1.));`);
+  // растаявшее целиком — за дальнюю плоскость: видеокарта отбросит грань до точек. Только глубина, место на экране прежнее: если за границей лишь часть углов, остаток грани не исказится
+  s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\nif (thinAll < .5 && distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition) > ${NEAR}. + ${(FAR - NEAR) / 16}. * (floor(vc.w / 16.) + 1.) + .5) gl_Position.z = 2. * gl_Position.w;`); };
 /** веточки листвы (массив текстур): тают все вместе, полосой перед TWIG */
 export const thinTwig = (s: any) => patch(s, `vThin = clamp((${TWIG}. - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / 12., 0., 1.);`);
