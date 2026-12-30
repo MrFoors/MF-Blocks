@@ -42,7 +42,7 @@ const rest = (b: Brain) => lasting(b, [], {
 /** canParent */
 const parent = (e: Mob) => !e.rider && e.age >= 0 && e.hp >= HP;
 function plan(b: Brain): Plan {
-  const { e } = b, free = () => !refuses(e), bolt = panic(b, 4), go = bolt.go; bolt.go = t => { const m = mindOf(b); if (m.has('hurt') || m.has('panic')) jumpUp(b); return go(t); }; // CamelPanic: вскакивает
+  const { e } = b, free = () => !refuses(e), bolt = panic(b, 4), go = bolt.go; bolt.need = undefined; bolt.go = t => { const m = mindOf(b); if (m.has('hurt') || m.has('panic')) jumpUp(b); return go(t); }; // CamelPanic: вскакивает
   return {
     sensors: [living(b), hurt(b, () => { const w = S(b).blow; return w?.scary ? { at: w.at, who: null } : null; }), tempting(b), adult(b)], needs: {}, day: [[0, 'idle']], first: [['idle', []]],
     acts: [
