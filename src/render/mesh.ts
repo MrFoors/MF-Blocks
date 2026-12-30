@@ -15,7 +15,7 @@ export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * 
 export type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
 /** соединённые текстуры (CTM) — только на странице: правила — функции */
 type Hook = { ctm(q: any, x: number, y: number, z: number, lift: boolean): void, ov(q: any, x: number, y: number, z: number, lift: boolean): void };
-export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number>, /** простая модель (ступенька, забор, бамбук): в общую сетку; 2 — и сверху такая же стоит вплотную */ Bk: Uint8Array };
+export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** за ним ничего не видно: сплошной или листва полным кубом — её прорези закрашены (texarr.ts, leafLayer) */ Hd: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number>, /** простая модель (ступенька, забор, бамбук): в общую сетку; 2 — и сверху такая же стоит вплотную */ Bk: Uint8Array };
 export type Env = Tables & { idAt(x: number, y: number, z: number): number, min: number, /** срез по высоте */ cutY: number, leaves: string, /** цвет по биому: байты — в 3…5 */ rgb(kind: Tint, x: number, y: number, z: number): ArrayLike<number>, info(mat: any, leaf: boolean): Info, stamp(id: number): Stamp, lushOf(t: any): any, water: any, /** течение вниз (level 8…15) */ fall(id: number): boolean, /** рисуется иначе, чем стоит */ bare(x: number, y: number, z: number): number, /** есть ли такие вообще: тогда закрытые блоки смотрим по одному */ moving?(): boolean,
   ctm?: (o: { emit: (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => void, idAt: Env['idAt'], nb: number[], cid: () => number, off: (v: number) => void }) => Hook };
 export type Layers = { x: number, z: number, layers: Map<number, Uint16Array> };
@@ -63,7 +63,7 @@ const deaf = new Uint8Array(256 * SLAB);
 const SOME = new Uint16Array((SLAB + 2) * 16), DEAF = new Uint16Array((SLAB + 2) * 16), KEEP = new Uint16Array((SLAB + 2) * 16);
 /** сборщик клеток; null — в клетке есть то, что умеет только страница */
 export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
-  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk } = env; let leaf = false, cid = 0;
+  const { idAt, T, O, Hd, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk } = env; let leaf = false, cid = 0;
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры и тон
   /** черновики граней — одни на все клетки: в готовое (bySide) они переписываются, а по 64 КБ новой памяти на каждую картинку клетки стоили четверть времени */
   const spare: Pick<G, 'p' | 'u' | 'c' | 'n'>[] = [], rough = (two: boolean): G => { const a = spare.pop(); return a ? { p: a.p, u: a.u, c: a.c, n: a.n, v: 0, two } : { p: new Uint16Array(4096), u: new Uint16Array(2048), c: new Uint8Array(4096), n: new Int8Array(4096), v: 0, two }; };
@@ -163,15 +163,15 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     // Внутри земли не видно почти ничего, и спрашивать у каждого блока шесть соседей долго: блоки строки — битами, закрытых со всех сторон отсеиваем по 16 сразу
     const qx = (q & 3) * 16, qz = (q >> 2) * 16, wx0 = c.x * CH + qx, wz0 = c.z * CH + qz;
     for (let h = 0, o = 0; h < SLAB + 2; h++) { const y = b * SLAB - 1 + h, l = y > env.cutY ? undefined : c.layers.get(y);
-      for (let z = 0; z < 16; z++, o++) { let a = 0, d = 0, k = 0; if (l) for (let x = 0, i = (qz + z) * 64 + qx; x < 16; x++, i++) { const id = l[i]; if (id) { a |= 1 << x; if (O[id]) { d |= 1 << x; if (!C[id] || Ft[id]) k |= 1 << x; } } } SOME[o] = a; DEAF[o] = d; KEEP[o] = k; } }
-    const wide = (y: number, z: number) => { let d = 0; for (let x = 0; x < 16; x++) if (O[idAt(wx0 + x, y, z)]) d |= 1 << x; return d; }, sure = !env.moving?.();
+      for (let z = 0; z < 16; z++, o++) { let a = 0, d = 0, k = 0; if (l) for (let x = 0, i = (qz + z) * 64 + qx; x < 16; x++, i++) { const id = l[i]; if (id) { a |= 1 << x; if (Hd[id]) { d |= 1 << x; if (!C[id] || Ft[id]) k |= 1 << x; } } } SOME[o] = a; DEAF[o] = d; KEEP[o] = k; } }
+    const wide = (y: number, z: number) => { let d = 0; for (let x = 0; x < 16; x++) if (Hd[idAt(wx0 + x, y, z)]) d |= 1 << x; return d; }, sure = !env.moving?.();
   for (let y = b * SLAB; y < b * SLAB + SLAB; y++) {
     const l = c.layers.get(y); if (!l || y > env.cutY) continue;
     const up = y + 1 > env.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
     for (let row = 0, o = (y - b * SLAB + 1) * 16; row < 16; row++, o++) { let todo = SOME[o], s = DEAF[o];
       if (s) { for (let w = s; w; w &= w - 1) dn0++;
         let hid = s & DEAF[o - 16] & DEAF[o + 16] & ~KEEP[o]; if (hid && sure) { hid &= row ? DEAF[o - 1] : wide(y, wz0 - 1); if (hid) hid &= row < 15 ? DEAF[o + 1] : wide(y, wz0 + 16);
-          if (hid & 0x7fff) hid &= s >> 1 | 0x8000; if (hid & 0xfffe) hid &= s << 1 | 1; if (hid & 1 && !O[idAt(wx0 - 1, y, wz0 + row)]) hid &= ~1; if (hid & 0x8000 && !O[idAt(wx0 + 16, y, wz0 + row)]) hid &= 0x7fff; todo &= ~hid; } }
+          if (hid & 0x7fff) hid &= s >> 1 | 0x8000; if (hid & 0xfffe) hid &= s << 1 | 1; if (hid & 1 && !Hd[idAt(wx0 - 1, y, wz0 + row)]) hid &= ~1; if (hid & 0x8000 && !Hd[idAt(wx0 + 16, y, wz0 + row)]) hid &= 0x7fff; todo &= ~hid; } }
     for (; todo; todo &= todo - 1) { const j = row * 16 + 31 - Math.clz32(todo & -todo), i = ids[j];
       const id = l[i]; cid = id; leaf = !!Lv?.[id];
       const lx = i & 63, lz = i >> 6, odd = env.bare(c.x * CH + lx, y, c.z * CH + lz);
@@ -203,7 +203,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi]; if (!hook && (q.ctm || q.ov)) return null; // соединённые текстуры — на странице
         // вода на полу сцены — без низа, как на земле в игре
-        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || crown && Lv![o] || lq && (Ft[o] === lq || Oc[o])) || lq && q.di === 3 && y === env.min) continue; }
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || (crown || O[id]) && Hd[o] || crown && Lv![o] || lq && (Ft[o] === lq || Oc[o])) || lq && q.di === 3 && y === env.min) continue; }
         else if (noDeco) continue; else { into = tw; leaf = false; off = q.n[1] > .999 ? 0 : /* верх тропинки — ровно */ ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? hook.ctm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; leaf = crown; continue; } // внутренняя часть модели — всегда по одной
         if (q.ov) hook.ov(q, x, y, z, lift);
         if (lq && q.n[1] <= 0) q = q.wq ||= { ...q, p: q.p.map((v: number, i: number) => v - q.n[i % 3] * .001) }; // ровная вода: бока и низ — на 0.001 внутрь (как FluidRenderer), не мерцают с соседом
