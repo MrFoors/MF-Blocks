@@ -144,6 +144,7 @@ export type MobView = [number, number, number, number, number, number, number, s
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
 export type MobEnv = {
+  /** правило max_entity_cramming */ cram?: () => number,
   /** порыв ветра */ gale: (e: Mob, x: number, y: number, z: number, r: number) => void,
   /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: (e: Mob) => Bout | null,
   /** живые и игрок (не творческий) в коробке, кроме самого; ломает ли дракон блоки; искра взрыва; дохнул шаром: откуда и куда; облако дыхания; убрать облако; кристалл, что его лечил, разрушен */

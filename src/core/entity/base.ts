@@ -33,18 +33,21 @@ export type Ent = {
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
-  sec?: string, secSeq?: number, /** участок числом; столбец 8×8 — чтобы не складывать строку каждый тик */ secN?: number, col?: number, /** своя коробка относительно места (открытый шалкер) */ hull?: number[],
+  sec?: string, secSeq?: number, /** участок числом — чтобы не складывать строку каждый тик */ secN?: number, /** своя коробка относительно места (открытый шалкер) */ hull?: number[],
   /** сдвиг поршнями за тик pdT по осям (limitPistonMovement) */
   /** noPhysics: застрял в блоке (ItemEntity) — толчки поршня без столкновений */
   noPhys?: boolean
   pd?: number[], pdT?: number,
+  /** место в таблице координат (seat) */ slot?: number,
 };
 let SEQ = 0;
-/** столбец 8×8: по нему ищут соседей */ export const colOf = (X: number, Z: number) => (X >> 3 & 32767) << 15 | Z >> 3 & 32767;
-let COLS = 0; /** сколько раз сущности меняли столбец (и появлялись) */ export const colMoves = () => COLS;
+/** где мобы — плотной таблицей x, z: в тесном загоне каждый ищет соседей среди сотен, и читать координаты у самих мобов вчетверо дольше. Место в таблице — e.slot; его обновляет secTouch, а его зовёт всякий, кто двигает сущность */
+export let SPOTS = new Float64Array(1024); export let WHO: Ent[] = [];
+export function seat(l: Ent[]) { WHO = l; if (SPOTS.length < l.length * 2) SPOTS = new Float64Array(l.length * 4); for (let i = 0; i < l.length; i++) { const e = l[i]; e.slot = i; SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; } }
 /** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
 export function secTouch(e: Ent) {
-  const X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), c = colOf(X, Z); if (e.col !== c) { e.col = c; COLS++; }
+  const i = e.slot; if (i !== undefined && WHO[i] === e) { SPOTS[i * 2] = e.x; SPOTS[i * 2 + 1] = e.z; } else if (e.kind === 'mob') WHO = []; // новый — собрать заново: один пропал, другой появился, а длина списка та же
+  const X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z);
   const n = (((X >> 4) + 2097152) * 4194304 + (Z >> 4) + 2097152) * 1024 + ((Y >> 4) & 1023); if (e.secN === n && e.sec !== undefined) return; e.secN = n;
   const k = (X >> 4) + ',' + (Y >> 4) + ',' + (Z >> 4); if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
 }
@@ -185,8 +188,9 @@ export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: numb
 function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[], hulls: number[][]) {
   const a = box(e), land = r[1] !== m[1] && m[1] < 0, g = land ? a.map((v, i) => i % 3 === 1 ? v + r[1] : v) : a, st = f32(e.step!);
   const z = [g[0] + Math.min(0, m[0]), g[1] - (land ? 0 : f32(1e-5)), g[2] + Math.min(0, m[2]), g[3] + Math.max(0, m[0]), g[4] + st, g[5] + Math.max(0, m[2])], all = boxesNear(get, minY, z, [0, 0, 0]);
-  const cell = (b: number[]) => b[6] + ',' + b[7] + ',' + b[8], near = new Set(all.filter(b => b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7).map(cell)), boxes = [...all.filter(b => near.has(cell(b))), ...hulls];
-  const hs = [...new Set(boxes.flatMap(b => [f32(b[1] - g[1]), f32(b[4] - g[1])]))].filter(h => h >= 0 && h !== f32(r[1]) && h <= st).sort((p, q) => p - q);
+  // блоки, у которых хоть одна коробка задета, — целиком. Коробки одного блока идут подряд. Без строк и множеств: в тесном загоне стены и соседи заставляют пробовать подъём каждый тик каждого моба
+  const boxes: number[][] = []; for (let i = 0, j; i < all.length; i = j) { const c = all[i]; let hit = false; for (j = i; j < all.length; j++) { const b = all[j]; if (b[6] !== c[6] || b[7] !== c[7] || b[8] !== c[8]) break; if (!hit) hit = b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7; } if (hit) for (let k = i; k < j; k++) boxes.push(all[k]); }
+  for (const h of hulls) boxes.push(h); const hs: number[] = [], own = f32(r[1]); for (const b of boxes) for (let k = 1; k < 5; k += 3) { const h = f32(b[k] - g[1]); if (h >= 0 && h !== own && h <= st && !hs.includes(h)) hs.push(h); } hs.sort((p, q) => p - q);
   for (const h of hs) { const c = [...g], o = [0, 0, 0], v = [m[0], h, m[2]], go = (ax: number) => { o[ax] = clip(boxes, c, ax, v[ax]); c[ax] += o[ax]; c[ax + 3] += o[ax]; };
     go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
     if (o[0] * o[0] + o[2] * o[2] > r[0] * r[0] + r[2] * r[2]) return [o[0], o[1] - (a[1] - g[1]), o[2]]; }
