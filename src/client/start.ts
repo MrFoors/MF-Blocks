@@ -52,7 +52,7 @@ export async function start() {
   let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 60000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
-  if (SOLO) { loadStep('data', 1); loadFont().catch(mc.noteErr); } stage = 'world'; try { await loadWorld(done => { clearTimeout(dog); show('land', done, `${t(store.get('mfb-made') ? 'soloLoad' : 'soloGen')} ${Math.round(done * 100)}%`); }); } catch (err) { console.error(err); if (SOLO) { clearTimeout(dog); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; } } loadCam(); if (world.endless) lookHome();
+  if (SOLO) { loadStep('data', 1); loadFont().catch(mc.noteErr); } stage = 'world'; try { await loadWorld(done => { clearTimeout(dog); show('land', done, `${t(store.get('mfb-made') ? 'soloLoad' : 'soloGen')} ${Math.round(done * 100)}%`); }); } catch (err) { console.error(err); if (SOLO) { clearTimeout(dog); const slow = /^(storage|world chunk)$/.test(err?.message); $('loadT').textContent = slow ? t('failDisk') : t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; } } loadCam(); if (world.endless) lookHome();
   stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && (mc.BLOCKS[mc.baseOf(n)] || mc.PALETTE.includes(mc.baseOf(n))) ? n : ''); loadInv(); st.cur = st.hotbar[st.slot]; // и рамки, картины
   // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —

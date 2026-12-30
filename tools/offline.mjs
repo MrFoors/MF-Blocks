@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'; import { readFileSync, readdirSync, wr
 const D = new URL('../dist/', import.meta.url);
 // описания (json) и картинки блоков, предметов, мобов — пачками (core/assets/bundle.ts), здесь остальное: картинки окон и частиц, описания движущихся картинок, шаблоны построек
 const GAME = { assets: /^textures\/(?!(gui\/(realms|title|advancements|presets)|block|item|entity)\/).*\.(png|mcmeta)$|^textures\/(block|item|entity)\/.*mcmeta$|^sounds\.json$/, data: /^structure\// },
-  SOUND = /^sounds\/(?!music\/|records\/|ambient\/(?!weather\/|cave\/|underwater\/))/, out = []; // музыки в игре пока нет, а пластинки — ещё 34 МБ
+  SOUND = /^sounds\/(?!music\/|ambient\/(?!weather\/|cave\/|underwater\/))/, out = []; // музыки и шорохов Незера в игре пока нет; пластинки (34 МБ) — сразу (решил пользователь 2026-12-30)
 for (const l of readFileSync(new URL('../data/game/26.3/files.txt', import.meta.url), 'utf8').split('\n')) { const [b, size, ...p] = l.split(' '), path = p.join(' '); if (!path) continue; const k = GAME[b].test(path) ? b[0] : b === 'assets' && SOUND.test(path) ? 's' : ''; if (k) out.push(`${k} ${size} ${path}`); }
 writeFileSync(new URL('offline.txt', D), out.join('\n'));
 const list = readdirSync(D, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => (f.parentPath + '/' + f.name).replaceAll('\\', '/').split('/dist/').pop().replace(/^\/+/, '')).filter(n => !/^(sw\.js|files\.json|index\.html)$/.test(n)).sort(), h = createHash('sha1');

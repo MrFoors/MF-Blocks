@@ -72,7 +72,7 @@ async function loadWorld0(s: Saved) {
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream, h } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); if (SOLO && cs.some(c => !c)) throw Error('world chunk'); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
     world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z, h }); world.unsaved.clear(); world.bioDirty = false; return; }
-  if (SOLO) throw Error('world index'); // прежний мир с краями: записи нет — хранилище не ответило
+  if (SOLO) throw Error('storage'); // прежний мир с краями: записи нет — хранилище не ответило
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
