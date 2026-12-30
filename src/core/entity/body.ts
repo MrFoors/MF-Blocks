@@ -10,7 +10,8 @@ import { msin, mcos } from '../mth.ts';
 import { EGGS } from '../world/turtleEgg.ts';
 import { fallDamage } from '../world/landing.ts';
 import { slide } from '../world/honey.ts';
-import { SPOTS, WHO, seat, HAS, LADDER, MOVING, aroundOf, box, boxesNear, dims, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, snowproof, type Ent } from './base.ts';
+import { bodyFast } from './bodyFast.ts';
+import { SPOTS, WIDE, WHO, seat, HAS, LADDER, MOVING, aroundOf, box, boxesNear, dims, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, snowproof, type Ent } from './base.ts';
 
 const GRAVITY = .08, D = f32(Math.PI / 180);
 
@@ -159,18 +160,19 @@ export abstract class MobBody {
   /** мобы для поиска соседей; список собирается заново каждый тик и как только кто-то появился или пропал. Таблица координат одна на всех (seat), поэтому чужой список — тоже повод */
   private crowd: Mob[] = []; private crowdT = -1; private crowdN = -1; private big: number[] = [];
   /** мобы, до которых от точки не больше far по x и по z (лишние возможны, пропущенных нет), — в порядке общего списка; огромные — всегда */
-  protected close(x: number, z: number, far: number) {
+  protected close(x: number, z: number, far: number, /** far — без полширины соседа: её добавить каждому свою */ own = false) {
     const { list } = this.env, t = this.env.time();
     if (this.crowdT !== t || this.crowdN !== list.length || WHO !== this.crowd) {
       this.crowdT = t; this.crowdN = list.length; const c: Mob[] = this.crowd = []; this.big = []; for (const o of list) if (o.kind === 'mob') { if (o.wide! > 2.5) this.big.push(c.length); c.push(o as Mob); } seat(c);
     }
-    const out: Mob[] = [], { crowd, big } = this, S = SPOTS, n = crowd.length; let b = 0;
-    for (let i = 0; i < n; i++) { if (big[b] === i) { b++; out.push(crowd[i]); continue; } const dx = S[i * 2] - x, dz = S[i * 2 + 1] - z; if (dx <= far && dx >= -far && dz <= far && dz >= -far) out.push(crowd[i]); } return out;
+    const out: Mob[] = [], { crowd, big } = this, S = SPOTS, W = WIDE, n = crowd.length, R = bodyFast(); let b = 0;
+    if (R && !big.length && R.spots === S) { const k = R.near(x, z, far, own ? 1 : 0, n), o = R.out; for (let i = 0; i < k; i++) out.push(crowd[o[i]]); return out; }
+    for (let i = 0; i < n; i++) { if (big[b] === i) { b++; out.push(crowd[i]); continue; } const dx = S[i * 2] - x, dz = S[i * 2 + 1] - z, f = own ? far + W[i] : far; if (dx <= f && dx >= -f && dz <= f && dz >= -f) out.push(crowd[i]); } return out;
   }
   /** pushEntities → Entity.push: живые расталкивают друг друга (0.05); игрок — тоже */
   protected pushOthers(e: Mob) {
     const m = MOBS[e.type]; if (m.airy || m.ghostly || m.thing) return; // вредину толкают, а сама она — нет
-    const { x: ex, y: ey, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = this.close(ex, ez, e.hull || e.wide! > 2.5 ? 20 : e.wide! + 2.5), n = some.length, hull = !!e.hull;
+    const { x: ex, y: ey, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = e.hull || e.wide! > 2.5 ? this.close(ex, ez, 20) : this.close(ex, ez, e.wide! + .6, true) /* запас — вдруг сосед только что вырос */, n = some.length, hull = !!e.hull;
     const a = box(e), aw = e.wide ?? .3, top = ey + (e.tall ?? 1.8) + .01, near = a[3] - a[0] + 9 /* шире 16 никого нет */; let hits: Ent[] | null = null;
     // Сперва — кого задел (getPushableEntities), потом теснота, потом толчки: толчок меняет только скорости, поэтому список от него не зависит. На ферме стоит сотня мобов вплотную, и каждый смотрит на каждого — заведомо далёких отсеивают два вычитания
     for (let i = 0; i < n + (p ? 1 : 0); i++) { const o = i < n ? some[i] : p!; if (o === e) continue;
