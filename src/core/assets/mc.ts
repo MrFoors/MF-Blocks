@@ -42,10 +42,11 @@ let cbox: Cache | null = null, cver = '', slow = 0, boxOk = false;
 // Хоть раз ответило — значит, живое, просто медленное под нагрузкой (Chrome): не отключаем, иначе ничего не сохраняется
 const slowBox = () => { if (!boxOk && ++slow >= 5) cbox = null; };
 /** мелкие файлы игры одним куском (one.ts). Долго молчит — как у обычного файла: идём дальше без него */
-export let parts: Parts;
+let parts: Parts, songs: Parts;
+export const partsOf = (u: string) => u.includes('/sounds/') ? songs : parts;
 async function openBox(version: string) {
-  const c = await cacheOpen('mfb-' + version); cbox = c; if (cver === version) return; cver = version; const at = (n: number) => `${RAW}${version}-one/${n}`;
-  parts = new Parts(async n => { const r = cbox && await timed(cbox.match(at(n)).then(r => (boxOk = true, r)), 3000, slowBox); return r ? timed(r.arrayBuffer(), 10000, slowBox) : null; }, async (n, b) => { const c = cbox ?? await cacheOpen('mfb-' + version); if (!c) throw Error('хранилище не открылось'); await c.put(at(n), new Response(b)); });
+  const c = await cacheOpen('mfb-' + version); cbox = c; if (cver === version) return; cver = version; const at = (n: string) => `${RAW}${version}-one/${n}`, open = (pre: string, disk = false) => new Parts(async n => { const r = cbox && await timed(cbox.match(at(pre + n)).then(r => (boxOk = true, r)), 3000, slowBox); return r ? timed<ArrayBuffer | Blob>(disk ? r.blob() : r.arrayBuffer(), 10000, slowBox) : null; }, async (n, b) => { const c = cbox ?? await cacheOpen('mfb-' + version); if (!c) throw Error('хранилище не открылось'); await c.put(at(pre + n), new Response(b)); });
+  parts = open(''); songs = open('s', true);
 }
 // счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
@@ -70,7 +71,7 @@ export async function cfetch(u) {
 let hush = 0; // источник просил подождать (429) — ждут все
 /** один файл: из хранилища на устройстве или из сети. Сервер занят или сеть моргнула — ещё четыре раза */
 async function one(u) { u = u.replace('/./', '/'); // «./» — мимо ресурспака (soundIndex)
-  const own = cbox && u.startsWith(RAW) && !u.includes('/sounds/') && await parts.find(u.slice(RAW.length)); if (own) return new Response(own);
+  const own = cbox && u.startsWith(RAW) && await partsOf(u).find(u.slice(RAW.length)); if (own) return new Response(own);
   if (cbox) { // тело читаем тоже с ожиданием не дольше 3 с; не дождались — этот файл из сети. Хранилище НЕ выключаем: под нагрузкой
     // (сотни файлов разом) оно отвечает медленно, и раньше после первого же такого раза отключалось до конца — ничего не сохранялось
     // (иконки, файлы игры), и каждый запуск грузил и рисовал всё заново
