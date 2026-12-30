@@ -11,7 +11,7 @@ type Pos = [number, number, number];
 const ZERO: Pos = [0, 0, 0], bare = (s: string) => s.replace('minecraft:', '');
 /** наборы частей и списки обработчиков — как в файлах игры */
 export type Pools = Record<string, any>;
-export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean, /** насколько ниже поверхности первая часть (start_height) */ drop?: number, /** не от поверхности, а ровно на этой высоте: там встаёт замок с этим именем */ anchor?: { y: number, name: string }, /** или на случайной высоте: от и до */ deep?: [number, number], /** не ближе к дну мира (dimension_padding) */ pad?: number, /** в воде блоки воду не набирают (ignore_waterlogging) */ dry?: boolean, /** постройка, в чьём файле наборы-псевдонимы: какой за ними стоит, решается один раз на постройку (pool_aliases) */ alias?: string };
+export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean, /** насколько ниже поверхности первая часть (start_height) */ drop?: number, /** не от поверхности, а ровно на этой высоте: там встаёт замок с этим именем */ anchor?: { y: number, name: string }, /** или на случайной высоте: от и до */ deep?: [number, number], /** в Незере: ровно на этой высоте, в редакторе — на блок выше земли, как там над морем лавы */ nether?: number, /** не ближе к дну мира (dimension_padding) */ pad?: number, /** в воде блоки воду не набирают (ignore_waterlogging) */ dry?: boolean, /** постройка, в чьём файле наборы-псевдонимы: какой за ними стоит, решается один раз на постройку (pool_aliases) */ alias?: string };
 
 /** часть набора: один шаблон или несколько друг на друге */
 type One = { t: Template, legacy: boolean, rot: Rot, dry?: boolean };
@@ -21,9 +21,10 @@ const NOTHING: Element = { list: [], rigid: true };
 /** правило замены (ProcessorRule): какой блок, что сейчас в мире на его месте → во что */
 const rule = (r: any) => {
   const kind = (o: any) => bare(o.predicate_type), i = r.input_predicate, l = r.location_predicate, name = (s: string | null | undefined) => s?.replace(/\[.*/, '') ?? 'minecraft:air', st = (o: any) => typeof o === 'string' ? state(o) : state(o.Name ?? o.id, o.Properties ?? o.properties), chance = Math.fround(i.probability ?? 1);
-  const whole = kind(i) === 'blockstate_match' ? st(i.block_state) : '', tag = kind(i) === 'tag_match' ? TAGS[bare(i.tag)] : null; if (kind(i) === 'tag_match' && !tag) throw new Error('тег ' + i.tag); if (r.position_predicate || r.block_entity_modifier || !/^(always_true|block_match)$/.test(kind(l))) throw new Error('правило ' + JSON.stringify(r));
-  const mine: Record<string, (s: string, g: GameRandom) => boolean> = { block_match: s => name(s) === i.block, random_block_match: (s, g) => name(s) === i.block && g.float() < chance, blockstate_match: s => state(B.parse(s).name, B.parse(s).props) === whole, tag_match: s => tag!.test(name(s)) }, fits = mine[kind(i)]; if (!fits) throw new Error('правило ' + kind(i));
-  const out = st(r.output_state), to = out.startsWith('minecraft:air') ? null : out; return { ok: (s: string, was: string | undefined, g: GameRandom) => fits(s, g) && (kind(l) === 'always_true' || name(was) === l.block), to };
+  const far = r.position_predicate, whole = kind(i) === 'blockstate_match' ? st(i.block_state) : '', tag = kind(i) === 'tag_match' ? TAGS[bare(i.tag)] : null; if (kind(i) === 'tag_match' && !tag) throw new Error('тег ' + i.tag); if (far && (bare(far.predicate_type) !== 'axis_aligned_linear_pos' || far.axis && far.axis !== 'y') || r.block_entity_modifier || !/^(always_true|block_match)$/.test(kind(l))) throw new Error('правило ' + JSON.stringify(r));
+  const mine: Record<string, (s: string, g: GameRandom) => boolean> = { always_true: () => true, block_match: s => name(s) === i.block, random_block_match: (s, g) => name(s) === i.block && g.float() < chance, blockstate_match: s => state(B.parse(s).name, B.parse(s).props) === whole, tag_match: s => tag!.test(name(s)) }, fits = mine[kind(i)]; if (!fits) throw new Error('правило ' + kind(i));
+  const out = st(r.output_state), to = out.startsWith('minecraft:air') ? null : out; const lo = far?.min_chance ?? 0, hi = far?.max_chance ?? 0, a = far?.min_dist ?? 0, b = far?.max_dist ?? 0, near = (dy: number, g: GameRandom) => { const k = Math.fround((Math.abs(dy) - a) / (b - a)); return g.float() <= Math.fround(Math.fround(lo) + Math.fround(Math.max(0, Math.min(1, k)) * Math.fround(Math.fround(hi) - Math.fround(lo)))); }; // чем выше от первой части, тем чаще дыры (AxisAlignedLinearPosTest)
+  return { ok: (s: string, was: string | undefined, g: GameRandom, dy: number) => fits(s, g) && (kind(l) === 'always_true' || name(was) === l.block) && (!far || near(dy, g)), to };
 };
 /** теги, которые встречаются в правилах */
 const TAGS: Record<string, RegExp> = { doors: /_door$/ };
@@ -36,7 +37,7 @@ function processors(v: any, pools: Pools): Rot {
   const hide = is('capped').map(p => { const [r, more] = p.delegate.rules ?? [], loot = r?.block_entity_modifier; if (more || bare(loot?.type ?? '') !== 'append_loot' || r.input_predicate.tag !== 'minecraft:trail_ruins_replaceable') throw new Error('находки ' + JSON.stringify(p).slice(0, 80)); return { from: 'minecraft:gravel', to: r.output_state, table: bare(loot.loot_table), limit: p.limit }; }); // в теге — один гравий
   if (rot.length + sets.length + hide.length + kept.length !== l.length || rot.some(p => p.of && p.of !== '#minecraft:ancient_city_replaceable') || kept.some(p => p.value !== '#minecraft:features_cannot_replace')) throw new Error('обработчик ' + JSON.stringify(l).slice(0, 80));
   return { ...rot.length && { keep: (x, y, z, s) => rot.every(p => p.of && !WORN.test(s ?? '') || legacyAt(0n, x, y, z).float() <= p.whole) } as Rot, // BlockRotProcessor: блок уцелел
-    ...(sets.length || kept.length) && { turn: (w, s, x, y, z) => { if (kept.length && KEPT.test(w.get(x, y, z) ?? '')) return undefined; for (const set of sets) { if (!s) break; const g = legacyAt(0n, x, w.ry(y), z), r = set.find(q => q.ok(s!, w.get(x, y, z), g)); if (r) s = r.to; } return s; } } as Rot, ...hide.length && { hide } };
+    ...(sets.length || kept.length) && { turn: (w, s, x, y, z) => { if (kept.length && KEPT.test(w.get(x, y, z) ?? '')) return undefined; for (const set of sets) { if (!s) break; const g = legacyAt(0n, x, w.ry(y), z), r = set.find(q => q.ok(s!, w.get(x, y, z), g, y - w.base)); if (r) s = r.to; } return s; } } as Rot, ...hide.length && { hide } };
 }
 class Book {
   private pools: Pools; private t: Record<string, Template>; private seen = new Map<string, { list: Element[], next: string, tall: number }>();
@@ -95,10 +96,10 @@ function aliases(l: any[], g: GameRandom, out = new Map<string, string>()) {
 }
 
 export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first = false): Piece[] => {
-  const low = o.deep && o.deep[0] + rnd.int(o.deep[1] - o.deep[0] + 1), via = o.alias && !first ? aliases(pools[o.alias].pool_aliases, legacyAt(new GameRandom(seed).long(), x, low ?? 0, z)) : null, book = new Book(pools, t, o.dry), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
+  const low = o.nether !== undefined ? land && land.sea === undefined ? undefined : o.nether : o.deep && o.deep[0] + rnd.int(o.deep[1] - o.deep[0] + 1), via = o.alias && !first ? aliases(pools[o.alias].pool_aliases, legacyAt(new GameRandom(seed).long(), x, low ?? 0, z)) : null, book = new Book(pools, t, o.dry), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
   const r = rnd.int(4), heads = book.get(o.start).list, e = heads[rnd.int(heads.length)]; if (e === NOTHING) return [];
   const a = o.anchor, hook = a && locks(e, ZERO, r, rnd).find(l => l.name === a.name); if (a && !hook) return []; if (hook) { x -= hook.p[0]; z -= hook.p[2]; }
-  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = a?.y ?? low ?? top(mx, mz) + (o.drop ?? 0), dy = my - (hook?.p[1] ?? 0) - 1 - flat[1]; // нижний слой — вровень с землёй
+  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = a?.y ?? low ?? top(mx, mz) + (o.drop ?? (o.nether ? 1 : 0)), dy = my - (hook?.p[1] ?? 0) - 1 - flat[1]; // нижний слой — вровень с землёй
   const main = new Part(e, [x, dy, z], r, lift(flat, dy)), out = [main]; main.heart = my; if (first) return out;
   const queue: { p: Part, free: Free, depth: number, place: number }[] = [{ p: main, depth: 0, place: 0, free: { all: [mx - o.reach, Math.max(my - o.reach, (land?.empty ?? 0) + (o.pad ?? 0)), mz - o.reach, mx + o.reach, my + o.reach, mz + o.reach], taken: [main.box] } }];
   while (queue.length) { // важные замки — вперёд, равные — по очереди (SequencedPriorityIterator)
@@ -122,5 +123,6 @@ export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: 
       attach();
     }
   }
+  if (o.nether && land && land.sea === undefined) { const up = land.min - Math.min(...out.map(p => p.box[1])); if (up > 0) for (const p of out) { p.box = lift(p.box, up); p.at[1] += up; } } // в редакторе земля тонкая, а подвалы на три блока ниже — приподнять
   return out;
 };
