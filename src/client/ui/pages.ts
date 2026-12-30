@@ -2,6 +2,7 @@
 // Окна BookEditScreen, BookSignScreen, BookViewScreen: лист 192×192, 14 строк по 114 точек. Правила — core/world/pages.ts. Живёт в слое окон контейнеров (#cont), как табличка (sign.ts).
 // Закрыл как угодно — написанное сохранено (в игре Esc теряет правку; на телефоне «назад» нажимают случайно).
 // ponytail: строки переносит браузер — длинное слово в редком случае ляжет не так, как в игре; ссылки и команды в тексте не нажимаются
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import type { It } from '../../core/player/inventory.ts';
 import { CHARS, PAGES, TITLE, pagesOf, sign, textOf, write } from '../../core/world/pages.ts';
@@ -73,7 +74,7 @@ cbox.addEventListener('click', e => {
 /** на весь экран; клавиатура телефона закрыла низ — крупно, и строка с курсором посередине */
 function layout() {
   const v = visualViewport, vw = v?.width ?? innerWidth, vh = v?.height ?? innerHeight, e = area(), tight = vh < H * 1.4 && (e && document.activeElement === e || open?.signs);
-  let S = Math.min((vw - 12) / W, (vh - 8) / H); if (tight) S = Math.min(1.8, (vw - 12) / W); else S = gfx.gui ? Math.min(gfx.gui, S) : Math.min(S, 5);
+  let S = Math.min((vw - 12) / W, (vh - 8) / H); if (tight) S = Math.min(1.8, (vw - 12) / W); else S = cap(Math.min(S, 5));
   let top = Math.max(4, (vh - H * S) / 2); if (tight) top = Math.max(vh - H * S - 4, Math.min(4, vh / 2 - (open!.signs ? 50 : 32 + caretRow(e!) * 9) * S));
   Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: Math.round((v?.offsetLeft ?? 0) + (vw - W * S) / 2) + 'px', top: Math.round((v?.offsetTop ?? 0) + top) + 'px' });
 }

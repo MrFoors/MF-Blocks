@@ -1,12 +1,12 @@
 // ─── СТОЛ КАРТОГРАФА ─────────────────────────────────────────────────────
 // Окно как в игре (CartographyTableScreen, 176×166): карта, что к ней — и посередине картинка того, что выйдет. Правила — core/player/cartography.ts
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { Cartography } from '../../core/player/cartography.ts';
 import { bare } from '../../core/player/inventory.ts';
 import { world } from '../../editor/edit.ts';
 import { paintChart, view } from '../../render/item/chart.ts';
-import { gfx } from '../../render/scene.ts';
 import { chart, idOf, tidy } from '../charts.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
@@ -28,7 +28,7 @@ function close() { if (!ct) return; clearInterval(timer); ct.close(); ct = null;
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (ct && !world.get(key)?.startsWith('minecraft:cartography_table')) close(); }); // сломали
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 let shown = '';

@@ -1,10 +1,10 @@
 // ─── ТОЧИЛО ──────────────────────────────────────────────────────────────
 // Окно как в игре (GrindstoneScreen, 176×166): две вещи и результат. Правила — core/player/grindstone.ts
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { Grindstone } from '../../core/player/grindstone.ts';
 import { sendXp, world } from '../../editor/edit.ts';
-import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { cbox, cont, guest } from './container.ts';
@@ -24,7 +24,7 @@ function close() { if (!gs) return; gs.close(); gs = null; hideTip(); drawSlots(
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (gs && !world.get(key)?.startsWith('minecraft:grindstone')) close(); }); // сломали
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 function draw() { if (!gs) return; drawSlots(cbox, gs.menu, S); cbox.querySelector<HTMLElement>('#gsErr')!.hidden = !gs.wrong; }

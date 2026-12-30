@@ -1,13 +1,13 @@
 // ─── МАЯК ────────────────────────────────────────────────────────────────
 // Окно как в игре (BeaconScreen, 230×219): слева первый эффект, справа — второй (на полной пирамиде), внизу плата и галочка. Правила — core/world/block/entity/beacon.ts.
 // Живёт в том же слое, что окна контейнеров (#cont)
+import { cap } from './scale.ts';
 import { bes, cellListeners } from '../../core/world/bes.ts';
 import { PAYS, POWERS, fair, isLamp, powers, type Lamp } from '../../core/world/block/entity/beacon.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { boxMenu, type It, type Menu } from '../../core/player/inventory.ts';
 import { sendBeacon, world } from '../../editor/edit.ts';
 import { beamHooks, levelOf } from '../../render/beams.ts';
-import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { cbox, cont, guest } from './container.ts';
@@ -32,7 +32,7 @@ function close() { if (!menu) return; menu.close(pay); menu = null; hideTip(); d
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (menu && !isLamp(world.get(key))) close(); }); beamHooks.change = () => { if (menu) draw(); };
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 /** updateButtons: что доступно на этом уровне и что выбрано */

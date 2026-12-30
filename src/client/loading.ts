@@ -1,5 +1,6 @@
 // Загрузка мира, как в игре (LevelLoadingScreen, 26.3): размытый фон меню, надпись, зелёная полоса и карта чанков, которая заполняется по мере создания земли.
 // Лёгкое — показывается раньше, чем скачано само приложение (main.ts), и ещё в меню, когда мир выбран (title.ts). Редактор грузится по-старому
+import { cap } from './ui/scale.ts';
 import './loading.css';
 import { gfx } from '../render/gfx.ts';
 import { st } from './state.ts';
@@ -14,7 +15,7 @@ const COLOR = ['', /** в очереди */ '#545454', /** создаётся */
 const el = $('load'), bar = $('prog').firstChild as HTMLElement; let lo: HTMLElement, map: HTMLCanvasElement | null = null, note: HTMLElement, seen = new Map<string, number>(), at = [0, 0], far = 0;
 export const mcLoad = { on: false };
 
-export const unit = () => { const D = devicePixelRatio || 1; return Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 180) * D)) / D; };
+export const unit = () => { const D = devicePixelRatio || 1; return Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 180) * D)) / D; };
 const size = () => { const S = unit(), { W, H, x } = frame(S); el.style.setProperty('--s', String(S)); lo.style.cssText = `left:${x}px;width:${W}px;height:${H}px;--y:${Math.floor(H / 2)}px`; };
 /** показать экран загрузки мира */
 export function openLoading() {
