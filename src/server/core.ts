@@ -94,7 +94,7 @@ import { MOST, Raids } from '../core/entity/raid.ts';
 import { Bells } from '../core/world/block/entity/bell.ts';
 import { mindOf } from '../core/entity/ai/mind.ts';
 import { isAngry } from '../core/entity/ai/anger.ts';
-import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
+import { Growth, earthy, sortOf, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { calm, choose, heading, reset, skyOf, turn, type Skies } from '../core/world/skies.ts';
 import { BIOMES } from '../core/world/biomes.ts';
@@ -247,6 +247,7 @@ export class Core {
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1, day);
+    { const k: number[] = []; this.grow.sort = (x, y, z) => { const id = w.idAt(x, y, z); return k[id] ??= sortOf(w.pal[id] || undefined); }; } // палитра только растёт
     this.level = new Level(w);
     this.vibes = new Vibrations((x, y, z) => w.at(x, y, z), () => this.level.time);
     this.level.onChange = (x, y, z, old, now) => { this.reshaped(x, y, z, w.pal[old], w.pal[now]); const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
