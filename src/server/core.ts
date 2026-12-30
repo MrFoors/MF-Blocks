@@ -75,7 +75,8 @@ import { allied, crown } from '../core/entity/monster/illager.ts';
 import { ruleOf } from '../core/world/rules.ts';
 import { aim } from '../core/entity/ai/goal/patrol.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
-import { HAS, MOVING, aroundOf, blind, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
+import { unseen } from '../core/entity/ai/pathFast.ts';
+import { HAS, MOVING, aroundOf, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { fluidOf, Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
@@ -317,7 +318,7 @@ export class Core {
       get: peek, get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
       light: (x, y, z) => { const l = this.light.at(x, y, z); return Math.max((l >> 4) - darken(this.day.t, this.sky()), l & 15); }, // ночью небо светит слабее, до 11 (skyDarken)
       fades: () => !!w.endless || this.fading, lit: day, sky: (x, y, z) => this.light.at(x, y, z) >> 4 >= 15, night: () => dark(this.day.t, this.sky()), day: () => hour(this.day.t), rain: () => !!this.sky(), rainAt: (x, y, z) => this.rainsAt(x, y, z), biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
-      blocked: (a, b) => blind(peek, w.min, a, b),
+      blocked: (a, b) => unseen(peek, w.min, a, b),
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       gale: (e, x, y, z, r) => { this.xp.env.gale!(e, x, y, z, r, 1); },
       veil: () => this.guard?.veil ?? 1, swirl: (e, l) => { const [id] = l[Math.floor(Math.random() * l.length)]; if (Math.random() < (e.fx!.has('invisibility') ? 1 / 15 : 1 / 4)) this.fx.push(['swirl', e.id, EFFECT_COLORS[id] ?? 0]); }, // tickEffects на клиенте

@@ -1,6 +1,6 @@
 // Поиск пути модулем path.rs — тот же до бита, что прежним кодом: случайные миры, мобы вперемешку в разных местах (место в памяти у участков через 128 блоков общее), блоки меняются между поисками
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { World } from '../src/core/world/world.ts'; import { PT, findPath, memo } from '../src/core/entity/ai/path.ts'; import { fastPath, usePath } from '../src/core/entity/ai/pathFast.ts';
+import { World } from '../src/core/world/world.ts'; import { PT, findPath, memo } from '../src/core/entity/ai/path.ts'; import { blind } from '../src/core/entity/base.ts'; import { fastPath, unseen, usePath } from '../src/core/entity/ai/pathFast.ts';
 
 const BLOCKS = ['stone', 'stone', 'stone', 'stone', 'water[level=0]', 'water[level=3]', 'oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]', 'stone_slab[type=bottom,waterlogged=false]', 'rail[shape=north_south,waterlogged=false]', 'oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]', 'iron_door[facing=north,half=lower,hinge=left,open=false,powered=false]', 'lily_pad', 'magma_block', 'honey_block', 'cactus[age=0]', 'fire[age=0,east=false,north=false,south=false,up=false,west=false]', 'lava[level=0]', 'oak_leaves[distance=1,persistent=false,waterlogged=false]', 'oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]', 'powder_snow', 'snow[layers=5]', 'sweet_berry_bush[age=3]', 'cocoa[age=1,facing=north]', 'white_carpet'].map(s => 'minecraft:' + s);
 let seed = 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, int = (n: number) => Math.floor(rnd() * n);
@@ -18,4 +18,12 @@ test('поиск пути на Rust — тот же путь', () => {
       for (const t of goals) { const dice = () => { let v = luck; return { int: (k: number) => (v = v * 16807 % 2147483647) % k }; }; usePath(false); const a = findPath({ ...W, rnd: dice() }, t, reach, len); usePath(true); const b = findPath({ ...W, rnd: dice(), memo: goals.length > 1 ? m : undefined }, t, reach, len);
         assert.equal(line(b), line(a), `мир ${q}, поиск ${i}, ${nav}`); n++; if (a.ok) ok++; if (a.nodes.length > 1) far[nav ?? 'walk'] = (far[nav ?? 'walk'] ?? 0) + 1; if (fastPath({ ...W, malus: undefined }, () => 0, t, reach, len)) took++; } } }
   assert.ok(ok > n / 20, `дошёл ${ok} из ${n}`); for (const k of ['walk', 'amphi', 'fly', 'swim']) assert.ok(far[k] > 100, `${k}: путей ${far[k]}`); assert.ok(took > n / 3, `модуль взялся ${took} раз из ${n}`);
+});
+test('видит ли моб цель на Rust — тот же ответ', () => {
+  let yes = 0, n = 0; usePath(true); for (let q = 0; q < 8; q++) { const w = new World(), fill = [.004, .02, .06, .15][q % 4]; w.min = q % 2 ? -4 : -64;
+    for (const X of [0, 128]) for (let x = -20; x < 20; x++) for (let z = -20; z < 20; z++) for (let y = -4; y < 12; y++) if (rnd() < (y < 0 ? .7 : fill)) w.setId(X + x, y, z, w.id(BLOCKS[int(BLOCKS.length)]));
+    const get = Object.assign((x: number, y: number, z: number) => w.at(x, y, z), { w }); // концы бывают ровно на гранях, а луч — вдоль оси
+    for (let i = 0; i < 4000; i++) { const X = int(2) * 128, c = () => rnd() < .2 ? int(30) - 15 : rnd() < .2 ? int(30) - 14.5 : rnd() * 38 - 19, a = [X + c(), rnd() * 14 - 3, c()], b = rnd() < .1 ? [a[0], a[1] - rnd() * 9, a[2]] : [X + c(), rnd() < .2 ? a[1] : rnd() * 14 - 3, rnd() < .1 ? a[2] : c()]; if (i % 9 === 0) w.setId(X + int(30) - 15, int(8), int(30) - 15, rnd() < .5 ? 0 : w.id(BLOCKS[int(BLOCKS.length)]));
+      const r = unseen(get, w.min, a, b); assert.equal(r, blind(get, w.min, a, b), `мир ${q}, взгляд ${a} → ${b}`); n++; if (r) yes++; } }
+  assert.ok(yes > n / 5 && yes < n * .95, `закрыто ${yes} из ${n}`);
 });
