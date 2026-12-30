@@ -6,6 +6,7 @@ import { softly } from './soft.ts';
 
 /** биомы куска: 16×16 клеток 4×4×4 в слое; names — имена по номерам */ export type Area = { ids: Uint8Array, names: string[], /** число мира — от него зависит, как размыта граница биомов (soft.ts) */ seed?: string };
 export const CH = 64;
+/** номера столбцов куска — черновик для topsOf */ const REST = new Uint16Array(CH * CH);
 export const SLAB = 8; // высота клетки пересборки картинки (клетка — 16×16×SLAB, как секции 16×16×16 в игре)
 export const cellId = (b: number, qx: number, qz: number) => b * 16 + qz * 4 + qx; // b — слой по высоте (y / SLAB), qx, qz — 0…3
 export const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
@@ -143,9 +144,10 @@ export class World {
     }
   }
   /** верхний занятый y столбика; пусто — min − 1 */
-  top(x: number, z: number) { const c = this.chunks.get(ck(x >> 6, z >> 6)); let t = this.min - 1; if (c) for (const [y, l] of c.layers) if (y > t && l[(z & 63) << 6 | (x & 63)]) t = y; return t; }
+  top(x: number, z: number) { const c = this.chunks.get(ck(x >> 6, z >> 6)); let t = this.min - 1; if (!c) return t; const i = (z & 63) << 6 | (x & 63); for (let q = c.a.length - 1; q >= 0; q--) { const l = c.a[q]; if (l && l[i]) return Math.max(t, q - 64); } /* сверху вниз — до первого блока */ for (const [y, l] of c.layers) if (y > t && l[i]) t = y; return t; }
   /** то же сразу для всего куска: слои сверху вниз, пока не найдены все. По столбику — вдвое дороже: слоёв сотни (запись с телефона 2026-12-26) */
-  topsOf(k: number) { const out = new Int16Array(CH * CH).fill(this.min - 1), c = this.chunks.get(k); let left = CH * CH; if (c) for (const y of [...c.layers.keys()].sort((a, b) => b - a)) { const l = c.layers.get(y)!; for (let i = 0; i < l.length; i++) if (l[i] && out[i] < this.min) { out[i] = y; left--; } if (!left) break; } return out; }
+  topsOf(k: number) { const out = new Int16Array(CH * CH).fill(this.min - 1), c = this.chunks.get(k); let left = CH * CH; const rest = REST; for (let i = 0; i < left; i++) rest[i] = i; /* столбцы, где верх ещё не найден: их всё меньше, и слой проходим только по ним */
+    if (c) for (const y of [...c.layers.keys()].sort((a, b) => b - a)) { if (y < this.min) break; const l = c.layers.get(y)!; let n = 0; for (let j = 0; j < left; j++) { const i = rest[j]; if (l[i]) out[i] = y; else rest[n++] = i; } if (!(left = n)) break; } return out; }
   maxY() { let m = this.min; for (const c of this.chunks.values()) for (const y of c.layers.keys()) if (y > m) m = y; return m; }
   // точные границы (exact) или по кускам — быстро на любом размере
   bounds(exact = true): number[] | null {

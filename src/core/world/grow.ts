@@ -63,12 +63,20 @@ export function javaHashOrder<T extends [number, number, number]>(list: T[]): T[
   const idx = (p: T) => { const h = (Math.imul(p[1] + Math.imul(p[2], 31), 31) + p[0]) | 0; return ((h ^ (h >>> 16)) & (cap - 1)) >>> 0; };
   return list.map((p, i) => [p, idx(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
 }
+/** Набор и он же подряд: пропустить тысячу клеток — один шаг, а не тысяча. Порядок — как у набора; подряд — заново, только когда набор поменялся */
+class Row extends Set<string> {
+  private row: string[] | null = null;
+  get all() { return this.row ??= [...this]; }
+  add(k: string) { const n = this.size; super.add(k); if (this.size !== n) this.row = null; return this; }
+  delete(k: string) { const was = super.delete(k); if (was) this.row = null; return was; }
+  clear() { super.clear(); this.row = null; }
+}
 export class Growth {
   /** идёт ли дождь в клетке (Level.isRainingAt) */ rain?: (x: number, y: number, z: number) => boolean;
   speed = 3; // правило игры randomTickSpeed; 0 — растения не растут
   /** накрытый дёрн и открытая земля: где есть чему меняться. Полей бывает на десятки тысяч клеток, поэтому не бросаем жребий каждой, а берём столько случайных, сколько в среднем выпало бы */
   private soil: string[] = []; private inSoil = new Set<string>();
-  private list = new Set<string>(); private changed = new Set<string>();
+  private list = new Row(); private changed = new Set<string>();
   /** низ мира */ min = 0;
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
   /** свет клетки, 0…15: с небом или только от блоков (world/light.ts); нет — ищем сами (тесты без ядра) */ private lit?: Lit;
@@ -119,7 +127,7 @@ export class Growth {
     if (this.soil.length) this.stepSoil(); const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
     // обычная скорость: каждому растению — свой жребий, но бросаем сразу «сколько пропустить» (то же распределение). В новых мирах растений тысячи: перебор с разбором
     // каждого занимал на телефоне 18 мс из 50 (замер пользователя 2026-12-25)
-    let who: Iterable<string>; if (whole || !part) who = [...this.list]; else { const l: string[] = [], q = Math.log(1 - part), gap = () => Math.floor(Math.log(1 - this.rnd()) / q); let skip = gap(); if (skip < this.list.size) for (const k of this.list) { if (skip--) continue; l.push(k); skip = gap(); } who = l; }
+    let who: Iterable<string>; if (whole || !part) who = [...this.list]; else { const l: string[] = [], q = Math.log(1 - part), gap = () => Math.floor(Math.log(1 - this.rnd()) / q); for (let i = gap(); i < this.list.size; i += gap() + 1) l.push(this.list.all[i]); who = l; }
     for (const k of who) {
       const [x, y, z] = P(k), s = this.get(x, y, z); if (this.far?.(x, z)) continue;
       if (!ticks(s)) { this.list.delete(k); continue; }
