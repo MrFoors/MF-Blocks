@@ -22,7 +22,7 @@ jobs:
           mkdir -p run
           echo "eula=true" > run/eula.txt
           # обычный мир: уровень моря 63 и случайное чанков — как у настоящего; число мира одно на все сцены
-          printf 'level-seed=20261225\ngenerate-structures=false\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
+          printf 'level-seed=20261230\ngenerate-structures=false\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/worldgen"; mkdir -p "$D"
           # пишем только сцены, которых нет в main или которые там другие (все сразу — больше 15 минут); все — если менялся сам записыватель или запуск в main
           cd "$GITHUB_WORKSPACE"; git fetch -q --depth=1 origin main; S="$RUNNER_TEMP/scenes"; mkdir -p "$S"
