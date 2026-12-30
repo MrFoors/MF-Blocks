@@ -61,6 +61,7 @@ import './darkness.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
 import '../render/glow.ts';
+import '../render/rain.ts'; // дождь и снег: рисует сам, спрашивать у него некому — без этой строки его нет в игре
 import { aimName, anyMobs, mobView, mobAt, mobSpot, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 
