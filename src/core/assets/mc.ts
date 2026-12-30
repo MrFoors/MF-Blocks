@@ -120,6 +120,7 @@ export const packFile = (id: string, path: string) => PACKS.find(p => p.id === i
 export const packOwner = (path: string) => OWNER.get(path);
 export const loadedPacks = () => PACKS; // включённые паки, как загружены сейчас (порядок — сверху вниз)
 async function loadPacks() {
+  PACKS.length = 0; PACK = null; OWNER = new Map(); packName = packId = ''; // второй раз — когда из меню вошли в мир
   const c = await cacheOpen('mfb-pack'); if (!c) return;
   const old = await timed(c.match(PACK_URL)); // один пак старой версии — в список
   if (old) { const id = old.headers.get('x-id') || 'old', name = decodeURIComponent(old.headers.get('x-name') || 'pack.zip');

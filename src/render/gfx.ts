@@ -6,11 +6,14 @@ export type Gfx = { /** темнота и свет факелов в «Прог�
 export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, even: false, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 if (!['own', 'pack', 'fast'].includes(gfx.leaves)) gfx.leaves = 'own'; // было «вкл» и «рядом»: своя листва — по умолчанию (решено пользователем 2026-12-26)
 // режим и сложность одиночного мира — в списке миров, а общие (mfb-gfx) остаются редактору: сменил режим в одном мире — другие прежние
-const common = { mode: gfx.mode, diff: gfx.diff };
-if (SOLO) {
+let common = { mode: gfx.mode, diff: gfx.diff };
+/** взять у мира его режим, сложность и правила: при запуске и когда вошли в мир из главного меню */
+export function worldGfx() {
+  common = { mode: gfx.mode, diff: gfx.diff }; if (!SOLO) return;
   gfx.mode = SOLO.mode ??= gfx.mode; gfx.diff = SOLO.diff ??= gfx.diff;
   // мир создан, когда правила были в общих настройках: забирает их себе — ничего не должно поменяться
   SOLO.rules ??= changed({ advance_time: gfx.cycle !== false, advance_weather: gfx.turns !== false, random_tick_speed: gfx.grow ?? 3, ...(gfx.fire === false ? { fire_spread_radius_around_player: 0 } : {}) }); SOLO.sky ??= gfx.weather === 'storm' ? 'storm' : gfx.weather ? 'rain' : 'clear';
+  saveGfx();
 }
 /** правило открытого мира; в редакторе — как в игре по умолчанию (у него свои настройки) */
 export const rule = (id: string) => ruleOf(SOLO?.rules, id);
@@ -20,6 +23,6 @@ export function saveGfx() {
   if (!SOLO) return store.set('mfb-gfx', JSON.stringify(gfx));
   store.set('mfb-gfx', JSON.stringify({ ...gfx, ...common })); soloPatch({ mode: gfx.mode, diff: gfx.diff, rules: SOLO.rules, sky: SOLO.sky });
 }
-if (SOLO) saveGfx();
+worldGfx();
 /** на сколько блоков вокруг видно осадки; 0 — выключены */
 export const rainFar = () => gfx.rain ?? (matchMedia('(pointer:coarse)').matches ? 5 : 10);

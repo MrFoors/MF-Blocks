@@ -21,7 +21,7 @@ const KEY = (k: Kind) => 'mfb-had-' + k + '-' + version;
 /** сколько скачано — по записи прошлого раза. Перечитывать хранилище целиком нельзя: у давнего игрока там больше десяти тысяч файлов, и на телефоне экран первого захода вставал ещё до начала (пользователь, 2026-12-29) */
 export async function look(): Promise<Record<Kind, State>> { const l = await load(), one = (k: Kind): State => { const n = Math.min(l[k].length, +(store.get(KEY(k)) || 0)), all = l[k].reduce((a, i) => a + i[1], 0); return { all, files: l[k].length, have: n, got: l[k].slice(0, n).reduce((a, i) => a + i[1], 0) }; }; return { game: one('game'), sound: one('sound') }; }
 /** что качается сейчас */ export const work: { kind: Kind | null, state: State | null, /** не скачалось */ bad: number, /** последняя ошибка */ why: string } = { kind: null, state: null, bad: 0, why: '' };
-let stop = false; export const halt = () => { stop = true; };
+let stop = false, nap = false; /** soon — не насовсем: из меню вошли в мир, там докачаем */ export const halt = (soon = false) => { stop = true; nap = soon; };
 /** скачать недостающее; step — перерисовать ход. Сервер просит подождать (429) — ждём и продолжаем */
 export async function grab(kind: Kind, step: () => void, /** в фоне, пока играют: по три файла, после каждого отдых rest мс, начиная с того места, где остановились */ rest = -1) {
   if (work.kind) return; work.kind = kind; work.bad = 0; work.why = ''; work.state = null; stop = false; let pause = 0, drawn = 0; step(); try {
@@ -45,9 +45,9 @@ export async function site() { try { const r = await (await caches.open('mfb-app
  *  экономия трафика, звуки (69 МБ) ждут, пока её выключат. Остановил кнопкой в настройках — до следующего захода не продолжаем */
 let mine = false, dead = false, pace = 0; const again = () => void later(pace), stopped = () => stop, cut = () => navigator.onLine === false;
 export async function later(rest: number) {
-  if (mine || dead || !fits) return; mine = true; pace = rest; const net = (navigator as any).connection;
+  if (mine || dead || !fits) return; mine = true; nap = false; pace = rest; const net = (navigator as any).connection;
   const dear = () => !!net?.saveData, leave = () => { if (work.kind === 'sound' && dear()) { stop = true; quit = true; } }; let quit = false; net?.addEventListener?.('change', leave);
-  try { for (const k of ['game', 'sound'] as const) { if (k === 'game' ? full() : dear()) continue; if (work.kind || cut()) break; quit = false; await grab(k, () => { }, rest); if (stopped()) { dead = !quit && !cut(); break; } } }
+  try { for (const k of ['game', 'sound'] as const) { if (k === 'game' ? full() : dear()) continue; if (work.kind || cut()) break; quit = false; await grab(k, () => { }, rest); if (stopped()) { dead = !quit && !cut() && !nap; break; } } }
   catch { /* нет списка или хранилища — попробуем в другой раз */ } finally { mine = false; net?.removeEventListener?.('change', leave); }
   if (!dead && (cut() || dear())) { addEventListener('online', again, { once: true }); net?.addEventListener?.('change', again, { once: true }); }
 }

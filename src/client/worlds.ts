@@ -22,8 +22,10 @@ export async function dropWorld(w: SoloWorld) {
 export const going = { on: false };
 /** главное меню ('') , редактор ('?edit'), мир ('?world=…'). Не переходом, а перезагрузкой на новом адресе: страницу, с которой перешли, Chrome целиком держит в памяти на случай «Назад» (bfcache) — вместе с потоками, видеопамятью и миром.
  *  Каждый заход в мир прибавлял по игре: на компьютере после пяти переходов вкладка падала (замер 2026-12-27). Заодно «сторожа» прежнего места (ui/back.ts) уходят из истории. Записать мир — дело того, кто зовёт */
-export async function goTo(query: string) {
-  if (going.on) return; going.on = true; const n = history.state?.mfb;
+export async function goTo(query: string) { if (await moveTo(query)) location.reload(); }
+/** только сменить адрес: записи истории прежнего места снимаются */
+export async function moveTo(query: string) {
+  if (going.on) return false; going.on = true; const n = history.state?.mfb;
   if (n) await new Promise<void>(ok => { addEventListener('popstate', e => { e.stopImmediatePropagation(); ok(); }, { capture: true, once: true }); history.go(-n); setTimeout(ok, 1000); });
-  history.replaceState(null, '', location.pathname + query); location.reload();
+  history.replaceState(null, '', location.pathname + query); return true;
 }

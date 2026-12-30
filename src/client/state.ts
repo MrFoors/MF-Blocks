@@ -11,10 +11,11 @@ export type SoloWorld = { id: string, name: string, seed: string, size: number, 
   /** правила игры — только изменённые (core/world/rules.ts) */ rules?: RuleSet, /** погода, когда сама не меняется */ sky?: 'clear' | 'rain' | 'storm', /** вкладка «Мир» при создании (core/world/opts.ts) */ opts?: WorldOpts };
 export const soloList = (): SoloWorld[] => { try { const l = JSON.parse(ls.get('mfb-worlds')); return Array.isArray(l) ? l : []; } catch { return []; } };
 export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(l));
-/** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже) */
-export const SOLO: SoloWorld | null = (() => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; })();
+/** какой мир открыт — из адреса */ const here = (): SoloWorld | null => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; };
+/** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже). Меняется один раз: из главного меню вошли в мир (openHere) */
+export let SOLO: SoloWorld | null = here();
 const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn', 'mfb-gen']);
-if (SOLO && !SOLO.gen && !ls.get('mfb-made@' + SOLO.id)) { SOLO.gen = 1; soloSave(soloList().map(w => w.id === SOLO!.id ? SOLO! : w)); } // мир с краями так и не создали — будет без краёв
+const bare = () => { if (SOLO && !SOLO.gen && !ls.get('mfb-made@' + SOLO.id)) { SOLO.gen = 1; soloSave(soloList().map(w => w.id === SOLO!.id ? SOLO! : w)); } }; bare(); // мир с краями так и не создали — будет без краёв
 /** поменять что-то у открытого мира и записать */
 export const soloPatch = (p: Partial<SoloWorld>) => { if (!SOLO) return; Object.assign(SOLO, p); soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, ...p } : w)); };
 /** имя записи мира в localStorage */
@@ -25,6 +26,7 @@ OWN.add('mfb-bed'); // точка возрождения (bed.ts)
 OWN.add('mfb-icon'); // картинка мира в списке (ui/solo.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
+const bar = (): string[] => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} if (SOLO) return Array(9).fill(''); return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; };
 export const st = {
   /** пауза: с какого мига (performance.now); 0 — игра идёт */ paused: 0, /** сколько мс всего простояли */ stood: 0, /** при паузе рисовать кадры до этого мига */ redraw: 0,
   stream: null as null | { name: string, y0: number, edited: number[] }, // открыт весь мир Minecraft (editor/stream.ts)
@@ -34,7 +36,7 @@ export const st = {
   tool: 'brush',
   cutY: Infinity,
   rep: false,
-  hotbar: (() => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} if (SOLO) return Array(9).fill(''); return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; })(),
+  hotbar: bar(),
   slot: 0,
   cur: '' as string,
   recent: (() => { try { return JSON.parse(store.get('mfb-recent')) || []; } catch { return []; } })(),
@@ -46,5 +48,7 @@ export const st = {
   brush: (() => { try { return fixBrush(JSON.parse(store.get('mfb-brush'))); } catch { return fixBrush(null); } })() as Brush, // текущая кисть (копия, её крутят в настройках кисти)
 };
 st.cur = st.hotbar[0];
+/** адрес сменился без перезагрузки страницы (title.ts): взять мир и то, что хранится у него */
+export function openHere() { SOLO = here(); bare(); st.hotbar = bar(); st.cur = st.hotbar[0]; }
 /** часы игры на странице: на паузе стоят, после неё не прыгают */
 export const gameNow = () => (st.paused || performance.now()) - st.stood;
