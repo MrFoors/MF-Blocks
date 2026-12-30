@@ -18,7 +18,7 @@ import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
 import { going, moveTo } from './worlds.ts';
 
-const main = document.createElement('div'); main.id = 'main'; main.className = 'raw wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
+const main = document.createElement('div'); main.id = 'main'; main.className = 'wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
 /** меню закрыто: на странице уже мир или редактор */ let gone = false;
 const worlds = savesEl, set = $('set'), home = document.createComment(''); set.before(home); /* настройки у меню и у игры одни — вернём на место */ main.append(bg, face, worlds, set); document.body.append(main);
 const LOGO = logo(), splash = Math.random();
@@ -43,7 +43,7 @@ function draw() {
   main.style.setProperty('--s', String(S)); main.style.setProperty('--f', String(Math.max(1.25, S * .75)));
   skinVars(main);
   const btn = (id: string, x: number, n: number, w: number, text: string) => `<button class="mcB" ${id ? `data-m="${id}"` : 'disabled'} style="left:${x}px;top:${row(n)}px;width:${w}px">${esc(text)}</button>`;
-  const icon = (id: string, i: number, pic: string, text: string) => `<button class="mcB" ${id ? `data-m="${id}"` : 'disabled'} title="${esc(text)}" aria-label="${esc(text)}" style="left:${66 + i * 24}px;top:${row(3)}px;width:20px">${main.classList.contains('raw') ? '' : `<img src="${G('sprites/' + pic)}" alt="">`}</button>`;
+  const icon = (id: string, i: number, pic: string, text: string) => `<button class="mcB" ${id ? `data-m="${id}"` : 'disabled'} title="${esc(text)}" aria-label="${esc(text)}" style="left:${66 + i * 24}px;top:${row(3)}px;width:20px"><img src="${G('sprites/' + pic)}" alt="" onerror="this.remove()"></button>`;
   const lines = t('tiSpl').split('|');
   face.innerHTML = `<div class="ps" style="left:${x + (W / 2 - 100) * S}px"><img class="logo" src="${LOGO}" alt="MF-Blocks" style="top:${ly}px;width:${lw}px"><div class="splash" style="left:${100 + lw / 2 - 34}px;top:${ly + lh + 1}px"><b>${esc(lines[Math.floor(splash * lines.length)])}</b></div>`
     + btn('worlds', 0, 0, 200, N('menu.singleplayer', t('tiOne'))) + btn('edit', 0, 1, 200, t('tiEd')) + btn('', 0, 2, 200, N('menu.multiplayer', t('tiMulti')))
@@ -87,9 +87,9 @@ let click: Promise<string | null> | null = null;
 main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement).closest('button')) return;
   (click ??= mc.soundFile('random/click_stereo').then(b => b && URL.createObjectURL(new Blob([b], { type: 'audio/ogg' })), () => null)).then(u => { if (!u) return; const a = new Audio(u); a.volume = Math.min(1, gfx.vol * .25); a.play().catch(() => {}); }); }, true);
 
-// сразу — пейзаж и логотип; кнопки — когда скачаны их картинки, слова и шрифт: раньше сперва мигали запасные, серые (заметил пользователь 2026-12-29).
-// Сеть не отвечает 8 с — показываем запасные, чтобы меню не осталось пустым
-const ready = () => { if (gone || !main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); first(); };
+// сразу — пейзаж и логотип; кнопки — только с настоящими картинками. Запасных, серых, нет: люди принимали их за поломку (решил пользователь 2026-12-30).
+// Картинки берутся с устройства (public/sw.js); нет их там и нет сети — так и пишем, и пробуем снова
+const ready = () => { if (gone || !main.classList.contains('wait')) return; main.classList.remove('wait'); hold.remove(); draw(); first(); };
 // ─── ПЕРВЫЙ ЗАХОД ────────────────────────────────────────────────────────
 /** скачать файлы игры один раз, с полоской (просил пользователь 2026-12-29): дальше земля, мобы и постройки не ждут интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
 let hid = false;
@@ -101,7 +101,13 @@ function first() {
   grab('game', show).catch(mc.noteErr).then(() => { if (full()) { end(); void later(150); } else { bad = true; show(); } });
 }
 /** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */
-const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().catch(() => { }); };
-theme(); draw(); quickFont(); $('load').hidden = true; setTimeout(ready, 8000);
-mc.loadLight(version, st.lang).then(() => Promise.all([st.dark ? makeDark(PICS) : null, loadFont().catch(mc.noteErr)])).then(() => Promise.all(['widget/button', 'widget/button_highlighted', 'widget/button_disabled', 'friends/friends', 'icon/language', 'icon/accessibility'].map(look)))
-  .catch(mc.noteErr).then(() => { main.classList.remove('raw'); if (main.classList.contains('wait')) ready(); else draw(); });
+const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().then(() => true, () => false); };
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), hold = document.createElement('p'); hold.className = 'hold';
+theme(); draw(); quickFont(); $('load').hidden = true;
+(async () => {
+  let shown = false; const words = mc.loadLight(version, st.lang).then(() => loadFont()).catch(mc.noteErr).then(() => { if (shown) draw(); }), tell = setInterval(() => { hold.textContent = t(navigator.onLine === false ? 'tiNet' : 'tiPics'); if (!hold.parentNode) main.append(hold); }, 1500);
+  await Promise.race([words, sleep(8000)]); // слова и шрифт молчат 8 с — покажем со своими, потом сменим
+  for (;;) { if (st.dark) await Promise.race([makeDark(PICS), sleep(8000)]).catch(mc.noteErr); if (gone) break; const all = await Promise.all(['button', 'button_highlighted', 'button_disabled'].map(n => look('widget/' + n))); if (all.every(Boolean)) break; await Promise.race([sleep(3000), new Promise<void>(r => addEventListener('online', () => r(), { once: true }))]); }
+  clearInterval(tell); await Promise.race([Promise.all(['friends/friends', 'icon/language', 'icon/accessibility'].map(look)), sleep(1500)]); shown = true; ready();
+  for (const n of ['widget/slider', 'widget/slider_highlighted', 'widget/slider_handle', 'widget/slider_handle_highlighted', 'widget/tab', 'widget/tab_selected', 'world_list/join', 'world_list/join_highlighted']) void look(n); // экраны поверх — тоже без догрузки на глазах
+})();

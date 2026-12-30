@@ -12,6 +12,8 @@
 #main #solo { z-index: 1; }
 /* картинки игры ещё скачиваются: видны только пейзаж и логотип */
 #main .ps > :not(.logo), #main footer, #main #sv, #main #set { transition: opacity .25s; } #main.wait .ps > :not(.logo), #main.wait footer, #main.wait #sv, #main.wait #set { opacity: 0; pointer-events: none; }
+/* картинок кнопок нет ни на устройстве, ни в сети */
+#main .hold { position: absolute; inset: auto 24px 22%; margin: 0; font: calc(8px * var(--f, 1.5))/1.4 'MF Minecraft', 'Pixelify Sans', monospace; text-align: center; color: #fff; text-shadow: 1px 1px 2px #000; }
 #main .say { position: absolute; left: -4px; right: -4px; margin: 0; font: 8px/10px 'MF Minecraft', 'Pixelify Sans', monospace; text-align: center; color: #fff; text-shadow: 1px 1px #3f3f3f; }
 /* первый заход: скачиваются файлы игры (offline.ts) */
 #main .got { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: #101418f2; }

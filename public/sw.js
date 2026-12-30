@@ -11,8 +11,15 @@ async function live(url, key, wait) {
   const old = await (await box()).match(key), net = fetch(url, { cache: 'no-cache' }).then(r => { if (r.ok && key !== HOME) save(key, r.clone()).catch(() => {}); return r; }); if (!old) return net; // ошибку (404) не запоминаем вместо рабочей копии
   net.catch(() => {}); return Promise.race([net.then(r => r.ok || r.status === 404 ? r : old, () => old), new Promise(ok => setTimeout(() => ok(old), wait))]);
 }
+/** Картинки окон игры (кнопки, инвентарь, печи…): <img> и CSS просят их у сервера сами, мимо хранилища, куда client/offline.ts их уже скачал. Без сети, или когда сервер ответил «много запросов», пропадала половина (пользователь, 2026-12-30).
+ *  Сперва — хранилище (то же, что у mc.ts), нет там — сеть, и сохраняем */
+const MC = 'https://raw.githubusercontent.com/misode/mcmeta/', wait = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(ok, ms))]);
+async function picture(url) {
+  const c = await wait(caches.open('mfb-' + url.slice(MC.length).split('-assets/')[0]).catch(() => {}), 3000), png = b => new Response(b, { headers: { 'content-type': 'image/png' } }), old = c && await wait(c.match(url).then(r => r?.arrayBuffer()).catch(() => {}), 3000); if (old) return png(old);
+  for (let n = 0; ; n++) { const r = await fetch(url); if ((r.status === 429 || r.status >= 500) && n < 4) { await new Promise(ok => setTimeout(ok, 1000 * 2 ** n)); continue; } if (!r.ok) return r; const b = await r.arrayBuffer(); c?.put(url, new Response(b.slice(0))).catch(() => {}); return png(b); }
+}
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (u.origin !== location.origin || e.request.method !== 'GET' || u.href === LIST) return;
+  const u = new URL(e.request.url); if (e.request.destination === 'image' && u.href.startsWith(MC)) return void e.respondWith(picture(u.href)); if (u.origin !== location.origin || e.request.method !== 'GET' || u.href === LIST) return;
   if (e.request.mode === 'navigate' && (u.origin + u.pathname).replace(/index\.html$/, '') === HOME) e.respondWith(live(HOME, HOME, 5000)); // мир и редактор — та же страница, адрес разбирает она сама
   else if (/\/assets\/[^/]+-[\w-]{8}\.\w+$/.test(u.pathname)) e.respondWith((async () => { const old = await (await box()).match(u.href); if (old) return old; const r = await fetch(e.request.url); save(u.href, r.clone()).catch(() => {}); return r; })()); // в имени — отпечаток содержимого: такой файл не меняется
   else e.respondWith(live(e.request.url, u.href, 5000));
