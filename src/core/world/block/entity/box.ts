@@ -76,7 +76,7 @@ export type Env = {
   /** выстрелил (levelEvent 2000 — дымок), куда */
   shot?: (x: number, y: number, z: number, d: number[]) => void,
   /** раздатчик с TNT: подожжённый TNT в клетке перед ним */
-  spawnTnt?: (x: number, y: number, z: number) => void,
+  spawnTnt?: (x: number, y: number, z: number) => void | false,
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
   spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
   /** раздатчик кидает пузырёк опыта (ProjectileDispenseBehavior) */

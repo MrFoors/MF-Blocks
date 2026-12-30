@@ -1,5 +1,6 @@
 // Поводок (Leashable, LeadItem, LeashFenceKnotEntity): к игроку, к узлу на заборе или к другому мобу. Ближе — идёт следом, дальше 6 блоков поводок тянет, дальше 12 — рвётся.
 // Узел — не сущность: он есть, пока к забору кто-то привязан. ponytail: четыре верёвки к счастливому гасту не нарисованы и не тянут по отдельности — одна
+import { remains } from './mob.ts';
 import { box, dims, f32, friction, onPos, type Ent } from './base.ts';
 import { mcos, msin } from '../mth.ts';
 import { MOBS } from './kinds.ts';
@@ -39,7 +40,7 @@ const same = (c: number[]) => (to: Leash['to']) => Array.isArray(to) && to[0] ==
 /** Leashable.tickLeash — в конце Entity.baseTick */
 export function tug(w: Mobs, e: Mob, b: Brain) {
   const l = e.leash; if (!l) return; const h = holder(w, e), cut = Array.isArray(l.to) && (w.env.time() - (l.at ?? 0)) % 101 === 1 && w.env.time() > (l.at ?? 0) + 1 && !FENCE.test(w.env.get(l.to[0], l.to[1], l.to[2]) ?? ''); // BlockAttachedEntity.tick: узел проверяет забор раз в 101 тик
-  if (!h || cut || e.hp <= 0) { if (h && cut) say(w, h, 'untied'); return untie(w, e, true); }
+  if (!h || cut || e.hp <= 0) { if (h && cut) say(w, h, 'untied'); return untie(w, e, remains(w.env)); }
   const d = gap(mid(box(e)), center(h)), W = f32(e.wide! * 2); b.post = { c: h.cell, r: slack(e) - 1 }; // whenLeashedTo: дальше 5 блоков сам не уходит
   if (d > snap(e)) { say(w, h, 'break'); untie(w, e, true); b.off = MOVE; }
   else if (d > slack(e) - h.w - W && pull(e, l, h, slack(e))) { if (e.vy > -.5 && e.fall > 1) e.fall = 1; MOBS[e.type].pulled?.(w, e, b); }

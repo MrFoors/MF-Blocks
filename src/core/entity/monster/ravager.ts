@@ -1,7 +1,7 @@
 // Разоритель (Ravager): бьёт и отшвыривает, ломает листву на пути; удар приняли на щит — иногда оглушён, а потом ревёт и раскидывает всех вокруг.
 // ponytail: наездников нет
 import { box, f32 } from '../base.ts';
-import { drop, monster, type Kind } from '../mob.ts';
+import { griefs, drop, monster, type Kind } from '../mob.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { march } from '../ai/goal/patrol.ts';
 import { raid } from '../ai/goal/raid.ts';
@@ -29,7 +29,7 @@ export const ravager: Kind = {
   still: (e, b) => e.hp <= 0 || busy(b),
   live: (w, e, b) => {
     if (e.hp <= 0) return; const s = S(b), v = e.speed ?? .3; e.speed = busy(b) ? 0 : v + .1 * ((b.enemy() ? .35 : .3) - v);
-    if (e.hcol) {
+    if (e.hcol && griefs(w.env)) {
       const a = box(e).map((q, i) => Math.floor(q + (i < 3 ? -.2 : .2))); let broke = false;
       for (let x = a[0]; x <= a[3]; x++) for (let y = a[1]; y <= a[4]; y++) for (let z = a[2]; z <= a[5]; z++) if (/_leaves\b/.test(w.env.get(x, y, z) ?? '')) { w.env.destroy(x, y, z); broke = true; }
       if (!broke && e.onGround) e.vy = Math.max(f32(.42), e.vy);

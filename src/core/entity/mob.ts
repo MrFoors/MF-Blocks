@@ -143,8 +143,10 @@ export type MobView = [number, number, number, number, number, number, number, s
 
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
+/** ломают ли мобы мир, роняют ли добычу и остаются ли вещи от подушек, лодок, поводков (mob_griefing, mob_drops, entity_drops) */
+export const griefs = (env: { on?: (rule: string) => boolean }) => env.on?.('mob_griefing') !== false, spills = (env: { on?: (rule: string) => boolean }) => env.on?.('mob_drops') !== false, remains = (env: { on?: (rule: string) => boolean }) => env.on?.('entity_drops') !== false;
 export type MobEnv = {
-  /** правило max_entity_cramming */ cram?: () => number,
+  /** правило max_entity_cramming */ cram?: () => number, /** включено ли правило игры (rules.ts); нет — все по умолчанию */ on?: (rule: string) => boolean,
   /** порыв ветра */ gale: (e: Mob, x: number, y: number, z: number, r: number) => void,
   /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: (e: Mob) => Bout | null,
   /** живые и игрок (не творческий) в коробке, кроме самого; ломает ли дракон блоки; искра взрыва; дохнул шаром: откуда и куда; облако дыхания; убрать облако; кристалл, что его лечил, разрушен */

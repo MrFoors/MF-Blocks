@@ -1,5 +1,6 @@
 // Подушка (Cushion, BlockAttachedEntity): лежит на блоке, на неё садятся. От любого удара, огня, лавы и поршня ломается; без опоры — в течение 5 секунд.
 // Не живая: у нас она среди мобов (thing), как кристалл Края, — так её уже умеют бить, показывать, сохранять и на неё садиться
+import { remains } from '../mob.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { box, boxesNear, f32, nm, type Get } from '../base.ts';
@@ -31,7 +32,7 @@ export function lay(w: Mobs, x: number, y: number, z: number, yaw: number, color
 /** destroyIfInFire и лава в её клетке */
 const burnt = ({ get }: MobEnv, e: Mob) => { const x = Math.floor(e.x), y = Math.floor(e.y), z = Math.floor(e.z), f = fluidOf(get(x, y, z) ?? undefined); for (let j = y; j < e.y + .25; j++) if (/^(soul_)?fire$/.test(nm(get(x, j, z)))) return true; return f?.t === 'lava' && e.y < y + f.a / 9; };
 /** сломалась: предмет — если не творческий игрок; кто сидел — остаётся на месте */
-function crush(env: MobEnv, remove: (e: Mob) => void, e: Mob, rich = false) { if (e.removed) return; if (e.rider) { e.rider = undefined; env.unride([e.x, e.y, e.z]); } env.sound(e, 'entity.cushion.break', 1, 1); remove(e); if (!rich) env.drop(e, 0, (e.skin ?? 'white') + '_cushion', 1); } // ponytail: без крошек шерсти
+function crush(env: MobEnv, remove: (e: Mob) => void, e: Mob, rich = false) { if (e.removed) return; if (e.rider) { e.rider = undefined; env.unride([e.x, e.y, e.z]); } env.sound(e, 'entity.cushion.break', 1, 1); remove(e); if (!rich && remains(env)) env.drop(e, 0, (e.skin ?? 'white') + '_cushion', 1); } // ponytail: без крошек шерсти
 
 /** сдвинул поршень (BlockAttachedEntity.move) — ломается там, где лежала */
 export const shoved = (w: Mobs, e: Mob, x: number, y: number, z: number) => { [e.x, e.y, e.z] = [x, y, z]; crush(w.env, q => w.remove(q), e); };

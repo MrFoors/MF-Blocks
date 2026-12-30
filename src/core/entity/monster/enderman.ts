@@ -1,7 +1,7 @@
 // Эндермен (Enderman): злится от взгляда в глаза, перемещается, носит блоки, боится воды
 import { box, boxesNear, clipBox, dims, f32, nm, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
-import { drop, monster, type Kind } from '../mob.ts';
+import { griefs, drop, monster, type Kind } from '../mob.ts';
 import { JUMP, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { atPlayer, updateAnger } from '../ai/anger.ts';
 import { melee } from '../ai/goal/attack.ts';
@@ -48,7 +48,7 @@ export function grab(b: Brain, x: number, y: number, z: number) {
 export const put = (b: Brain, x: number, y: number, z: number) => { if (b.e.carry && b.env.place(b.e, x, y, z, b.e.carry)) b.e.carry = undefined; };
 /** EndermanLeaveBlockGoal, EndermanTakeBlockGoal */
 function blocks(b: Brain, leave: number, take: number) {
-  const { e, rnd: r } = b, may = () => !!e.carry && r.int(1000) === 0, want = () => !e.carry && r.int(10) === 0;
+  const { e, rnd: r } = b, may = () => griefs(b.env) && !!e.carry && r.int(1000) === 0, want = () => griefs(b.env) && !e.carry && r.int(10) === 0;
   b.goal(leave, 0, { can: may, go: may, tick: () => { const x = Math.floor(e.x - 1 + r.double() * 2), y = Math.floor(e.y + r.double() * 2), z = Math.floor(e.z - 1 + r.double() * 2); put(b, x, y, z); } });
   b.goal(take, 0, { can: want, go: want, tick: () => { const x = Math.floor(e.x - 2 + r.double() * 4), y = Math.floor(e.y + r.double() * 3), z = Math.floor(e.z - 2 + r.double() * 4); grab(b, x, y, z); } });
 }

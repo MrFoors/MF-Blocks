@@ -5,7 +5,7 @@
 import { box, f32, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { CUBES, CUBE_OF, type CubeKind } from '../../world/gen/cubes.ts';
-import { tone, type Blow, type Kind, type Mob } from '../mob.ts';
+import { griefs, tone, type Blow, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { LOOK, state, type Brain } from '../ai/brain.ts';
 import { rub } from '../body.ts';
@@ -14,7 +14,7 @@ import { S as C, cube, go, hops, setSize, sizeOf, split, steer, tick, voice } fr
 
 const S = state(() => ({ /** какой блок внутри был в прошлом тике; его нрав */ had: '', kind: null as CubeKind | null, /** через сколько тиков снова подберёт блок; когда слышно следующий толчок */ rest: 0, quiet: 0, /** где был игрок */ was: null as number[] | null, /** последний удар: сила, кто */ blow: null as { dmg: number, from: number[] } | null }));
 const bare = (id: string) => id.replace('minecraft:', ''), eats = (id: string) => bare(id) in CUBE_OF, inside = (e: Mob) => e.grip ? bare(e.grip.id) : '', say = (b: Brain, what: string, vol = 1, pitch = 1) => b.env.sound(b.e, 'entity.' + what, vol, pitch), D = f32(Math.PI / 180);
-const lit = (e: Mob) => (e.fuse ?? -1) >= 0, ripe = (e: Mob, b: Brain) => !!S(b).kind?.boom && e.hp > 0 && !lit(e);
+const lit = (e: Mob) => (e.fuse ?? -1) >= 0, ripe = (e: Mob, b: Brain) => !!S(b).kind?.boom && b.env.on?.('tnt_explodes') !== false && e.hp > 0 && !lit(e);
 
 /** collectEquipmentChanges: проглотил – цели забыл и катается, вынули – снова прыгает */
 function turn(b: Brain) {
@@ -74,13 +74,13 @@ export const sulfur_cube: Kind = {
   hatch: (w, e) => { setSize(e, 2, sulfur_cube); C(w.brain(e)).dir = w.env.random() * 360; }, grew: (_w, e) => { setSize(e, 2, sulfur_cube); }, child: () => ({}),
   begin: (w, e, b) => { // tick: фитиль, сигнал редстоуна
     if (e.size === undefined || e.age < 0 && e.size > 1) { const hp = e.hp; setSize(e, e.age < 0 ? 1 : 2, sulfur_cube); if (e.age >= 0) e.hp = Math.min(8, hp); }
-    const k = S(b).kind; if (e.fuse! > 0) e.fuse!--; if (k?.boom && e.fuse === 0) { w.remove(e); w.env.explode(e, k.boom[0], e.y + e.tall! * .0625); return true; }
+    const k = S(b).kind; if (e.fuse! > 0) e.fuse!--; if (k?.boom && e.fuse === 0) { w.remove(e); if (w.env.on?.('tnt_explodes') !== false) w.env.explode(e, k.boom[0], e.y + e.tall! * .0625); return true; }
     if (ripe(e, b) && w.env.powered(...b.cell() as [number, number, number])) prime(e, b, false);
   },
   wake: (_w, _e, b) => turn(b), think: b => { const s = S(b); if (s.rest > 0) s.rest--; if (s.quiet > 0) s.quiet--; },
   steer: b => { if (!b.e.grip) jumps(b); }, heads: b => { const { e } = b; if (!e.grip) return undefined; let a = f32(e.rot % 90); if (a >= 45) a = f32(a - 90); if (a < -45) a = f32(a + 90); e.rot = e.head = f32(e.rot - a); return 'still'; },
   bobs: (e, b) => { if (!e.grip || !S(b).kind?.floats) return; const n = (e.water > 0 ? e.water : e.lava) - f32(e.tall!) * .2 + f32(f32(.2) * msin(f32(e.tickCount * f32(.4)))); if (n > 0) e.vy += Math.min(1, n) * f32(.04); }, // travelInFluid
-  live: (w, e, b) => { if (e.hp <= 0 || e.age < 0 || e.grip || S(b).rest > 0) return; const i = w.env.loose(e, 1, 0).find(q => eats((q as Ent & { item: { id: string } }).item.id)); if (i) swallow(e, b, w.env.grab(e, i, 'one')); },
+  live: (w, e, b) => { if (e.hp <= 0 || !griefs(w.env) || e.age < 0 || e.grip || S(b).rest > 0) return; const i = w.env.loose(e, 1, 0).find(q => eats((q as Ent & { item: { id: string } }).item.id)); if (i) swallow(e, b, w.env.grab(e, i, 'one')); },
   tick: (w, e, b) => { tick(w, e, b); shove(w, e, b); },
   bumps: (w, e, o, b) => { if (e.grip && S(b).kind?.hot && e.hp > 0) w.hurt(o, 1, {}); }, kicked: (b, power) => { if (!b.e.grip) return false; const f = S(b).blow?.from; if (f) kick(b, [msin(f32(f[4] * D)), -mcos(f32(f[4] * D))], power); return true; },
   hurt, gone: (w, e, b) => split(w, e, b, () => lit(e) ? 0 : 2), dies: (w, e) => { if (e.grip) w.brain(e).rnd.float(); /* шанс выпасть – всегда */ if (e.grip) w.env.drop(e, 0, bare(e.grip.id), 1); e.grip = undefined; },

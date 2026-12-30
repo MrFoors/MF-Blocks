@@ -1,6 +1,6 @@
 // Зомби (Zombie), кадавр (Husk) и зомби-житель (ZombieVillager). Под водой зомби становится утопленником, кадавр — зомби. ponytail: маленький зомби не ездит на курице
 import { f32, nm } from '../base.ts';
-import { drop, monster, type Kind, type Mob } from '../mob.ts';
+import { griefs, drop, monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { add } from '../npc/gossip.ts';
 import { JOBS, clothesOf } from '../npc/job.ts';
@@ -15,7 +15,7 @@ import { avenge, eggling, player, prey } from '../ai/goal/target.ts';
 /** ZombieAttackTurtleEggGoal (RemoveBlockGoal): видит яйца черепахи в 24 блоках — идёт и топчет: три секунды прыгает на них, и нет всей кладки */
 export function turtleEggs(b: Brain, prio: number) {
   const { e, env, rnd: r } = b, is = (p: number[]) => EGGS.test(env.get(p[0], p[1], p[2]) ?? ''); let t = 0;
-  visit(b, prio, { speed: 1, range: 24, high: 3, near: 1.14, every: 40, again: 10, may: () => true, start: () => { t = 0; }, stop: () => { e.fall = 1; }, at: () => {}, any: env.eggs, fits: (x, y, z) => is([x, y, z]) && !env.get(x, y + 1, z) && !env.get(x, y + 2, z),
+  visit(b, prio, { speed: 1, range: 24, high: 3, near: 1.14, every: 40, again: 10, may: () => true, start: () => { t = 0; }, stop: () => { e.fall = 1; }, at: () => {}, any: () => griefs(env) && env.eggs(), fits: (x, y, z) => is([x, y, z]) && !env.get(x, y + 1, z) && !env.get(x, y + 2, z),
     then: there => {
       if (!there) return; const [x, y, z] = b.cell(), p = [[x, y, z], [x, y - 1, z], [x - 1, y, z], [x + 1, y, z], [x, y, z - 1], [x, y, z + 1], [x, y - 2, z]].find(is); if (!p) return;
       if (t > 0) { e.vy = .3; r.float(); r.float(); r.float(); }

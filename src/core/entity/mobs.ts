@@ -25,7 +25,7 @@ import { turn } from './monster/zombie.ts';
 import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
-import { UNDEAD, tone } from './mob.ts';
+import { griefs, spills, UNDEAD, tone } from './mob.ts';
 import { survives } from '../world/support.ts';
 import { BONES, DRESSED, outfit, spoils, wants } from './equip.ts';
 import { armorOf, hurt as wear } from '../player/gear.ts';
@@ -152,7 +152,7 @@ export class Mobs extends MobBody {
   private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, MOBS[c.type].youth ?? -24000); return c; }
   /** Animal.spawnChildFromBreeding: опыт — раньше детёныша */
   private birth(a: Mob, b: Mob) {
-    const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); this.env.xp(a, this.brain(a).rnd.int(7) + 1, true); if (own) own(this, a, this.brain(a)); else this.child(a, traits);
+    const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); { const n = this.brain(a).rnd.int(7) + 1; if (spills(this.env)) this.env.xp(a, n, true); } if (own) own(this, a, this.brain(a)); else this.child(a, traits);
   }
   /** AgeableMob.aiStep, Animal.aiStep: возраст, любовь, сердечки */
   private grow(e: Mob, r: GameRandom) {
@@ -248,6 +248,7 @@ export class Mobs extends MobBody {
   }
   /** aiStep, pickUpItem: поднял и надел, если лучше; прежнее поднятое — на землю */
   private pick(e: Mob, b: Brain) {
+    if (!griefs(this.env)) return;
     for (const o of this.env.loose(e, 1, 0)) {
       const q = (o as Ent & { item: Item }).item, id = q.id.replace('minecraft:', ''); if (o.removed || (BONES.test(e.type) ? /_spear$/.test(id) : id === 'glow_ink_sac')) continue;
       const tool = e.tool ?? (BONES.test(e.type) ? BOW : undefined), s = wants(q, e.worn, tool, BONES.test(e.type)); if (s === null) continue;
@@ -302,7 +303,7 @@ export class Mobs extends MobBody {
   private burst(e: Mob, r: GameRandom) {
     const { env } = this, [x, y, z] = [e.x, e.y, e.z].map(Math.floor), web = 'minecraft:cobweb';
     if (e.fx!.has('wind_charged')) env.gale(e, e.x, e.y + e.tall! / 2, e.z, f32(3 + f32(r.float() * 2)));
-    if (e.fx!.has('weaving')) { const n = 2 + r.int(2), at = new Map<string, number[]>(); for (let i = 0; i < 15 && at.size < n; i++) { const p = [x - 1 + r.int(3), y - 1 + r.int(3), z - 1 + r.int(3)] as [number, number, number], s = env.get(...p); if (yields(s, 'cobweb') && sturdyTop(env.get(p[0], p[1] - 1, p[2]))) at.set(p.join(), p); } for (const p of at.values()) env.set(p[0], p[1], p[2], web); }
+    if (e.fx!.has('weaving') && griefs(env)) { const n = 2 + r.int(2), at = new Map<string, number[]>(); for (let i = 0; i < 15 && at.size < n; i++) { const p = [x - 1 + r.int(3), y - 1 + r.int(3), z - 1 + r.int(3)] as [number, number, number], s = env.get(...p); if (yields(s, 'cobweb') && sturdyTop(env.get(p[0], p[1] - 1, p[2]))) at.set(p.join(), p); } for (const p of at.values()) env.set(p[0], p[1], p[2], web); }
     if (e.fx!.has('oozing')) for (let n = Math.min(2, 24 - env.list.filter(o => o !== e && (o as Mob).type === 'slime' && Math.abs(o.x - e.x) < 2.5 + e.wide! && Math.abs(o.z - e.z) < 2.5 + e.wide! && o.y < e.y + e.tall! + 2 && o.y + 1 > e.y - 2).length); n > 0; n--) { const rot = this.taped() ?? f32(env.random() * 360), c = this.born('slime', e.x, e.y + .5, e.z); setSize(c, 2, MOBS.slime, this.brain(c), f32(f32(180 * c.head) / f32(Math.PI))); c.rot = rot; c.yaw = c.head; }
   }
   /** заражение: 1 из 10 ударов — выскочат чешуйницы (InfestedMobEffect.onMobHurt) */
@@ -325,7 +326,7 @@ export class Mobs extends MobBody {
   odds(e: Mob, id: string, plain: number) { const g = this.looting ? MOB_LOOT[e.type]?.[id]?.chance : undefined; return g ? g[0] + g[1] * (this.looting - 1) : plain; }
   private loot(e: Mob, by: Blow = {}) {
     this.looting = by.loot ?? 0; if (by.smelt) e.fire ||= 1; // «Заговор огня»: мясо сразу жареное (тег smelts_loot)
-    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100, gain = mine && !e.eaten; if (e.age < 0 && !m.monster) { if (m.pupXp && gain) this.env.xp(e, this.base(e)); return; }
+    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100, gain = mine && !e.eaten && spills(this.env); if (!spills(this.env)) return void m.dies?.(this, e); /* седло и ноша — всё равно */ if (e.age < 0 && !m.monster) { if (m.pupXp && gain) this.env.xp(e, this.base(e)); return; }
     for (const d of m.loot) {
       if (d.player && !mine || d.gear && e.tool || d.chance && R() >= (d.gear ? d.chance + .01 * this.looting : this.odds(e, d.id.split('|')[0], d.chance))) continue; const n0 = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)], n = this.more(e, id, n0);
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);
@@ -347,7 +348,7 @@ export class Mobs extends MobBody {
   /** createWitherRose: погиб от иссушителя (последним из мобов ранил он) — на этом месте роза иссушения, негде — предметом */
   private rose(e: Mob, b: Brain) {
     if (!b.hurtBy || b.hurtBy.id < 0 || this.ai.find(b.hurtBy.id)?.type !== 'wither') return; const [x, y, z] = [e.x, e.y, e.z].map(Math.floor), R = 'minecraft:wither_rose';
-    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y - this.env.minY)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
+    if (griefs(this.env) && !this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y - this.env.minY)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));

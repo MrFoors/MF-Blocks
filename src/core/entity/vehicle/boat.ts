@@ -2,6 +2,7 @@
 // Живых, что задели пустую, сажают сами. Не живые: у нас они среди мобов (thing), как подушка, — их уже умеют бить, показывать, сохранять и на них садиться.
 // Правит игрок: кнопки шлёт клиент, считает ядро (в игре — сам клиент, AbstractBoat.controlBoat)
 // ponytail: поводка у лодок (четыре верёвки) нет; порталов нет
+import { remains } from '../mob.ts';
 import { mcos, msin } from '../../mth.ts';
 import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
@@ -123,7 +124,7 @@ function tick(w: Mobs, e: Mob, b: Brain) {
   for (const p of crewOf(w, e)) { p.tickCount++; p.vx = p.vy = p.vz = 0; w.tick(p); if (!p.removed && p.aboard === e.id) settle(w, e, p); w.sync(p); } // rideTick
 }
 /** сломали: предмет; груз и седоков отпускает gone */
-function wreck(w: Brain['env'], e: Mob, item: boolean) { if (item) w.drop(e, 0, e.type, 1); w.remove(e); w.noise('entity_die', [e.x, e.y, e.z], e); }
+function wreck(w: Brain['env'], e: Mob, item: boolean) { if (item && remains(w)) w.drop(e, 0, e.type, 1); w.remove(e); w.noise('entity_die', [e.x, e.y, e.z], e); }
 
 const boat = (type: string): Kind => ({
   w: W, h: H, eye: H, hp: 1, quiet: 1e9, mute: true, loot: [], xp: 0, speed: 0, step: 0, swims: false, noFall: true, thing: true, silent: true, boat: true, goals: () => {}, still: () => true, seat: seatHeight(type),

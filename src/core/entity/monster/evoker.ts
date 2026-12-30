@@ -2,7 +2,7 @@
 import { entityOrder, f32 } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { info, sturdy } from '../../world/game.ts';
-import { drop, type Kind, type Mob } from '../mob.ts';
+import { griefs, drop, type Kind, type Mob } from '../mob.ts';
 import { LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { atan2 } from '../ai/angles.ts';
 import { march } from '../ai/goal/patrol.ts';
@@ -52,7 +52,7 @@ export const evoker: Kind = {
     spell(b, 5, { act: 1024, time: 40, every: 100, sound: 'attack', can: foe, go: foe, cast: () => fangs(b) });
     spell(b, 6, {
       act: 2048, time: 60, every: 140, warm: 40, sound: 'wololo', go: () => !!s.sheep, over: () => { s.sheep = null; }, cast: () => { const o = s.sheep; if (o && o.hp > 0) env.dye(o, 'red'); },
-      can: () => { if (foe()) return false; const l = entityOrder(env.kin(e, 16, 4, /^sheep$/)).filter(o => o.hp > 0 && o.color === 'blue' && b.far(o) <= 256 && b.see(o)); if (!l.length) return false; s.sheep = l[r.int(l.length)]; return true; },
+      can: () => { if (foe() || !griefs(env)) return false; const l = entityOrder(env.kin(e, 16, 4, /^sheep$/)).filter(o => o.hp > 0 && o.color === 'blue' && b.far(o) <= 256 && b.see(o)); if (!l.length) return false; s.sheep = l[r.int(l.length)]; return true; },
     });
     ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02));
     avenge(b, 1, true, undefined, RAIDER); player(b, 2, undefined, undefined, 150); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/, false);

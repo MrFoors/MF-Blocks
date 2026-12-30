@@ -6,7 +6,7 @@ import { box, f32, moveRelative, nm, secTouch, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { DEG, atan2, wrap } from '../ai/angles.ts';
-import { monster, type Kind, type Mob } from '../mob.ts';
+import { spills, monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 
 /** фаза — номером, как в игре (EnderDragonPhase) */
@@ -204,8 +204,8 @@ function heal(b: Brain) {
 function die(w: Mobs, e: Mob, b: Brain) {
   const s = S(b), { env } = b, all = env.bout?.(e)?.fresh ? 12000 : 500; s.dying++; (e.mem ??= {}).dying = s.dying; if (s.dying === 1) env.sound(e, 'entity.ender_dragon.death', 5, 1);
   if (s.dying >= 180) { b.rnd.float(); b.rnd.float(); b.rnd.float(); } // место большого взрыва
-  if (s.dying > 150 && s.dying % 5 === 0) env.xp(e, Math.floor(f32(all * f32(.08)))); e.y += f32(.1); for (const p of s.parts) p[1] += f32(.1); secTouch(e);
-  if (s.dying >= 200) { env.xp(e, Math.floor(f32(all * f32(.2)))); env.bout?.(e)?.killed(e); env.noise('entity_die', [e.x, e.y, e.z], e); w.remove(e); }
+  if (s.dying > 150 && s.dying % 5 === 0 && spills(env)) env.xp(e, Math.floor(f32(all * f32(.08)))); e.y += f32(.1); for (const p of s.parts) p[1] += f32(.1); secTouch(e);
+  if (s.dying >= 200) { if (spills(env)) env.xp(e, Math.floor(f32(all * f32(.2)))); env.bout?.(e)?.killed(e); env.noise('entity_die', [e.x, e.y, e.z], e); w.remove(e); }
 }
 function begin(w: Mobs, e: Mob, b: Brain) {
   const s = S(b), { env, rnd: r } = b; if (e.mem?.phase !== undefined && s.at < 0) { s.phase = e.mem.phase; s.dying = e.mem.dying ?? 0; s.sat = e.mem.sat ?? 0; } // после загрузки: фаза та же, цель — заново

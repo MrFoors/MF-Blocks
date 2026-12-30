@@ -22,6 +22,7 @@ export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: 
   rider?: { fwd: number, side: number, yaw: number } };
 
 export type CartEnv = {
+  /** включено ли правило игры */ on?: (rule: string) => boolean,
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number, /** MinecartTNT.primeFuse — звук */ primed?: (x: number, y: number, z: number) => void,
   /** блок — проводник редстоуна (isRedstoneConductor) */
   /** ударили — трясётся (markHurt) */ shake?: (e: Cart) => void,
@@ -146,6 +147,7 @@ export class Minecarts {
   }
   /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
   private boom(e: Cart, sq = e.vx * e.vx + e.vz * e.vz) {
+    if (this.env.on?.('tnt_explodes') === false) { if (e.fuse! > -1) this.remove(e); return; } // не взрывается: подожжённая просто пропадает
     const sp = Math.min(Math.sqrt(sq), 5), r = f32(4 + this.env.random() * 1.5 * sp);
     const primed = e.fuse! > -1; this.remove(e); this.env.explode?.(e, e.x, e.y, e.z, r, primed);
   }
@@ -236,7 +238,7 @@ export class Minecarts {
     if (e.type === 'tnt_minecart' && (fire || e.damage > 40)) {
       if (fire || e.vx * e.vx + e.vz * e.vz >= f32(.01)) { if (e.fuse! < 0) e.fuse = Math.floor(this.env.random() * 20) + Math.floor(this.env.random() * 20); return; }
     }
-    if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 });
+    if (e.damage > 40) { this.remove(e); if (this.env.on?.('entity_drops') === false) return; this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 });
       for (const it of e.cont?.Items ?? []) if (it.count > 0) this.env.drop(e.x, e.y, e.z, { id: it.id, count: it.count, components: it.components }); } // ponytail: Containers.dropContents разбрасывает стопки случайно — тут одной кучкой
   }
   /** getMaxSpeed: 0.4, в воде 0.2; печка — × 0.5 (в воде × 0.75) */

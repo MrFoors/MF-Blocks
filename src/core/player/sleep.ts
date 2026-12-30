@@ -9,7 +9,7 @@ export type Tell = { /** строка игры */ what: 'say', key: string } | {
 export type SleepEnv = {
   get: Get, min: () => number, set: (x: number, y: number, z: number, s: string | null) => void, biome: (x: number, y: number, z: number) => string, dark: () => boolean,
   hero: () => { x: number, y: number, z: number } | null, creative: () => boolean, /** монстр в коробке, при котором не уснуть */ foe: (b: number[]) => boolean, /** согнать жителя */ kick: (c: number[]) => boolean,
-  boom: (c: number[], soft: boolean) => void, sound: (c: number[], ev: string) => void, tell: (e: Tell) => void, /** ночь пропущена: часы — на рассвет, дождь кончился */ skip: () => void };
+  boom: (c: number[], soft: boolean) => void, sound: (c: number[], ev: string) => void, tell: (e: Tell) => void, /** ночь пропущена: часы — на рассвет, дождь кончился */ skip: () => void, /** проспать ночь можно (players_sleeping_percentage не больше 100) */ able?: () => boolean };
 const SIZE = { wide: Math.fround(.6) / 2, tall: Math.fround(1.8) }, B = 'block.minecraft.bed.';
 
 export class Sleep {
@@ -29,7 +29,7 @@ export class Sleep {
     if (!near(c) && !near(foot)) return no('too_far_away'); const free = (q: number[]) => { const t = env.get(q[0], q[1] + 1, q[2]); const f = info(t ?? '')?.flags ?? 0; return !(f & FLAG.conductor && f & FLAG.collisionFull); }; if (!free(c) || !free(foot)) return no('obstructed');
     if (!straw && home !== c.join()) env.tell({ what: 'home', k: c.join(), yaw }); if (!env.dark()) return no('no_sleep');
     if (!env.creative() && env.foe([c[0] - 7.5, c[1] - 5, c[2] - 7.5, c[0] + 8.5, c[1] + 5, c[2] + 8.5])) return no('not_safe');
-    const lie = lieAt(env.get, c); if (!lie) return; this.bed = c; this.n = 0; this.both(c, q => q.replace('occupied=false', 'occupied=true')); env.tell({ what: 'lie', pos: lie, side: sideOf(s) });
+    const lie = lieAt(env.get, c); if (!lie) return; this.bed = c; this.n = 0; this.both(c, q => q.replace('occupied=false', 'occupied=true')); env.tell({ what: 'lie', pos: lie, side: sideOf(s) }); if (env.able?.() === false) env.tell({ what: 'say', key: 'sleep.not_possible' });
   }
   /** LivingEntity.stopSleeping */
   wake(yaw = 0, skip = false) {
@@ -37,7 +37,7 @@ export class Sleep {
     this.both(c, q => q.replace('occupied=true', 'occupied=false')); const straw = isStraw(s); if (straw) this.crush(c); const p = (straw ? null : standUp(env.get, env.min(), c, sideOf(s), yaw, SIZE)) ?? /* с соломенной — где лежал (в записи игры всегда так) */ [c[0] + .5, c[1] + 1.1, c[2] + .5]; env.tell({ what: 'up', pos: p, yaw: facing(p, c), ...(skip ? { skip } : {}) });
   }
   /** начало тика мира: все спят достаточно — ночь прошла */
-  dawn(yaw: number) { if (this.bed && this.n >= 100) { this.env.skip(); this.wake(yaw, true); } }
+  dawn(yaw: number) { if (this.bed && this.n >= 100 && this.env.able?.() !== false) { this.env.skip(); this.wake(yaw, true); } }
   /** тик игрока */
   tick(yaw: number) { const c = this.bed; if (!c) return; if (!lieAt(this.env.get, c)) return this.wake(); this.n = Math.min(100, this.n + 1); if (!this.env.dark()) this.wake(yaw); }
 

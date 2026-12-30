@@ -8,7 +8,7 @@ const FACE = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1
 export const small_fireball: Throw = {
   ...plain, gravity: 0, dmg: 5, burns: true,
   speed: (e, own) => { const l = Math.sqrt(e.vx * e.vx + e.vy * e.vy + e.vz * e.vz), k = f32(e.wet ? .8 : own ?? .95), f = (v: number) => (v + (l < 1e-5 ? 0 : v / l * .1)) * k; e.vx = f(e.vx); e.vy = f(e.vy); e.vz = f(e.vz); },
-  hit: (w, _e, _from, at, out) => { if (typeof out === 'number') w.env.ignite?.(at[4] + FACE[out][0], at[5] + FACE[out][1], at[6] + FACE[out][2]); },
+  hit: (w, e, _from, at, out) => { if (typeof out === 'number') w.env.ignite?.(at[4] + FACE[out][0], at[5] + FACE[out][1], at[6] + FACE[out][2], e.own); },
 };
 /** бросил ифрит или гаст: из точки at в сторону d */
 export function spit(w: Shots, e: Ent, at: number[], d: number[], kind: Ball | 'blue_skull' = 'small_fireball') {

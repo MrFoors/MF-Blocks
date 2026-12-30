@@ -4,7 +4,7 @@ import { f32, moveRelative, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { FLAG, info } from '../../world/game.ts';
-import { drop, type Kind, type Mob } from '../mob.ts';
+import { griefs, drop, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { DEG, wrap } from '../ai/angles.ts';
 import { gaze, swimmer } from '../ai/swim.ts';
@@ -81,7 +81,7 @@ export const dolphin: Kind = {
     const s = S(b); breathe(b); shore(b); b.goal(1, MOVE | LOOK, { firm: true, can: () => s.fed && b.e.air >= 100, go: () => false, start: () => { b.path = null; }, stop: () => { s.fed = false; } }); // DolphinSwimToTreasureGoal: сокровища нет
     escort(b, 2); paddle(b, 4, 5); idle(b, 4); watch(b, 5, 6); leapOut(b, 5); melee(b, 6, { always: true, speed: FAST }); toys(b); avenge(b, 1, true);
   },
-  live: (w, e) => { if (e.hp <= 0 || e.mouth) return; const i = w.env.loose(e, 1, 0)[0]; if (i) { e.mouth = w.env.grab(e, i); w.changed.add(e); } },
+  live: (w, e) => { if (e.hp <= 0 || e.mouth || !griefs(w.env)) return; const i = w.env.loose(e, 1, 0)[0]; if (i) { e.mouth = w.env.grab(e, i); w.changed.add(e); } },
   tick: (w, e, b) => {
     const s = S(b), r = b.rnd; if (w.rained(e)) { s.damp = DAMP; return; } if (--s.damp <= 0) w.hurt(e, 1, { fall: true });
     if (e.onGround) { const q = () => f32(f32(f32(r.float() * 2) - 1) * f32(.2)); e.vx += q(); e.vy += .5; e.vz += q(); e.rot = f32(r.float() * 360); e.onGround = false; }

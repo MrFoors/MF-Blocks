@@ -3,6 +3,7 @@ import { bubble } from './tnt.ts';
 import type { Brain } from './ai/brain.ts';
 import { mindOf } from './ai/mind.ts';
 import type { Blow, Mob, MobEnv } from './mob.ts';
+import { griefs } from './mob.ts';
 import { MOBS, eyeH } from './kinds.ts';
 import { info, FLAG } from '../world/game.ts';
 import { fluidOf } from '../world/fluid.ts';
@@ -198,7 +199,7 @@ export abstract class MobBody {
   /** PowderSnowBlock.entityInside: вязнет, если ноги в снегу; горящего тушит, а снег тает; мёрзнет */
   private snowIn(e: Mob, x: number, y: number, z: number, fresh: boolean) {
     if (MOBS[e.type].thing || nm(this.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))) === 'powder_snow') { e.stuck = [f32(.9), 1.5, f32(.9)]; e.fall = 0; }
-    if ((e.fire ?? 0) > 0) this.env.destroy(x, y, z); e.snowed = true; if (fresh && this.freezes(e)) e.frost = Math.min(140, (e.frost ?? 0) + 1); e.fire = 0;
+    if ((e.fire ?? 0) > 0 && griefs(this.env)) this.env.destroy(x, y, z); e.snowed = true; if (fresh && this.freezes(e)) e.frost = Math.min(140, (e.frost ?? 0) + 1); e.fire = 0;
   }
   /** canFreeze: не северный, не скелет и без кожаной одежды */
   private freezes(e: Mob) { return !/^(stray|polar_bear|snow_golem|wither|skeleton)$/.test(e.type) && !MOBS[e.type].thing && !e.worn?.some(i => i && /:leather_/.test(i.id)); }

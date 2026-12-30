@@ -3,7 +3,7 @@
 // ponytail: копья (1 из 20) нет; подобранную броню и оружие не надевает, а носит с собой (выпадут, когда погибнет); маленький не ездит на детёныше хоглина
 import { GameRandom } from '../../random.ts';
 import { f32, nm, type Ent } from '../base.ts';
-import { monster, type Kind, type Mob } from '../mob.ts';
+import { griefs, monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { gate, lasting, mindOf, nothing, now, onCell, onEnt, once, when, type Act, type Memory, type Plan, type Sensor } from '../ai/mind.ts';
@@ -184,7 +184,7 @@ export const piglin: Kind = {
     const m = think(b), was = m.doing, { e, env } = b; m.choose(); if (m.doing !== was) env.say(e, 'entity.piglin.' + mood(b)); b.angry = m.has('target'); if (!m.has('party')) m.forget('dance');
     rots(b, () => empty(b));
   },
-  live: (w, e, b) => { if (e.hp > 0 && mindOf(b)) for (const i of w.env.loose(e, 1, 0)) if (!i.removed && wants(b, nm((i as any).item.id))) { take(b, i); w.changed.add(e); } },
+  live: (w, e, b) => { if (e.hp > 0 && mindOf(b) && griefs(w.env)) for (const i of w.env.loose(e, 1, 0)) if (!i.removed && wants(b, nm((i as any).item.id))) { take(b, i); w.changed.add(e); } },
   hurt: (e, by, b, harm) => { // wasHurtBy
     const ok = harm(), m = mindOf(b), o = ok && m && who(b, by); if (!o || type(o) === 'piglin') return ok;
     if (e.mouth) done(b, false); m.forget('party', 'dance', 'admire'); if (o.kind === 'player') m.setFor('spoiled', true, 400); const a = m.get('avoid'); if (a && type(a) !== type(o)) m.forget('avoid');
