@@ -1,8 +1,9 @@
 // Дальний прыжок (LongJumpToRandomPos, LongJumpMidJump, LongJumpUtil): выбирает место до 5 блоков вокруг, куда пешком не дойти, примеряется 2 секунды и летит по дуге
-import { boxesNear, f32, nm } from '../../base.ts';
+import { f32, nm } from '../../base.ts';
+import { bumps } from '../bump.ts';
 import type { Brain } from '../brain.ts';
 import { lasting, mindOf, onCell, type Act } from '../mind.ts';
-import { malusOf, pathType } from '../path.ts';
+import { malusOf, memo, pathType } from '../path.ts';
 import { between } from './animal.ts';
 
 type Jump = { every: readonly number[], wide: number, high: number, /** наибольшая скорость */ power: number, /** размер в полёте: ширина и высота */ size: () => number[], say: () => void, /** годится ли место (обычно — целый блок под ним и не опасно) */ lands?: (p: number[]) => boolean, /** какие места любит: через раз пробует сначала их (LongJumpToPreferredBlock) */ likes?: (p: number[]) => boolean };
@@ -21,7 +22,8 @@ export function leap(b: Brain, o: Jump): Act {
   /** по весу: чем дальше, тем чаще */
   const draw = () => { let n = mindOf(b).lvl.int(sum), i = 0; while ((n -= spots[i][1]) >= 0) i++; const p = spots[i]; spots.splice(i, 1); sum -= p[1]; return p[0]; };
   const next = () => { if (!wants) return draw(); while (spots.length) { const p = draw(); if (o.likes!(p)) return p; rest.push(p); } return rest.shift(); };
-  const pick = (t: number) => {
+  const pick = (t: number) => { b.memo = memo(env.get, env.minY, b.cell()); try { choose(t); } finally { b.memo = undefined; } }; // мир и моб стоят, пока он выбирает
+  const choose = (t: number) => {
     const c = b.cell();
     while (spots.length) {
       const p = next(); if (!p || p[0] === c[0] && p[2] === c[2] || !(o.lands ? o.lands(p) : b.solidUnder(p[0], p[1], p[2]) && malusOf(b.walker(), pathType(env.get, env.minY, p[0], p[1], p[2])) === 0)) continue;
@@ -59,7 +61,7 @@ export function arc(b: Brain, to: number[], power: number, angle: number, size?:
   function clear(from: number[], p: number[]) { // isClearTransition
     const D = p.map((v, i) => v - from[i]), len = Math.sqrt(D[0] * D[0] + D[1] * D[1] + D[2] * D[2]), [w, h] = size!, min = Math.min(w, h), steps = Math.ceil(len / min); let c = from;
     for (let i = 0; i < steps; i++) { c = i === steps - 1 ? p : c.map((v, j) => v + D[j] / len * (min * f32(.9))); const B = [c[0] - w / 2, c[1], c[2] - w / 2, c[0] + w / 2, c[1] + h, c[2] + w / 2];
-      if (boxesNear(env.get, env.minY, B, [0, 0, 0]).some(o => o[0] < B[3] - 1e-7 && o[3] > B[0] + 1e-7 && o[1] < B[4] - 1e-7 && o[4] > B[1] + 1e-7 && o[2] < B[5] - 1e-7 && o[5] > B[2] + 1e-7)) return false; }
+      if (b.memo?.shapes ? b.memo.shapes.hit(B) : bumps(env.get, env.minY, B)) return false; }
     return true;
   }
 }
