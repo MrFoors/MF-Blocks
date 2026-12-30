@@ -1,0 +1,182 @@
+// Поиск пути мобов — тот же счёт, что findPath в path.ts, до бита; прежний код — запасной. Правишь там — правь и здесь: разницу покажет tests/path-fast.test.ts
+// Клетки мира берутся участками 8×8×8 и помнятся между поисками: участок спрашивается у JS, только когда в мире что-то менялось (World.revOf).
+// Моб дальше 56 клеток от начала (по высоте — 24) не ищет: ответ −1, считает прежний код. Так же, когда летучему нужно случайное.
+// Сборка: bash tools/path-wasm.sh
+#[link(wasm_import_module = "env")] extern "C" { /** блоки участка — в IDS, если они сменились; ответ — сменились ли */ fn sec(slot: usize, sx: i32, sy: i32, sz: i32) -> u32; /** вид клетки, жидкость и коробки этого номера — в KIND, BOX_OF */ fn learn(id: u32); }
+const BLOCKED: u8 = 0; const OPEN: u8 = 1; const WALKABLE: u8 = 2; const DOOR: u8 = 3; const TRAPDOOR: u8 = 4; const SNOW: u8 = 5; const ON_SNOW: u8 = 6; const FENCE: u8 = 7; const LAVA: u8 = 8; const WATER: u8 = 9; const WATER_BORDER: u8 = 10; const RAIL: u8 = 11; const NO_RAIL: u8 = 12;
+const NEAR_FIRE: u8 = 13; const FIRE: u8 = 14; const NEAR_DAMAGE: u8 = 15; const DAMAGE: u8 = 16; const DOOR_WOOD: u8 = 18; const DOOR_IRON: u8 = 19; const BREACH: u8 = 20; const LEAVES: u8 = 21; const COCOA: u8 = 23; const HONEY: u8 = 22; const CAUTIOUS: u8 = 24; const ON_TRAPDOOR: u8 = 25; const NEAR_DANGER_BIG: u8 = 26; const NONE: u8 = 255;
+const KINDS: usize = 27; const SLOTS: usize = 2048; const PAGES: usize = 512; const NODES: usize = 8192; const GOALS: usize = 256; const BOXES: usize = 8192; const PATH: usize = 1024;
+/// свойства номера: вид | жидкость << 8 (1 вода, 2 лава) | кувшинка << 10 | известен << 11 | сам блок воды << 12
+static mut KIND: [u16; 65536] = [0; 65536]; /// начало коробок << 8 | сколько
+static mut BOX_OF: [u32; 65536] = [0; 65536]; static mut BOX: [[f64; 6]; BOXES] = [[0.0; 6]; BOXES];
+#[derive(Clone, Copy)] struct Sec { ids: [u16; 512], raw: [u8; 512], /** вид клетки (path_type) там, где он зависит только от этого участка */ own: [u8; 512], /** есть ли опасное или вода */ bad: bool, /** когда спрашивали у JS и какой это участок: место одно на участки через 128 блоков */ seen: u32, at: (i32, i32, i32) }
+static mut SECS: [Sec; SLOTS] = [Sec { ids: [0; 512], raw: [0; 512], own: [0; 512], bad: false, seen: 0, at: (0, 0, 0) }; SLOTS];
+/// клетка одного поиска: n — номер поиска, в котором она заполнялась
+#[derive(Clone, Copy)] struct Cell { n: u32, node: u16, cell: u8, mob: u8, level: f64 }
+static mut CELLS: [[Cell; 512]; PAGES] = [[Cell { n: 0, node: 0, cell: 0, mob: 0, level: 0.0 }; 512]; PAGES]; static mut PAGE: [(u32, u32); SLOTS] = [(0, 0); SLOTS];
+#[derive(Clone, Copy)] struct Node { x: i32, y: i32, z: i32, i: i32, from: i32, g: f64, h: f64, f: f64, walked: f64, malus: f64, kind: u8, closed: bool }
+static mut NODE: [Node; NODES] = [Node { x: 0, y: 0, z: 0, i: 0, from: 0, g: 0.0, h: 0.0, f: 0.0, walked: 0.0, malus: 0.0, kind: 0, closed: false }; NODES]; static mut HEAP: [u16; NODES] = [0; NODES];
+static mut INP: [f64; 64 + GOALS * 3] = [0.0; 64 + GOALS * 3]; static mut OUT: [f64; 8 + PATH * 8] = [0.0; 8 + PATH * 8];
+static mut SEARCH: u32 = 0; static mut USED: usize = 0; static mut EPOCH: u32 = 1;
+#[no_mangle] pub extern "C" fn ids() -> *const u16 { &raw const SECS as *const u16 }
+#[no_mangle] pub extern "C" fn step() -> usize { core::mem::size_of::<Sec>() }
+#[no_mangle] pub extern "C" fn kinds() -> *const u16 { &raw const KIND as *const u16 }
+#[no_mangle] pub extern "C" fn box_of() -> *const u32 { &raw const BOX_OF as *const u32 }
+#[no_mangle] pub extern "C" fn boxes() -> *const f64 { &raw const BOX as *const f64 }
+#[no_mangle] pub extern "C" fn inp() -> *const f64 { &raw const INP as *const f64 }
+#[no_mangle] pub extern "C" fn out() -> *const f64 { &raw const OUT as *const f64 }
+/// в мире что-то менялось — участки надо спросить заново
+#[no_mangle] pub extern "C" fn moved() { unsafe { EPOCH += 1; } }
+/// другой мир: номера значат другое
+#[no_mangle] pub extern "C" fn forget() { unsafe { let k = &mut *(&raw mut KIND); k.fill(0); EPOCH += 1; } }
+
+const NEXT: usize = 26; const fn b(l: &[u32]) -> u32 { let mut m = 0; let mut i = 0; while i < l.len() { m |= 1 << l[i]; i += 1; } m }
+/// соседи летучего (FlyNodeEvaluator.getNeighbors): сдвиг и кто ещё должен быть свободен — номера раньше в списке, битами
+const FLY: [(i32, i32, i32, u32); 26] = { const S: u32 = 0; const W: u32 = 1; const E: u32 = 2; const N: u32 = 3; const U: u32 = 4; const D: u32 = 5; [(0, 0, 1, 0), (-1, 0, 0, 0), (1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, -1, 0, 0),
+  (0, 1, 1, b(&[S, U])), (-1, 1, 0, b(&[W, U])), (1, 1, 0, b(&[E, U])), (0, 1, -1, b(&[N, U])), (0, -1, 1, b(&[S, D])), (-1, -1, 0, b(&[W, D])), (1, -1, 0, b(&[E, D])), (0, -1, -1, b(&[N, D])),
+  (1, 0, -1, b(&[N, E])), (1, 0, 1, b(&[S, E])), (-1, 0, -1, b(&[N, W])), (-1, 0, 1, b(&[S, W])),
+  (1, 1, -1, b(&[14, N, E, U, 9, 8])), (1, 1, 1, b(&[15, S, E, U, 6, 8])), (-1, 1, -1, b(&[16, N, W, U, 9, 7])), (-1, 1, 1, b(&[17, S, W, U, 6, 7])),
+  (1, -1, -1, b(&[14, N, E, D, 13, 12])), (1, -1, 1, b(&[15, S, E, D, 10, 12])), (-1, -1, -1, b(&[16, N, W, D, 13, 11])), (-1, -1, 1, b(&[17, S, W, D, 10, 11]))] };
+const SHAPED: [f64; KINDS] = [-1., 0., 0., 0., 0., -1., 0., -1., -1., 8., 8., 0., -1., 8., 16., 8., -1., 0., -1., -1., 4., -1., 8., 0., 0., 0., 4.];
+const H: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+#[inline(always)] fn f32r(v: f64) -> f64 { v as f32 as f64 }
+fn partial(t: u8) -> bool { t == FENCE || t == DOOR_WOOD || t == DOOR_IRON }
+struct Goal { x: f64, y: f64, z: f64, best: usize, h: f64 }
+struct S { mine: u32, epoch: u32, pages: usize, n: usize, bail: bool, ox: i32, oy: i32, oz: i32, min: i32, cost: [f64; KINDS], ex: f64, ey: f64, ez: f64, hw: f64, ht: f64, width: f64, w: i32, tall: i32, up: f64, drop: i32,
+  ground: bool, in_fluid: bool, float: bool, doors: bool, fences: bool, amphi: bool, fly: bool, swim: bool, breach: bool, frogs: bool, wades: bool, on_rail: bool, tied: Option<(f64, f64, f64, f64)> }
+impl S {
+  fn new(i: &[f64]) -> S { let f = i[12] as u32; let b = |n: u32| f >> n & 1 == 1; let (hw, ht) = (i[3], i[4]); let width = f32r(hw * 2.0);
+    let mut c = [0.0; KINDS]; c.copy_from_slice(&i[20..20 + KINDS]); let (ox, oy, oz) = (i[0].floor() as i32, i[1].floor() as i32, i[2].floor() as i32);
+    let far = |x: i32, y: i32, z: i32| (i[13] - x as f64).powi(2) + (i[14] - y as f64).powi(2) + (i[15] - z as f64).powi(2);
+    unsafe { if !b(10) { SEARCH += 1; USED = 0; } S { mine: SEARCH, epoch: EPOCH, pages: USED, n: 0, bail: false, ox, oy, oz, min: i[6] as i32, cost: c, ex: i[0], ey: i[1], ez: i[2], hw, ht, width, w: f32r(width + 1.0).floor() as i32, tall: f32r(f32r(ht) + 1.0).floor() as i32, up: i[5], drop: i[10] as i32,
+      ground: b(0), in_fluid: b(1), float: b(2), doors: b(3), fences: b(4), amphi: b(5), fly: b(11), swim: b(12), breach: b(13), frogs: b(6), wades: b(7), on_rail: false, tied: if b(9) { Some((i[13], i[14], i[15], far(ox, oy, oz))) } else { None } } } }
+  /// участок этой клетки и место в нём
+  #[inline(always)] fn slot(&mut self, x: i32, y: i32, z: i32) -> Option<(usize, usize)> {
+    let (sx, sy, sz) = (x >> 3, y >> 3, z >> 3); if ((sx - (self.ox >> 3) + 8) | (sz - (self.oz >> 3) + 8)) & !15 != 0 || (sy - (self.oy >> 3) + 4) & !7 != 0 { self.bail = true; return None; }
+    Some((((sy & 7) << 8 | (sx & 15) << 4 | sz & 15) as usize, ((y & 7) << 6 | (z & 7) << 3 | x & 7) as usize)) }
+  #[inline(always)] fn sec(&mut self, x: i32, y: i32, z: i32) -> Option<(&'static mut Sec, usize)> { let (s, i) = self.slot(x, y, z)?; let q = unsafe { &mut (*(&raw mut SECS))[s] };
+    let at = (x >> 3, y >> 3, z >> 3); if q.seen != self.epoch || q.at != at { fill(q, s, at.0, at.1, at.2); q.seen = self.epoch; q.at = at; } Some((q, i)) }
+  #[inline(always)] fn id(&mut self, x: i32, y: i32, z: i32) -> u16 { if y < self.min { return 0; } match self.sec(x, y, z) { Some((q, i)) => q.ids[i], None => 0 } }
+  #[inline(always)] fn raw(&mut self, x: i32, y: i32, z: i32) -> u8 { if y < self.min { return BLOCKED; } match self.sec(x, y, z) { Some((q, i)) => q.raw[i], None => OPEN } }
+  fn fluid(&mut self, x: i32, y: i32, z: i32) -> u16 { let i = self.id(x, y, z); if i == 0 { 0 } else { kind(i) >> 8 & 3 } }
+  fn path_type(&mut self, x: i32, y: i32, z: i32) -> u8 {
+    if y < self.min { return BLOCKED; } let Some((q, i)) = self.sec(x, y, z) else { return OPEN }; let t = q.raw[i]; if t != OPEN { return t; }
+    let inner = |v: i32| (v & 7) != 0 && (v & 7) != 7; if inner(x) && inner(y) && inner(z) && y - 1 > self.min { if q.own[i] == NONE { q.own[i] = self.over(x, y, z, !q.bad); } return q.own[i]; }
+    self.over(x, y, z, false) }
+  /// пустая клетка: по тому, что под ней и вокруг; calm — вокруг точно ничего опасного
+  fn over(&mut self, x: i32, y: i32, z: i32, calm: bool) -> u8 {
+    match self.raw(x, y - 1, z) { OPEN | WATER | LAVA | WALKABLE => OPEN, b @ (FIRE | DAMAGE | HONEY | CAUTIOUS) => b, SNOW => ON_SNOW, TRAPDOOR => ON_TRAPDOOR, _ => if calm { WALKABLE } else { self.around(x, y, z, WALKABLE) } } }
+  /// checkNeighbourBlocks: рядом огонь, вода, колючее
+  fn around(&mut self, x: i32, y: i32, z: i32, t: u8) -> u8 { for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 { if dx == 0 && dz == 0 { continue; } match self.raw(x + dx, y + dy, z + dz) { DAMAGE => return NEAR_DAMAGE, FIRE | LAVA => return NEAR_FIRE, WATER => return WATER_BORDER, CAUTIOUS => return CAUTIOUS, _ => {} } } } } t }
+  /// FlyNodeEvaluator.getPathType: воздух — везде можно, над полом — «ходьба»
+  fn fly_type(&mut self, x: i32, y: i32, z: i32) -> u8 { let mut t = self.raw(x, y, z); if t != OPEN && t != WALKABLE { return t; }
+    if t == OPEN { match self.raw(x, y - 1, z) { FIRE | LAVA => return FIRE, b @ (DAMAGE | COCOA) => return b, FENCE => if (x, y - 1, z) != (self.ox, self.oy, self.oz) { return FENCE; }, WALKABLE | OPEN | WATER => {}, _ => t = WALKABLE } } self.around(x, y, z, t) }
+  /// SwimNodeEvaluator: клетка годится, если моб в ней весь в воде
+  fn wet(&mut self, x: i32, y: i32, z: i32) -> usize { for a in 0..self.w { for b in 0..self.tall { for c in 0..self.w { let (p, q, r) = (x + a, y + b, z + c);
+      if self.breach && q >= self.min && self.id(p, q, r) == 0 && self.fluid(p, q - 1, r) == 1 { let n = self.upd(x, y, z, BREACH); if self.fluid(x, y, z) == 0 { nd(n).malus += 8.0; } return n; } if self.fluid(p, q, r) != 1 { return 0; } } } } self.upd(x, y, z, WATER) }
+  fn near_swim(&mut self, i: usize, out: &mut [usize; NEXT]) -> usize { const D: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]; let c = *nd(i); let l = D.map(|d| self.wet(c.x + d.0, c.y + d.1, c.z + d.2)); let mut k = 0;
+    for n in l { if n != 0 && !nd(n).closed { out[k] = n; k += 1; } } for (a, b) in [(2, 5), (5, 3), (3, 4), (4, 2)] { if l[a] != 0 && l[b] != 0 { let n = self.wet(c.x + D[a].0 + D[b].0, c.y, c.z + D[a].2 + D[b].2); if n != 0 && !nd(n).closed { out[k] = n; k += 1; } } } k }
+  fn near_fly(&mut self, i: usize, out: &mut [usize; NEXT]) -> usize { let c = *nd(i); let mut l = 0u32; let mut k = 0; for (j, f) in FLY.iter().enumerate() { let (x, y, z) = (c.x + f.0, c.y + f.1, c.z + f.2); let t = self.mob(x, y, z); if !(self.cost(t) >= 0.0) { continue; }
+      let n = self.upd(x, y, z, t); if t == WALKABLE { nd(n).malus += 1.0; } l |= 1 << j; if !nd(n).closed && l & f.3 == f.3 { out[k] = n; k += 1; } } k }
+  fn start_fly(&mut self) -> usize { let mut y = (self.ey + 0.5).floor() as i32; let (x, z) = (self.ox, self.oz); if self.float && self.in_fluid { y = self.oy; loop { let i = self.id(x, y, z); if self.bail || i == 0 || kind(i) >> 12 & 1 == 0 { break; } y += 1; } }
+    let t = self.mob(x, y, z); if self.cost(t) < 0.0 { self.bail = true; return 0; } self.mk(x, y, z) }
+
+  /// клетка этого поиска
+  #[inline(always)] fn cell(&mut self, x: i32, y: i32, z: i32) -> Option<&'static mut Cell> { let (s, i) = self.slot(x, y, z)?; unsafe { let p = &mut (*(&raw mut PAGE))[s];
+    if p.0 != self.mine { if self.pages == PAGES { self.bail = true; return None; } *p = (self.mine, self.pages as u32); self.pages += 1; USED = self.pages; }
+    let c = &mut (*(&raw mut CELLS))[p.1 as usize][i]; if c.n != self.mine { *c = Cell { n: self.mine, node: 0, cell: NONE, mob: NONE, level: f64::NAN }; } Some(c) } }
+  fn at(&mut self, x: i32, y: i32, z: i32) -> u8 { let Some(c) = self.cell(x, y, z) else { return BLOCKED }; if c.cell == NONE { c.cell = self.kind_of(x, y, z); } c.cell }
+  fn kind_of(&mut self, x: i32, y: i32, z: i32) -> u8 {
+    if let Some((tx, ty, tz, own)) = self.tied { let d = (tx - x as f64).powi(2) + (ty - y as f64).powi(2) + (tz - z as f64).powi(2); if d > 1024.0 && d >= own { return BLOCKED; } }
+    if self.fly { return self.fly_type(x, y, z); }
+    if self.frogs { let i = self.id(x, y - 1, z); if i != 0 && kind(i) >> 10 & 1 == 1 { return OPEN; } }
+    if self.amphi && self.raw(x, y, z) == WATER { for (a, b, c) in [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)] { if self.raw(x + a, y + b, z + c) == BLOCKED { return WATER_BORDER; } } return WATER; }
+    self.path_type(x, y, z) }
+  #[inline(always)] fn cost(&self, t: u8) -> f64 { self.cost[t as usize] }
+  /// всё, что заденет коробка моба
+  fn mob(&mut self, x: i32, y: i32, z: i32) -> u8 { let Some(c) = self.cell(x, y, z) else { return BLOCKED }; if c.mob == NONE { c.mob = self.of_mob(x, y, z); } c.mob }
+  fn of_mob(&mut self, x: i32, y: i32, z: i32) -> u8 {
+    let mut set = 0u32; for a in 0..self.w { for b in 0..self.tall { for c in 0..self.w { let mut t = self.at(x + a, y + b, z + c); if t == RAIL && !self.on_rail { t = NO_RAIL; } if t == DOOR_WOOD && self.doors { t = DOOR; } set |= 1 << t; } } }
+    if set & set.wrapping_sub(1) == 0 { return (31 - set.leading_zeros()) as u8; } if set >> FENCE & 1 == 1 { return FENCE; } if set >> NO_RAIL & 1 == 1 { return NO_RAIL; }
+    let (mut hi, mut m) = (BLOCKED, self.cost(BLOCKED)); for t in 0..KINDS as u8 { if set >> t & 1 == 0 { continue; } let v = self.cost(t); if v < 0.0 { return t; } if v >= m { m = v; hi = t; } }
+    let cur = self.at(x, y, z); if self.w > 1 { return if self.cost(cur) < m && self.cost(NEAR_DANGER_BIG) < m { NEAR_DANGER_BIG } else { hi }; }
+    if cur == OPEN && hi != OPEN && m == 0.0 { OPEN } else { hi } }
+  fn level(&mut self, x: i32, y: i32, z: i32) -> f64 { let Some(c) = self.cell(x, y, z) else { return 0.0 }; if c.level.is_nan() { c.level = self.stand(x, y, z); } c.level }
+  fn stand(&mut self, x: i32, y: i32, z: i32) -> f64 {
+    if (self.float || self.amphi) && y >= self.min && self.fluid(x, y, z) != 0 { return y as f64 + 0.5; } if y - 1 < self.min { return y as f64; }
+    let mut top = 0f64; for b in boxes_of(self.id(x, y - 1, z)) { top = top.max(b[4] + 0.5); } (y - 1) as f64 + top }
+  /// коробка задевает блоки; форма бывает шире клетки — смотрим и соседние
+  fn hits(&mut self, a: &[f64; 6]) -> bool { const E: f64 = 1e-7; let f = |v: f64| v.floor() as i32;
+    for x in f(a[0]) - 1..=f(a[3]) + 1 { for y in f(a[1]) - 1..=f(a[4]) + 1 { for z in f(a[2]) - 1..=f(a[5]) + 1 { let (u, v, w) = (x as f64, y as f64, z as f64);
+      let t = |b: [f64; 6]| b[0] < a[3] - E && b[3] > a[0] + E && b[1] < a[4] - E && b[4] > a[1] + E && b[2] < a[5] - E && b[5] > a[2] + E;
+      if y < self.min { if t([u, v, w, u + 1.0, v + 1.0, w + 1.0]) { return true; } continue; }
+      for b in boxes_of(self.id(x, y, z)) { if t([u + 0.5 + b[0], v + 0.5 + b[1], w + 0.5 + b[2], u + 0.5 + b[3], v + 0.5 + b[4], w + 0.5 + b[5]]) { return true; } } } } } false }
+  fn node(&mut self, x: i32, y: i32, z: i32) -> usize { let Some(c) = self.cell(x, y, z) else { return 0 }; let k = c.node as usize; if k == 0 || k > self.n || (nd(k).x, nd(k).y, nd(k).z) != (x, y, z) { /* номер мог остаться от прошлого поиска того же хода */ if self.n + 1 >= NODES { self.bail = true; return 0; } self.n += 1; c.node = self.n as u16; *nd(self.n) = Node { x, y, z, i: -1, from: 0, g: 0.0, h: 0.0, f: 0.0, walked: 0.0, malus: 0.0, kind: BLOCKED, closed: false }; } c.node as usize }
+  fn upd(&mut self, x: i32, y: i32, z: i32, t: u8) -> usize { let c = self.cost(t); let i = self.node(x, y, z); let n = nd(i); n.kind = t; n.malus = n.malus.max(c); i }
+  fn blocked(&mut self, x: i32, y: i32, z: i32) -> usize { let i = self.node(x, y, z); let n = nd(i); n.kind = BLOCKED; n.malus = -1.0; i }
+  /// canReachWithoutCollision
+  fn reachable(&mut self, to: usize) -> bool { let n = nd(to); let d = [n.x as f64 - self.ex + self.hw, n.y as f64 - self.ey + self.ht / 2.0, n.z as f64 - self.ez + self.hw]; let k = (hypot(d) / ((self.hw * 4.0 + self.ht) / 3.0)).ceil() as i32;
+    let mut a = [self.ex - self.hw, self.ey, self.ez - self.hw, self.ex + self.hw, self.ey + self.ht, self.ez + self.hw]; let s = f32r(1.0 / k as f64); for _ in 0..k { for j in 0..6 { a[j] += d[j % 3] * s; } if self.hits(&a) { return false; } } true }
+  /// findAcceptedNode; 0 — нельзя
+  fn accept(&mut self, x: i32, y: i32, z: i32, jump: i32, h: f64, dir: (i32, i32), cur: u8) -> usize {
+    if self.bail || self.level(x, y, z) - h > self.up { return 0; } let t = self.mob(x, y, z); let mut best = if self.cost(t) >= 0.0 { self.upd(x, y, z, t) } else { 0 };
+    if partial(cur) && best != 0 && nd(best).malus >= 0.0 && !self.reachable(best) { best = 0; }
+    if t == WALKABLE || self.amphi && t == WATER { return best; }
+    if (best == 0 || nd(best).malus < 0.0) && jump > 0 && (t != FENCE || self.fences) && t != NO_RAIL && t != TRAPDOOR && t != SNOW {
+      let up = self.accept(x, y + 1, z, jump - 1, h, dir, cur); if up == 0 || self.width >= 1.0 || nd(up).kind != OPEN && nd(up).kind != WALKABLE { return up; }
+      let (cx, cz, w) = ((x - dir.0) as f64 + 0.5, (z - dir.1) as f64 + 0.5, self.width / 2.0); let u = *nd(up);
+      let a = [cx - w, self.level(cx.floor() as i32, y + 1, cz.floor() as i32) + 0.001, cz - w, cx + w, self.ht + self.level(u.x, u.y, u.z) - 0.002, cz + w]; return if self.hits(&a) { 0 } else { up }; }
+    if t == WATER && !self.float && !self.amphi { let mut q = y - 1; while q > self.min && !self.bail { let l = self.mob(x, q, z); if l != WATER { return best; } best = self.upd(x, q, z, l); q -= 1; } return best; }
+    if t == OPEN { let mut q = y - 1; while q >= self.min && !self.bail { if y - q > self.drop { return self.blocked(x, q, z); } let l = self.mob(x, q, z); if l != OPEN { return if self.cost(l) >= 0.0 { self.upd(x, q, z, l) } else { self.blocked(x, q, z) }; } q -= 1; } return self.blocked(x, y, z); }
+    if partial(t) && best == 0 { best = self.node(x, y, z); let n = nd(best); n.closed = true; n.kind = t; n.malus = SHAPED[t as usize]; } best }
+  fn mk(&mut self, x: i32, y: i32, z: i32) -> usize { let i = self.node(x, y, z); let t = self.mob(x, y, z); let n = nd(i); n.kind = t; n.malus = self.cost(t); i }
+  fn can(&mut self, x: i32, y: i32, z: i32) -> bool { let t = self.mob(x, y, z); t != OPEN && self.cost(t) >= 0.0 }
+  fn start(&mut self) -> usize { let f = |v: f64| v.floor() as i32; let (bx, by, bz, ex, ey, ez, hw) = (self.ox, self.oy, self.oz, self.ex, self.ey, self.ez, self.hw);
+    if self.amphi && self.in_fluid { return self.mk(f(ex - hw), f(ey + if self.frogs { 0.0 } else { 0.5 }), f(ez - hw)); }
+    let mut sy = by;
+    if self.wades && self.fluid(bx, by, bz) == 2 { while self.fluid(bx, sy, bz) == 2 && !self.bail { sy += 1; } sy -= 1; }
+    else if self.float && self.in_fluid { while self.fluid(bx, sy, bz) != 0 && !self.bail { sy += 1; } if sy > by || self.fluid(bx, by, bz) == 0 { sy -= 1; } }
+    else if self.ground { sy = f(ey + 0.5); }
+    else { let mut q = f(ey + 1.0); while q > self.min && !self.bail { sy = q; q -= 1; let t = self.raw(bx, q, bz); if self.id(bx, q, bz) != 0 && (t == BLOCKED || t == LEAVES || partial(t)) { break; } } }
+    if !self.can(bx, sy, bz) { for (dx, dz) in [(-hw, -hw), (-hw, hw), (hw, -hw), (hw, hw)] { let (x, z) = (f(ex + dx), f(ez + dz)); if self.can(x, sy, z) { return self.mk(x, sy, z); } } }
+    self.mk(bx, sy, bz) }
+  fn near(&mut self, i: usize, out: &mut [usize; NEXT]) -> usize { let c = *nd(i); let mut k = 0; let above = self.mob(c.x, c.y + 1, c.z); let here = self.mob(c.x, c.y, c.z); let jump = (self.cost(above) >= 0.0 && here != HONEY) as i32; let h = self.level(c.x, c.y, c.z); let mut side = [0usize; 4];
+    for j in 0..4 { let d = H[j]; let n = self.accept(c.x + d.0, c.y, c.z + d.1, jump, h, d, here); if n != 0 && !nd(n).closed && (nd(n).malus >= 0.0 || c.malus < 0.0) { out[k] = n; k += 1; } side[j] = n; }
+    for j in 0..4 { let q = (j + 1) % 4; if side[j] == 0 || side[q] == 0 { continue; } let (ew, ns) = (*nd(side[j]), *nd(side[q]));
+      if ns.y > c.y || ew.y > c.y || ew.kind == DOOR || ns.kind == DOOR || self.width > 1.0 && (ew.malus > 0.0 || ns.malus > 0.0) { continue; }
+      let posts = ns.kind == FENCE && ew.kind == FENCE && self.width < 0.5; if !((ns.y < c.y || ns.malus >= 0.0 || posts) && (ew.y < c.y || ew.malus >= 0.0 || posts)) { continue; }
+      let n = self.accept(c.x + H[j].0 + H[q].0, c.y, c.z + H[j].1 + H[q].1, jump, h, H[j], here); if n != 0 && !nd(n).closed && nd(n).kind != DOOR && nd(n).malus >= 0.0 { out[k] = n; k += 1; } }
+    if self.amphi { let up = self.accept(c.x, c.y + 1, c.z, (jump - 1).max(0), h, (0, 0), here); let down = self.accept(c.x, c.y - 1, c.z, jump, h, (0, 0), here);
+      for n in [up, if here == TRAPDOOR { 0 } else { down }] { if n != 0 && !nd(n).closed && (nd(n).malus >= 0.0 || c.malus < 0.0) && nd(n).kind == WATER { out[k] = n; k += 1; } } }
+    k }
+}
+#[inline(always)] fn nd(i: usize) -> &'static mut Node { unsafe { &mut (*(&raw mut NODE))[i & (NODES - 1)] } }
+#[inline(always)] fn kind(id: u16) -> u16 { unsafe { let k = (*(&raw const KIND))[id as usize]; if k == 0 { learn(id as u32); (&raw const KIND as *const u16).add(id as usize).read_volatile() } else { k } } }
+fn boxes_of(id: u16) -> &'static [[f64; 6]] { if id == 0 { return &[]; } kind(id); unsafe { let b = (&raw const BOX_OF as *const u32).add(id as usize).read_volatile() as usize; &(&*(&raw const BOX))[b >> 8..(b >> 8) + (b & 255)] } }
+#[inline(never)] fn fill(q: &mut Sec, s: usize, x: i32, y: i32, z: i32) { if unsafe { sec(s, x, y, z) } == 0 { return; } q.bad = false; q.own = [NONE; 512];
+  for i in 0..512 { let id = unsafe { (&raw const q.ids as *const u16).add(i).read_volatile() }; let t = if id == 0 { OPEN } else { kind(id) as u8 }; q.raw[i] = t; q.bad |= t == DAMAGE || t == FIRE || t == LAVA || t == WATER || t == CAUTIOUS; } }
+/// Math.hypot, как его считает V8: с делением на наибольшее и поправкой
+fn hypot(d: [f64; 3]) -> f64 { let m = d[0].abs().max(d[1].abs()).max(d[2].abs()); if m == 0.0 { return 0.0; } let (mut s, mut c) = (0.0, 0.0); for v in d { let n = v.abs() / m; let a = n * n - c; let p = s + a; c = (p - s) - a; s = p; } s.sqrt() * m }
+fn gap(x: f64, y: f64, z: f64) -> f64 { let (x, y, z) = (x as f32, y as f32, z as f32); (x * x + y * y + z * z).sqrt() as f64 }
+fn est(goals: &mut [Goal], i: usize) -> f64 { let n = nd(i); let mut r = f64::INFINITY; for t in goals { let h = gap(t.x - n.x as f64, t.y - n.y as f64, t.z - n.z as f64); if h < t.h { t.h = h; t.best = i; } r = r.min(h); } r }
+fn far(i: usize, t: &Goal) -> f64 { let n = nd(i); (t.x - n.x as f64).abs() + (t.y - n.y as f64).abs() + (t.z - n.z as f64).abs() }
+// BinaryHeap игры: порядок равных — от неё
+fn rise(h: &mut [u16], mut i: usize) { let n = h[i]; let f = nd(n as usize).f; while i > 0 { let p = (i - 1) >> 1; if !(f < nd(h[p] as usize).f) { break; } h[i] = h[p]; nd(h[i] as usize).i = i as i32; i = p; } h[i] = n; nd(n as usize).i = i as i32; }
+fn sink(h: &mut [u16], mut i: usize) { let n = h[i]; let f = nd(n as usize).f; loop { let l = 1 + (i << 1); if l >= h.len() { break; } let lf = nd(h[l] as usize).f; let rf = if l + 1 < h.len() { nd(h[l + 1] as usize).f } else { f64::INFINITY }; let c = if lf < rf { l } else { l + 1 }; if !(lf.min(rf) < f) { break; } h[i] = h[c]; nd(h[i] as usize).i = i as i32; i = c; } h[i] = n; nd(n as usize).i = i as i32; }
+/// сколько клеток в пути (в OUT: дошёл ли, номер цели, потом клетки с конца); −1 — считать прежним кодом
+#[no_mangle] pub extern "C" fn find() -> i32 {
+  let inp = unsafe { &*(&raw const INP) }; let heap = unsafe { &mut *(&raw mut HEAP) }; let out = unsafe { &mut *(&raw mut OUT) }; let mut s = S::new(inp); let (range, max, reach, flat, ng) = (inp[7], inp[8], inp[9], inp[12] as u32 >> 8 & 1 == 1, inp[11] as usize);
+  let mut goals: [Goal; GOALS] = core::array::from_fn(|i| Goal { x: inp[64 + i * 3], y: inp[65 + i * 3], z: inp[66 + i * 3], best: 0, h: f64::INFINITY }); let goals = &mut goals[..ng];
+  s.on_rail = { let (x, y, z) = (s.ox, s.oy, s.oz); s.at(x, y, z) == RAIL || s.at(x, y - 1, z) == RAIL };
+  let from = if s.swim { let n = s.node((s.ex - s.hw).floor() as i32, (s.ey + 0.5).floor() as i32, (s.ez - s.hw).floor() as i32); n } else if s.fly { s.start_fly() } else { s.start() }; if s.bail { return -1; } let f0 = *nd(from); let h = est(goals, from); { let n = nd(from); n.h = h; n.f = h; n.i = 0; } heap[0] = from as u16; let mut len = 1; let mut ok = false; let mut count = 1.0; let mut next = [0usize; NEXT];
+  while len > 0 && count < range { if s.bail { return -1; } let cur = heap[0] as usize; len -= 1; if len > 0 { heap[0] = heap[len]; sink(&mut heap[..len], 0); } { let c = nd(cur); c.i = -1; c.closed = true; }
+    ok = goals.iter().any(|t| far(cur, t) <= reach); if ok { for t in goals.iter_mut() { if !(far(cur, t) <= reach) { t.best = 0; } } break; } count += 1.0;
+    let c = *nd(cur); if gap((f0.x - c.x) as f64, (f0.y - c.y) as f64, (f0.z - c.z) as f64) >= max { continue; }
+    let k = if s.swim { s.near_swim(cur, &mut next) } else if s.fly { s.near_fly(cur, &mut next) } else { s.near(cur, &mut next) }; if s.bail { return -1; }
+    for &i in &next[..k] { let c = *nd(cur); let n = nd(i); let d = gap((n.x - c.x) as f64, if flat { 0.0 } else { (n.y - c.y) as f64 }, (n.z - c.z) as f64); let g = f32r(f32r(c.g + d) + n.malus); n.walked = f32r(c.walked + d);
+      if n.walked < max && (n.i < 0 || g < n.g) { n.from = cur as i32; n.g = g; n.h = f32r(est(goals, i) * 1.5); let f = f32r(n.g + n.h);
+        if n.i >= 0 { let old = n.f; n.f = f; let at = n.i as usize; if f < old { rise(&mut heap[..len], at); } else { sink(&mut heap[..len], at); } } else { n.f = f; heap[len] = i as u16; len += 1; rise(&mut heap[..len], len - 1); } } } }
+  if s.bail { return -1; }
+  let mut pick = (usize::MAX, 0.0, 0usize); for (q, t) in goals.iter().enumerate() { if t.best == 0 { continue; } let d = if ok { 0.0 } else { far(t.best, t) }; let mut l = 0; let mut i = t.best; while i != 0 { l += 1; i = nd(i).from as usize; } if pick.0 == usize::MAX || d < pick.1 || d == pick.1 && l < pick.2 { pick = (q, d, l); } }
+  if pick.0 == usize::MAX || pick.2 > PATH { return -1; } out[0] = ok as i32 as f64; out[1] = pick.0 as f64; out[2] = count; let mut i = goals[pick.0].best; let mut p = 8;
+  while i != 0 { let n = nd(i); out[p..p + 8].copy_from_slice(&[n.x as f64, n.y as f64, n.z as f64, n.kind as f64, n.malus, n.g, n.walked, n.f]); p += 8; i = n.from as usize; } pick.2 as i32 }
