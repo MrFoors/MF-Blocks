@@ -1,6 +1,6 @@
 // Овца (Sheep): шерсть, краска, ест траву
 import { f32, nm } from '../base.ts';
-import { animal, drop, dyeOf, mixed, type Kind } from '../mob.ts';
+import { griefs, animal, drop, dyeOf, mixed, type Kind } from '../mob.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { breed, followParent, tempt } from '../ai/goal/animal.ts';
 import { idle, watch } from '../ai/goal/look.ts';
@@ -18,7 +18,8 @@ function eatGrass(b: Brain, prio: number) {
     can: () => b.rnd.int(e.age < 0 ? 25 : 500) === 0 && (here() || turf()), go: () => s.eating > 0, start: () => { s.eating = 20; b.path = null; }, stop: () => { s.eating = 0; },
     tick: () => {
       s.eating = Math.max(0, s.eating - 1); if (s.eating !== 2) return; const [x, y, z] = b.cell();
-      if (here()) env.eat(x, y, z, false); else if (turf()) env.eat(x, y - 1, z, true); else return; e.shorn = false; if (e.age < 0) env.ageUp(e, 60);
+      const real = griefs(env); if (here()) { if (real) env.eat(x, y, z, false); } else if (turf()) { if (real) env.eat(x, y - 1, z, true); } else return; // правило выключено — трава цела, а шерсть растёт
+      e.shorn = false; if (e.age < 0) env.ageUp(e, 60);
     },
   });
 }

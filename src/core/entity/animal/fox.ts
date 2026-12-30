@@ -3,7 +3,7 @@
 import { SNOWY, f32, nm, type Ent } from '../base.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { FOOD } from '../../world/gen/items.ts';
-import { animal, type Kind, type Mob } from '../mob.ts';
+import { griefs, animal, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { DEG, wrap } from '../ai/angles.ts';
 import { breed, followParent } from '../ai/goal/animal.ts';
@@ -87,7 +87,7 @@ function berries(b: Brain, prio: number) { // FoxEatBerriesGoal
     speed: f32(1.2), range: 12, high: 1, near: 2, every: 100, fits: (x, y, z) => age([x, y, z]) >= 2, may: () => !s.sleeps, start: () => { waited = 0; s.sits = false; },
     at: (there, c) => {
       if (!there) { if (r.float() < f32(.05)) env.sound(e, 'entity.fox.sniff', 1, 1); return; } if (waited < 40) { waited++; return; }
-      const a = age(c); if (!a) return; let n = 1 + Math.floor(env.random() * 2) + (a === 3 ? 1 : 0); if (!e.mouth) { e.mouth = 'sweet_berries'; n--; }
+      const a = age(c); if (!a || !griefs(env)) return; let n = 1 + Math.floor(env.random() * 2) + (a === 3 ? 1 : 0); if (!e.mouth) { e.mouth = 'sweet_berries'; n--; }
       while (n-- > 0 && env.spills()) env.toss('sweet_berries', [c[0] + .5, c[1] + .5, c[2] + .5], 10); env.sound(e, 'block.sweet_berry_bush.pick_berries', 1, 1); env.set(c[0], c[1], c[2], 'minecraft:sweet_berry_bush[age=1]');
     },
   });
@@ -126,7 +126,7 @@ export const fox: Kind = {
     if (s.sleeps || e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; }
   },
   live: (w, e, b) => { // Mob.aiStep: подбирает; если во рту не еда, а нашла еду — меняет
-    const s = S(b), { env } = b; if (e.hp > 0) for (const i of env.loose(e, 1, 0)) {
+    const s = S(b), { env } = b; if (e.hp > 0 && griefs(env)) for (const i of env.loose(e, 1, 0)) {
       const id = (i as any).item.id.replace('minecraft:', ''); if (i.removed || e.mouth && !(s.ate > 0 && tasty(id) && !tasty(e.mouth))) continue; const old = e.mouth; e.mouth = env.grab(e, i); s.ate = 0; w.changed.add(e);
       if (old) { const a = e.rot * Math.PI / 180, p = Math.cos(e.pitch * Math.PI / 180); env.toss(old, [e.x - Math.sin(a) * p, e.y + 1, e.z + Math.cos(a) * p], 40); env.sound(e, 'entity.fox.spit', 1, 1); }
     }

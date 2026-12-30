@@ -1,5 +1,6 @@
 // Тихоня (Allay, AllayAi): ум с памятью. Летает; дали предмет — ищет такие же вокруг и приносит тому, кто дал, а услышала нотный блок — 30 секунд носит к нему.
 // Танцует у проигрывателя (block/entity/jukebox.ts), тогда от осколка аметиста раздваивается. Что держит — grip, что собрала — pack.
+import { griefs } from '../mob.ts';
 import { f32, type Ent } from '../base.ts';
 import type { Item } from '../items.ts';
 import type { Kind, Mob } from '../mob.ts';
@@ -73,7 +74,7 @@ export const allay: Kind = {
   w: f32(.35), h: f32(.6), eye: f32(.36), hp: 20, speed: FLY, trek: 48, quiet: 80, vol: f32(.4), xp: 0, loot: [], swims: true, noFall: true, aloof: true, drifts: true, glides: 'steered', nav: 'fly',
   goals: b => { b.env.vibes.listen(S(b).ear = ear(b)); }, value: () => 0, begin: born(plan), think: b => { think(b).choose(); }, steer: b => glide(b, 20, FLY, FLY), tread: () => {},
   live: (w, e, b) => { // Mob.aiStep: подбирает; Allay.aiStep: лечится, танец, отдых после раздвоения
-    if (e.hp > 0 && e.grip && !mindOf(b).has('grabCd')) for (const i of w.env.loose(e, 1, 1)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const p = e.pack?.[0], n = Math.min(it.count, maxStack(it.id) - (p?.count ?? 0)), one = { ...it }; w.env.grab(e, i, n); if (p) p.count += n; else e.pack = [{ Slot: 0, ...one, count: n }]; w.changed.add(e); }
+    if (e.hp > 0 && e.grip && griefs(w.env) && !mindOf(b).has('grabCd')) for (const i of w.env.loose(e, 1, 1)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const p = e.pack?.[0], n = Math.min(it.count, maxStack(it.id) - (p?.count ?? 0)), one = { ...it }; w.env.grab(e, i, n); if (p) p.count += n; else e.pack = [{ Slot: 0, ...one, count: n }]; w.changed.add(e); }
     const s = S(b), d = s.disc; if (e.hp > 0 && e.tickCount % 10 === 0) e.hp = Math.min(20, e.hp + 1);
     if (s.party && e.tickCount % 20 === 0 && !(d && (d[0] + .5 - e.x) ** 2 + (d[1] + .5 - e.y) ** 2 + (d[2] + .5 - e.z) ** 2 < 100 && w.env.get(d[0], d[1], d[2])?.startsWith('minecraft:jukebox'))) stop(b);
     if (e.life! > 0) e.life!--;

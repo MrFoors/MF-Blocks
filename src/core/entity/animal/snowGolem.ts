@@ -1,6 +1,6 @@
 // Снежный голем (SnowGolem): кидает снежки в монстров, оставляет снежный след, тает в жарких биомах и в воде; тыкву можно срезать. Собирают — block/pumpkin.ts
 import { f32 } from '../base.ts';
-import { ENEMY, drop, type Kind } from '../mob.ts';
+import { griefs, ENEMY, drop, type Kind } from '../mob.ts';
 import { survives } from '../../world/support.ts';
 import { ranged } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
@@ -16,7 +16,7 @@ export const snow_golem: Kind = {
   throws: (w, e, t, b) => { w.env.lob(e, t); w.env.sound(e, 'entity.snow_golem.shoot', 1, f32(f32(.4) / f32(f32(b.rnd.float() * f32(.4)) + f32(.8)))); },
   live: (w, e) => {
     const { env } = w, [x, y, z] = [e.x, e.y, e.z].map(Math.floor); if (w.rained(e)) w.hurt(e, 1, { fall: true }); if (HOT.test(env.biome(x, y, z))) w.hurt(e, 1); // isSensitiveToWater
-    for (let i = 0; i < 4; i++) { const X = Math.floor(e.x + f32((i % 2 * 2 - 1) * f32(.25))), Z = Math.floor(e.z + f32((Math.trunc(i / 2) % 2 * 2 - 1) * f32(.25)));
+    if (griefs(env)) for (let i = 0; i < 4; i++) { const X = Math.floor(e.x + f32((i % 2 * 2 - 1) * f32(.25))), Z = Math.floor(e.z + f32((Math.trunc(i / 2) % 2 * 2 - 1) * f32(.25)));
       if (y >= env.minY && !env.get(X, y, Z) && survives(SNOW, (a, b, c) => env.get(X + a, y + b, Z + c) ?? undefined, y - env.minY)) env.set(X, y, Z, SNOW); }
   },
   use: (w, e, item) => { if (item !== 'shears' || e.shorn) return null; w.env.sound(e, 'entity.snow_golem.shear', 1, 1); e.shorn = true; w.env.drop(e, 1.7, 'carved_pumpkin', 1); return 'shear'; },

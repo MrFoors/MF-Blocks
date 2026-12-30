@@ -21,7 +21,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** заряд ветра лопнул: где, радиус, во сколько раз сильнее толкает */ gale?: (e: Ent, x: number, y: number, z: number, r: number, push: number) => void,
   /** облако дыхания: этот тик, какой радиус; брызги огненного шара дракона */ breath?: (e: Ent, r: number, color?: number) => void, spew?: (x: number, y: number, z: number) => void,
   /** ранило взрывом ракеты */ scorch?: (e: Ent & Owned, t: Ent, dmg: number) => void,
-  /** взорвался (и поджёг) */ boom?: (e: Ent, r: number, fire?: boolean) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
+  /** взорвался (и поджёг) */ boom?: (e: Ent, r: number, fire?: boolean) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number, /** чей огонь */ own?: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
   dropArrow?: (x: number, y: number, z: number, it?: { id: string, count: number, components?: unknown }) => void,
   /** из яйца вылупился цыплёнок; нет места — false */ chick?: (egg: string, x: number, y: number, z: number, yaw: number) => boolean,

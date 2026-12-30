@@ -1,5 +1,6 @@
 // Мешок жителя (InventoryCarrier): 8 мест под еду, семена и урожай. Подбирает сам — на ходу, а к лежащему ближе 4 блоков подходит.
 // При смерти не выпадает, зомби-житель его теряет — как в игре.
+import { griefs } from '../mob.ts';
 import { f32, type Ent } from '../base.ts';
 import type { Item } from '../items.ts';
 import type { Mob } from '../mob.ts';
@@ -44,7 +45,7 @@ export function share(b: Brain, o: Mob, /** готов отдать фермер
 }
 /** Mob.aiStep: предметы вплотную — в мешок */
 export function pick(w: Mobs, e: Mob) {
-  if (e.hp > 0) for (const i of w.env.loose(e, 1, 0)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const n = it.count - put(e, { ...it }); if (n) w.env.grab(e, i, n < it.count ? n : true); w.changed.add(e); }
+  if (e.hp > 0 && griefs(w.env)) for (const i of w.env.loose(e, 1, 0)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const n = it.count - put(e, { ...it }); if (n) w.env.grab(e, i, n < it.count ? n : true); w.changed.add(e); }
 }
 /** NearestItemSensor: ближний нужный предмет на виду, до 32 блоков */
 export const finds = (b: Brain): Sensor => ({ rate: 20, run: () => mindOf(b).set('item', b.env.loose(b.e, 32, 16, true).sort((p, q) => b.far(p) - b.far(q)).find(i => wants(b.e, itemOf(i)) && b.far(i) < 1024 && b.see(i))) });

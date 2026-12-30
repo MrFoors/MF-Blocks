@@ -2,7 +2,7 @@
 // ponytail: грозы в мире нет — пугливая от грома не прячется; торт с земли ест целиком, как в игре
 import { f32 } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
-import { MONSTER, animal, drop, type Kind, type Mob } from '../mob.ts';
+import { griefs, spills, MONSTER, animal, drop, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import type { ItemEnt } from '../items.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
@@ -82,7 +82,7 @@ function eating(w: Mobs, e: Mob, b: Brain) {
 /** afterSneeze: взрослые рядом подпрыгивают; изредка — слизь */
 function sneezed(w: Mobs, e: Mob) {
   w.env.sound(e, 'entity.panda.sneeze', 1, 1); for (const o of [e, ...w.env.list.filter(o => o !== e && o.kind === 'mob' && (o as Mob).type === 'panda') as Mob[]]) if (o.age >= 0 && o.onGround && !(o.water > 0) && Math.abs(o.x - e.x) < 11.3 && Math.abs(o.y - e.y) < 11.3 && Math.abs(o.z - e.z) < 11.3 && idles(w.brain(o))) o.vy = Math.max(f32(.42), o.vy);
-  if (w.env.spills() && w.env.random() < 1 / 700) w.env.drop(e, 0, 'slime_ball', 1);
+  if (spills(w.env) && w.env.random() < 1 / 700) w.env.drop(e, 0, 'slime_ball', 1);
 }
 
 export const panda: Kind = {
@@ -99,7 +99,7 @@ export const panda: Kind = {
   heeds: e => is(e, 'aggressive'), steer: b => { if (idles(b)) b.steer(); }, maxHp: e => e.full ?? 20,
   fears: by => !(by.fall || by.dir || by.blast || by.player || by.by !== undefined), // пугается только огня, лавы, кактуса
   hurt: (_e, _by, b, harm) => { S(b).sits = false; return harm(); },
-  live: (w, e) => { if (e.hp > 0) for (const i of w.env.loose(e, 1, 0) as ItemEnt[]) if (!e.mouth && !i.removed && EDIBLE.test(i.item.id.replace('minecraft:', ''))) { e.stack = i.item.count; e.mouth = w.env.grab(e, i, true); } }, // pickUpItem: всю стопку
+  live: (w, e) => { if (e.hp > 0 && griefs(w.env)) for (const i of w.env.loose(e, 1, 0) as ItemEnt[]) if (!e.mouth && !i.removed && EDIBLE.test(i.item.id.replace('minecraft:', ''))) { e.stack = i.item.count; e.mouth = w.env.grab(e, i, true); } }, // pickUpItem: всю стопку
   tick: (w, e, b) => {
     const s = S(b), t = b.enemy(); if (is(e, 'worried') && !s.eat) s.sits = false; if (!t) s.bribed = s.bit = false;
     if (s.sulk > 0) { if (t) b.face(t, 90); if (s.sulk === 29 || s.sulk === 14) w.env.sound(e, 'entity.panda.cant_breed', 1, 1); s.sulk--; }

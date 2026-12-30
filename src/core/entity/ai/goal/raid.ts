@@ -1,4 +1,5 @@
 // Разбойники в набеге (Raider, PathfindToRaidGoal): поднимают флаг погибшего главаря, идут к деревне и обходят её дома, ломают и открывают двери; победили — празднуют
+import { griefs } from '../../mob.ts';
 import { f32, type Ent } from '../../base.ts';
 import { LEADS, OMINOUS, RAIDER, crown } from '../../raid.ts';
 import type { Mob } from '../../mob.ts';
@@ -67,7 +68,7 @@ function doorway(b: Brain) {
 export function smash(b: Brain, prio: number) {
   const { e, env, rnd: r } = b; let at = [0, 0, 0], n = 0; const s = () => env.get(at[0], at[1], at[2]), hard = () => env.diff() >= 2;
   b.goal(prio, MOVE, {
-    every: true, can: () => { if (!env.raids.active(e) || r.int(5) !== 0) return false; const c = doorway(b); if (!c) return false; at = c; return hard() && !open(s()!); },
+    every: true, can: () => { if (!env.raids.active(e) || !griefs(env) || r.int(5) !== 0) return false; const c = doorway(b); if (!c) return false; at = c; return hard() && !open(s()!); },
     go: () => !!env.raids.active(e) && n <= 240 && isDoor(s()) && !open(s()!) && near(e, at, 2) && hard(), start: () => { n = 0; b.noAction = 0; },
     tick: () => { if (r.int(20) === 0) { env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.attack_wooden_door'); b.swings++; } if (++n === 240 && hard()) { env.set(at[0], at[1], at[2], null); env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.break_wooden_door'); } },
   });

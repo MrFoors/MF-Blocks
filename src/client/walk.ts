@@ -56,7 +56,7 @@ import { blockSound, hushed, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import { openPause, pauseEl, pauseKey } from './ui/pause.ts';
-import { chatEl, closeChat, openChat } from './ui/chat.ts';
+import { chatEl, closeChat, openChat, tell } from './ui/chat.ts';
 import './darkness.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
@@ -344,10 +344,11 @@ function showDeath(src: Src | null) {
   const keep = !!rule('keep_inventory'); if (SOLO?.hard) soloPatch({ over: true });
   if (!keep) for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it && !charmsOf(it).vanishing_curse) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
   if (!keep) { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); sendXp([w.x + .5, w.y + .5, w.z + .5], n, true); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
-  if (rule('immediate_respawn') && !SOLO?.hard) { deathEl.innerHTML = ''; deathEl.hidden = false; return void respawn(); } // без экрана
-  if (document.pointerLockElement) document.exitPointerLock();
   const by = killer && (src === 'mob' || src === 'arrow' || src === 'explosion') ? N('entity.minecraft.' + killer, killer) : '';
-  const why = src ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';
+  const why = src && rule('show_death_messages') ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';
+  if (why) tell(why);
+  if (rule('immediate_respawn') && !SOLO?.hard) { const w = walker!; sendPlayer([w.x + .2, w.y + .5, w.z + .2, w.x + .8, w.y + .5 + w.height(), w.z + .8], guarded()); deathEl.innerHTML = ''; deathEl.hidden = false; return void respawn(); } // без экрана
+  if (document.pointerLockElement) document.exitPointerLock();
   // места — как в игре, в точках интерфейса: заголовок ×2 на 60, причина 85, счёт 100, кнопки 200×20 на высота/4 + 72 и + 96; экран ниже — всё выше, но не налезая
   const S = Math.min(guiS(), innerHeight / 170, innerWidth / 210), H = innerHeight / S, up = Math.max(0, 60 - H / 4), btn = (id: string, y: number, s: string) => `<button id="${id}" style="top:${y}px" disabled>${s}</button>`, top = Math.min(H / 4 + 72, H - 48);
   deathEl.style.setProperty('--s', String(S)); for (const n of ['', '_highlighted', '_disabled']) deathEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);

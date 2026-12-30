@@ -2,7 +2,7 @@
 // Здоровья меньше половины — в броне: стрелы и ветер не берут. Ранили — через секунду ломает блоки вокруг. Собирают — block/witherSkull.ts
 import { dims, entityOrder, f32, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
-import { UNDEAD, drop, monster, type Kind, type Mob } from '../mob.ts';
+import { griefs, UNDEAD, drop, monster, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { DEG, atan2, wrap } from '../ai/angles.ts';
 import { ranged } from '../ai/goal/attack.ts';
@@ -78,7 +78,7 @@ function think(b: Brain) {
     const t = b.enemy(id); if (t && !(b.far(t) > 900) && b.see(t)) { at(b, i + 2, t); s.next[i] = e.tickCount + 40 + r.int(20); s.bored[i] = 0; } else s.who[i + 1] = null;
   }
   s.who[0] = b.foe;
-  if (s.smash > 0 && --s.smash === 0) {
+  if (s.smash > 0 && --s.smash === 0 && griefs(env)) {
     const [X, Y, Z] = [e.x, e.y, e.z].map(Math.floor); let any = false;
     for (let z = Z - 1; z <= Z + 1; z++) for (let y = Y; y <= Y + 3; y++) for (let x = X - 1; x <= X + 1; x++) { const q = env.get(x, y, z); if (breaks(q) && !/^minecraft:(water|lava)\b/.test(q!)) { env.destroy(x, y, z); any = true; } }
     if (any) env.sound(e, 'entity.wither.break_block', 2, (env.random() - env.random()) * .2 + 1);

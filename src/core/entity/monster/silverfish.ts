@@ -1,4 +1,5 @@
 // Чешуйница (Silverfish): прячется в камень, раненая будит соседок из заражённых блоков
+import { griefs } from '../mob.ts';
 import { nm } from '../base.ts';
 import type { Kind } from '../mob.ts';
 import { MOVE, state, type Brain } from '../ai/brain.ts';
@@ -20,7 +21,7 @@ function wakeFriends(b: Brain, prio: number) {
     tick: () => {
       if (--s.friends > 0) return; const c = b.cell();
       for (let y = 0; y <= 5 && y >= -5; y = next(y)) for (let x = 0; x <= 10 && x >= -10; x = next(x)) for (let z = 0; z <= 10 && z >= -10; z = next(z))
-        if (/^infested_/.test(nm(env.get(c[0] + x, c[1] + y, c[2] + z)))) { env.destroy(c[0] + x, c[1] + y, c[2] + z); if (b.rnd.int(2)) return; }
+        if (/^infested_/.test(nm(env.get(c[0] + x, c[1] + y, c[2] + z)))) { if (griefs(env)) env.destroy(c[0] + x, c[1] + y, c[2] + z); else env.set(c[0] + x, c[1] + y, c[2] + z, env.get(c[0] + x, c[1] + y, c[2] + z)!.replace('infested_', '')); if (b.rnd.int(2)) return; }
     },
   });
 }
@@ -30,7 +31,7 @@ function hide(b: Brain, prio: number) {
   b.goal(prio, MOVE, {
     can: () => {
       if (b.enemy() || !b.done()) return false; at = null;
-      if (r.int(5) === 0) { const d = SIDES[r.int(6)], q = [Math.floor(e.x) + d[0], Math.floor(e.y + .5) + d[1], Math.floor(e.z) + d[2]]; if (HOST.test(nm(env.get(q[0], q[1], q[2])))) { at = q; return true; } }
+      if (griefs(env) && r.int(5) === 0) { const d = SIDES[r.int(6)], q = [Math.floor(e.x) + d[0], Math.floor(e.y + .5) + d[1], Math.floor(e.z) + d[2]]; if (HOST.test(nm(env.get(q[0], q[1], q[2])))) { at = q; return true; } }
       return b.noAction < 100 && r.int(5) === 0 && !!(to = b.anywhere(10, 7));
     },
     go: () => !at && !b.done(), stop: () => { b.path = null; },

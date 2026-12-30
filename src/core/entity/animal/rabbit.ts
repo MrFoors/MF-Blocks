@@ -1,7 +1,7 @@
 // Кролик (Rabbit): ходит только прыжками, боится игрока, волков и монстров, ест морковь с грядки. ponytail: злого кролика (только командой) и рыхлого снега нет
 import { f32, nm } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
-import { MONSTER, animal, drop, type Kind, type Mob } from '../mob.ts';
+import { griefs, MONSTER, animal, drop, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { JUMP, MOVE, dist2, state, type Brain } from '../ai/brain.ts';
 import { yawTo } from '../ai/angles.ts';
@@ -24,7 +24,7 @@ function raid(b: Brain, prio: number) {
   const find = () => { const c = b.cell(); for (let y = 0; y <= 1; y = turn(y)) for (let q = 0; q < 16; q++) for (let x = 0; x <= q; x = turn(x)) for (let z = x < q && x > -q ? q : 0; z <= q; z = turn(z)) if (fits(c[0] + x, c[1] + y - 1, c[2] + z)) { at = [c[0] + x, c[1] + y - 1, c[2] + z]; return true; } return false; };
   const walk = () => b.moveTo([at[0], at[1] + 1, at[2]], f32(.7));
   b.goal(prio, MOVE | JUMP, {
-    every: true, can: () => { if (next <= 0) { can = false; wants = s.full <= 0; } if (next > 0) { next--; return false; } next = Math.ceil((200 + r.int(200)) / 2); return find(); },
+    every: true, can: () => { if (next <= 0) { if (!griefs(env)) return false; can = false; wants = s.full <= 0; } if (next > 0) { next--; return false; } next = Math.ceil((200 + r.int(200)) / 2); return find(); },
     go: () => can && fits(at[0], at[1], at[2]), start: () => { walk(); tries = 0; r.int(r.int(1200) + 1200); },
     tick: () => {
       near = dist2(e, at[0] + .5, at[1] + 1.5, at[2] + .5) < 1; if (near) tries--; else if (++tries % 40 === 0) walk(); b.lookAt(at[0] + .5, at[1] + 1, at[2] + .5); if (!near) return;

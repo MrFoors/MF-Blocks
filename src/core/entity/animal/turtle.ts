@@ -1,6 +1,6 @@
 // Черепаха (Turtle): путешествует по воде, возвращается домой и откладывает яйца в песок; черепашата вырастают — роняют щиток
 import { f32, nm } from '../base.ts';
-import { animal, drop, type Kind, type Mob } from '../mob.ts';
+import { spills, animal, drop, type Kind, type Mob } from '../mob.ts';
 import { dist2, state, type Brain } from '../ai/brain.ts';
 import { DEG, atan2, turnTo } from '../ai/angles.ts';
 import { breed, tempt } from '../ai/goal/animal.ts';
@@ -65,7 +65,7 @@ export const turtle: Kind = {
     tempt(b, 2, 1.1); visit(b, 3, { speed: 1, range: 24, from: -1, high: 1, near: 1, every: 160, waits: false, may: () => !(e.water > 0) && (e.age < 0 || !s.homing && !full(e)), start: () => {}, at: () => {}, fits: (x, y, z) => isWater(b, [x, y, z]) });
     goHome(b, 4); travel(b, 7); watch(b, 8, 8); ramble(b, 9, 1, 50, () => !(e.water > 0) && !s.homing && !full(e));
   },
-  begin: (_w, e) => { home(e); }, hatch: (_w, e) => { home(e); }, grew: (w, e) => { w.env.drop(e, 0, 'turtle_scute', 1); },
+  begin: (_w, e) => { home(e); }, hatch: (_w, e) => { home(e); }, grew: (w, e) => { if (spills(w.env)) w.env.drop(e, 0, 'turtle_scute', 1); },
   live: (w, e, b) => { const s = S(b), c = b.cell(), below = w.env.get(c[0], c[1] - 1, c[2]); if (e.hp > 0 && s.dig >= 1 && s.dig % 5 === 0 && below && SAND.test(nm(below))) w.env.dig(c[0], c[1], c[2], below); },
   use: (_w, e, item) => item === 'seagrass' && !(e.age < 0) && full(e) ? null : undefined, child: () => ({}),
   tread: (w, e) => w.env.sound(e, `entity.turtle.shamble${e.age < 0 ? '_baby' : ''}`, .15, 1),

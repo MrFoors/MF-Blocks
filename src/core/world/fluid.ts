@@ -127,6 +127,7 @@ export class Fluids {
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
   seed(keys: Iterable<string>) { for (const k of keys) this.lava.set(k, k.split(',').map(Number)); }
+  /** два источника рядом дают третий (water_source_conversion, lava_source_conversion) */ renews = { water: true, lava: false };
   enabled = true; // выключено течение (настройка) — жидкость стоит, губка всё равно впитывает
   /** что запланировано: [клетка, через сколько тиков] — по порядку; сохраняется с постройкой, чтобы течение не замирало после перезагрузки */
   dump(): [string, number][] { if (this.ext) return this.ext.list(); const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
@@ -368,7 +369,7 @@ export class Fluids {
     const s = this.get(x, y, z); let max = 0, srcs = 0;
     for (const [d] of DIRS) { const [X, Y, Z, n] = this.at(x, y, z, d), nf = fluidOf(n);
       if (nf && nf.t === t && this.wall(d, x, y, z, s, X, Y, Z, n)) { if (nf.src) srcs++; max = Math.max(max, nf.a); } }
-    if (srcs >= 2 && t === 'water') { const b = this.g(x, y - 1, z), bf = fluidOf(b); if (solid(b) || bf && bf.t === t && bf.src) return source(t); }
+    if (srcs >= 2 && this.renews[t]) { const b = this.g(x, y - 1, z), bf = fluidOf(b); if (solid(b) || bf && bf.t === t && bf.src) return source(t); }
     const [X, Y, Z, u] = this.at(x, y, z, 'up'), uf = fluidOf(u);
     if (uf && uf.t === t && this.wall('up', x, y, z, s, X, Y, Z, u)) return flowing(t, 8, true);
     const k = max - DROP[t]; return k <= 0 ? null : flowing(t, k);

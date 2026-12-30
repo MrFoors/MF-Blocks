@@ -1,4 +1,5 @@
 // Работа фермера: собрать созревшее и посадить снова (HarvestFarmland), удобрить (UseBonemeal), у компостера — хлеб из пшеницы и лишние семена в компост (WorkAtComposter)
+import { griefs } from '../../mob.ts';
 import { nm } from '../../base.ts';
 import { count, put, take, type Bag } from '../../npc/bag.ts';
 import type { Brain } from '../brain.ts';
@@ -18,7 +19,7 @@ export function harvest(b: Brain): Act {
   const { env, e } = b, at = (c: number[]) => env.get(c[0], c[1], c[2]), farm = (c: number[]) => nm(env.get(c[0], c[1] - 1, c[2]) ?? undefined) === 'farmland';
   let spots: number[][] = [], to: number[] | null = null, next = 0, worked = 0; const choose = () => to = spots.length ? spots[mindOf(b).lvl.int(spots.length)] : null;
   return lasting(b, ['!look', '!walk', 'fields'], {
-    can: () => { if (e.vil!.job !== 'farmer') return false; spots = near(b, c => { const s = at(c); return crop(s) === 'ripe' || !s && farm(c); }); return !!choose(); },
+    can: () => { if (e.vil!.job !== 'farmer' || !griefs(env)) return false; spots = near(b, c => { const s = at(c); return crop(s) === 'ripe' || !s && farm(c); }); return !!choose(); },
     start: t => { if (t > next && to) go(b, to); }, keep: () => worked < 200,
     tick: t => {
       if (to && !within(b, to, 1)) return;
