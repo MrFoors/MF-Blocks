@@ -82,22 +82,22 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   /** грань воды вплотную ко льду или стеклу — 32: её место среди полупрозрачного решает сторона, а не удалённость (chunks.ts, sortMesh) */ let under = 0;
   /** номер куска в участке 4×4 — над номером слоя: общий буфер участка один, сдвиг добавит шейдер (ground.ts) */ let tile = 0;
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
-  const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
+  const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number, ey = 1) => { // грань или прямоугольник ex×ez (у боков — ещё и ey вверх) одинаковых граней
     const f = env.info(q.mat, leaf);
     let g = into.get(f.mat); if (!g) into.set(f.mat, g = rough(f.two));
     if ((g.v + 4) * 4 > g.p.length) grow(g);
     const nx = Math.round(q.n[0] * 127), ny = Math.round(q.n[1] * 127), nz = Math.round(q.n[2] * 127);
     for (let v = 0, j = g.v * 4, w = 0; v < 4; v++, j += 4, w += 2) {
-      const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], dx = ex > 1 && px > 0 ? ex - 1 : 0, dz = ez > 1 && pz > 0 ? ez - 1 : 0;
+      const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], dx = ex > 1 && px > 0 ? ex - 1 : 0, dz = ez > 1 && pz > 0 ? ez - 1 : 0, dy = ey > 1 && py > 0 ? ey - 1 : 0;
       if (f.kind) { const bc = env.rgb(f.kind, x + dx, y, z + dz); g.c[j] = bc[3]; g.c[j + 1] = bc[4]; g.c[j + 2] = bc[5]; } // по биому: полоса граней — цвет своего края
       else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
-      const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
+      const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + dy + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
       g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer | tile; g.c[j + 3] = cq0 | (f.one ? 16 : 0) | under; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, d = q.d;
         uv[w] = (d === 'north' ? .5 - wx : d === 'west' ? wz + .5 : d === 'east' ? .5 - wz : wx + .5) / n;
         uv[w + 1] = d === 'up' ? -(wz + .5) / n : d === 'down' ? (wz + .5) / n : (wy + .5) / n;
-      } else { uv[w] = q.u[v * 2] + (dx && q.gx[0] * dx) + (dz && q.gz[0] * dz); uv[w + 1] = q.u[v * 2 + 1] + (dx && q.gx[1] * dx) + (dz && q.gz[1] * dz); }
+      } else { uv[w] = q.u[v * 2] + (dx && q.gx[0] * dx) + (dz && q.gz[0] * dz) + (dy && q.gy[0] * dy); uv[w + 1] = q.u[v * 2 + 1] + (dx && q.gx[1] * dx) + (dz && q.gz[1] * dz) + (dy && q.gy[1] * dy); }
     }
     const u0 = Math.floor(Math.min(uv[0], uv[2], uv[4], uv[6]) + 1e-6), v0 = Math.floor(Math.min(uv[1], uv[3], uv[5], uv[7]) + 1e-6);
     for (let w = 0, o = g.v * 2; w < 8; w += 2) { g.u[o + w] = fix(uv[w] - u0); g.u[o + w + 1] = fix(uv[w + 1] - v0); }
@@ -107,8 +107,11 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   /** лёд, цветное стекло — кубы с полупрозрачной картинкой */ const pane = (o: number) => { const t = T[o]; return !!t && (t.pane ??= !!t.quads?.[0]?.mat && !!env.info(t.quads[0].mat, false).one); };
   // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
   // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше
-  let rects = new Map<number, any>();
+  // Полоса бока — с такой же этажом выше: стена обрыва, ствол, крона — прямоугольниками. Свет и тень углов считаются по месту точки (lit.ts), вершины для них не нужны
+  let rects = new Map<number, any>(), walls = new Map<number, any>(); const hue = (r: any, y: number) => { const f = env.info(r.q.mat, r.leaf); if (!f.kind) return 0; const a = env.rgb(f.kind, r.x, y, r.z), k = a[3] << 16 | a[4] << 8 | a[5], b = env.rgb(f.kind, r.az ? r.x : r.x + r.len - 1, y, r.az ? r.z + r.len - 1 : r.z); return k * 0x1000000 + (b[3] << 16 | b[4] << 8 | b[5]); };
+  const wall = (o: any) => emit(o.q, o.x, o.y, o.z, o.lift, o.az ? 1 : o.len, o.az ? o.len : 1, o.yl);
   const flush = (r: any) => {
+    if (r.q.gy && !r.lift && !r.under && !r.q.big && (r.az || !r.q.gz)) { const k = ((r.key * 17 + r.len) * 16 + r.x - X0) * 16 + r.z - Z0, o = walls.get(k), c = hue(r, r.y); if (o && o.y + o.yl === r.y && o.c === c) { o.yl++; return; } if (o) wall(o); r.yl = 1; r.c = c; walls.set(k, r); return; }
     if (r.az || !r.q.gz) return emit(r.q, r.x, r.y, r.z, r.lift, r.az ? 1 : r.len, r.az ? r.len : 1);
     const k = ((r.key * 17 + r.len) * 16 + r.x - X0) * SLAB + r.y - Y0, o = rects.get(k); // число до 2⁵³: ключ полосы, длина, место
     if (o && o.z + o.zl === r.z) { o.zl++; return; }
@@ -156,7 +159,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
   };
   return (c, cell) => {
     const b = Math.floor(cell / 16), q = cell - b * 16, ids = CELL[q]; X0 = c.x * CH + (q & 3) * 16; Y0 = b * SLAB; Z0 = c.z * CH + (q >> 2) * 16; cq0 = q; cy = b; tile = ((c.z & 3) << 2 | c.x & 3) << 12;
-    groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; let dn0 = 0; // грани — в клетку
+    groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); walls = new Map(); into = groups; let dn0 = 0; // грани — в клетку
     // Внутри земли не видно почти ничего, и спрашивать у каждого блока шесть соседей долго: блоки строки — битами, закрытых со всех сторон отсеиваем по 16 сразу
     const qx = (q & 3) * 16, qz = (q >> 2) * 16, wx0 = c.x * CH + qx, wz0 = c.z * CH + qz;
     for (let h = 0, o = 0; h < SLAB + 2; h++) { const y = b * SLAB - 1 + h, l = y > env.cutY ? undefined : c.layers.get(y);
@@ -218,6 +221,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     if (dn0 > 127 && dn0 < deaf.length) for (let i = 0; i < deaf.length; i++) deaf[i] = DEAF[16 + (i >> 4)] >> (i & 15) & 1; // иначе links ответит и так
     for (const r of runs.values()) { leaf = r.leaf; under = r.under; flush(r); }
     for (const o of rects.values()) { leaf = o.leaf; under = o.under; emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); }
+    under = 0; for (const o of walls.values()) { leaf = o.leaf; wall(o); }
     leaf = false; under = 0;
     const done = (g: G, two: boolean, deco = false) => { const a = { p: g.p, u: g.u, c: g.c, n: g.n }; bySide(g, two, deco); if (a.p.length <= 1 << 18) spare.push(a); }, trim = (gs: Map<any, G>) => { for (const g of gs.values()) done(g, g.two); return gs; }; // в памяти — без запаса
     for (const g of decos.values()) done(g, true, true);

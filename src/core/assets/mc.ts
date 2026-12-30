@@ -493,10 +493,10 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const p = g.p.slice(base * 3), dn = dirOf([n.x, n.y, n.z]), D = DIR[dn], ax = D.findIndex(q => q !== 0);
         const edge = liquid || [0, 1, 2, 3].every(i => Math.abs(p[i * 3 + ax] - D[ax] * .5) < 1e-3);
         const u = g.u.slice(base * 2);
-        // gx/gz — как меняется текстура вдоль x/z (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
+        // gx/gy/gz — как меняется текстура вдоль оси (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
         const grad = (ax: number) => { for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ([0, 1, 2].every(k => k === ax ? Math.abs(p[b * 3 + k] - p[a * 3 + k]) > .99 : Math.abs(p[b * 3 + k] - p[a * 3 + k]) < 1e-4)) {
           const d = p[b * 3 + ax] - p[a * 3 + ax], du = (u[b * 2] - u[a * 2]) / d, dv = (u[b * 2 + 1] - u[a * 2 + 1]) / d; return Math.abs(Math.abs(du) + Math.abs(dv) - 1) < 1e-4 ? [du, dv] : null; } return null; };
-        quads.push({ tex: rid(tp), ov, mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2), d: dn, ctm });
+        quads.push({ tex: rid(tp), ov, mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gy: edge && grad(1), gz: edge && grad(2), d: dn, ctm });
       }
     }
   }
@@ -508,10 +508,14 @@ async function build(applies, name, props: Record<string, string> = {}) {
     geo.setIndex(g.i); geo.computeBoundingSphere();
     return { geo, mat };
   });
+  /** грань — во весь бок блока */ const whole = (q: any) => { const lo = [9, 9, 9], hi = [-9, -9, -9]; q.p.forEach((c: number, i: number) => { lo[i % 3] = Math.min(lo[i % 3], c); hi[i % 3] = Math.max(hi[i % 3], c); }); return hi.filter((h, i) => h - lo[i] > .99).length === 2; };
   // куб из шести отдельных граней (большие грибы): в модели нет ни одного целого куба, но снаружи он сплошной — собираем как обычный блок, а не копиями модели (команда видеокарте на каждую грань)
-  if (!full && !liquid && quads.length >= 6 && quads.every(q => q.di >= 0) && [0, 1, 2, 3, 4, 5].every(d => quads.some(q => { if (q.di !== d) return false; const lo = [9, 9, 9], hi = [-9, -9, -9]; q.p.forEach((c: number, i: number) => { lo[i % 3] = Math.min(lo[i % 3], c); hi[i % 3] = Math.max(hi[i % 3], c); }); return hi.filter((h, i) => h - lo[i] > .99).length === 2; }))) { full = true; if (solid && !boxes.length) boxes.push([-.5, -.5, -.5, .5, .5, .5]); }
+  if (!full && !liquid && quads.length >= 6 && quads.every(q => q.di >= 0) && [0, 1, 2, 3, 4, 5].every(d => quads.some(q => q.di === d && whole(q)))) { full = true; if (solid && !boxes.length) boxes.push([-.5, -.5, -.5, .5, .5, .5]); }
   const cube = full || liquid; // такие собираются в общую сетку куска с отсечением граней
-  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
+  // Глухой — у каждой стороны есть сплошная грань; что нарисовано поверх неё, не важно. Раньше дырявая картинка на любой грани делала блок сквозным, и дёрн (у него на боках — трава поверх земли) не закрывал землю под собой:
+  // каждая десятая грань кадра была спрятана внутри земли (замер 2026-12-30)
+  const wall = (d: number) => quads.some(q => q.di === d && !q.mat.transparent && !q.mat.alphaTest && whole(q));
+  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && [0, 1, 2, 3, 4, 5].every(wall) };
 }
 
 function test(when, props) {
