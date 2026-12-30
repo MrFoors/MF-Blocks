@@ -120,7 +120,7 @@ let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
 async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 27 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 22 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
   const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
@@ -161,7 +161,7 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
   const look = (name: string, off: string) => leg(name, () => relook(off), () => relook());
-  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('свет клеток: не читаем объёмную картинку', 'g'); await leg('свет клеток: объёмная картинка без сглаживания', () => light.rough(true), () => light.rough(false)); await look('свет клеток: без таблицы цветов', 't'); await all(); await look('земля: без дымки и света клеток', 'hm'); await look('место точки передают вершины', 'n'); await all();
+  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await all();
   for (const k of [.75, .85, 1]) if (Math.abs(MAXR * k - pr) > .02) await leg(`чёткость ${Math.round(k * 100)} %`, () => sharp(MAXR * k / pr), () => sharp(1));
   await all(); await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1));
   await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
