@@ -9,7 +9,7 @@ import { TOTEM } from '../world/gen/items.ts';
 import { beats, Effects } from './effects.ts';
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
-export type Src = 'lightningBolt' | 'thorns' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'freeze' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
+export type Src = 'kill' | 'lightningBolt' | 'thorns' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'freeze' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
 /** сложность: 0 мирная, 1 лёгкая, 2 нормальная, 3 сложная */
 export type Difficulty = 0 | 1 | 2 | 3;
 /** что помнится между прогулками */
@@ -64,6 +64,13 @@ export class Life {
   get canRun() { return this.food > 6; }
   /** очков до следующего уровня (getXpNeededForNextLevel) */
   get need() { const l = this.lvl; return l >= 30 ? 112 + (l - 30) * 9 : l >= 15 ? 37 + (l - 15) * 5 : 7 + l * 2; }
+  /** /kill: ни броня, ни тотем не спасают (genericKill) */ slay() { if (this.dead) return; this.hp = 0; this.last = 'kill'; this.onHurt?.('kill'); }
+  /** giveExperienceLevels */ giveLevels(n: number) { this.lvl += n; if (this.lvl < 0) { this.lvl = 0; this.xp = 0; } }
+  /** giveExperiencePoints: можно и отнять */
+  takeXp(n: number) {
+    this.score = Math.max(0, this.score + n); this.xp = f(this.xp + f(n / this.need));
+    while (this.xp < 0) { const q = f(this.xp * this.need); if (this.lvl > 0) { this.lvl--; this.xp = f(1 + f(q / this.need)); } else this.xp = 0; }
+  }
   giveXp(n: number) { this.score += n; this.xp = f(this.xp + f(n / this.need)); while (this.xp >= 1) { this.xp = f(f(this.xp - 1) * this.need); this.lvl++; this.xp = f(this.xp / this.need); } }
 
   /** ServerPlayer.tick: кулдаун урона — в начале тика */

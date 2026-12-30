@@ -136,6 +136,26 @@ export class Places {
       if (!(p instanceof Part)) { out.boxes.push([b, 0, 'bury']); continue; } if (p.e.rigid) out.boxes.push([b, p.floor, s.bury ? 'bury' : HOW[s.kind]]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
     return out.boxes.length || out.joints.length ? out : undefined;
   }
+  /** /locate structure: ближняя из таких построек — по кольцам сетки, до 100 (ChunkGenerator.findNearestMapStructure) */
+  async locate(kinds: Set<string>, x: number, z: number): Promise<{ kind: string, at: [number, number] } | null> {
+    type Hit = { kind: string, at: [number, number] }; const off = (k: string) => k === 'buried_treasure' ? 9 : 0, X = x >> 4, Z = z >> 4, far = (a: number, b: number) => (a - x) ** 2 + (b - z) ** 2; let best: Hit | null = null, least = Infinity;
+    const at = async (cx: number, cz: number): Promise<Hit | null> => { const s = (await this.at(cx, cz)).find(s => kinds.has(s.kind)); return s ? { kind: s.kind, at: [cx * 16 + off(s.kind), cz * 16 + off(s.kind)] } : null; }, groups = this.groups.filter(g => g.list.some(l => kinds.has(l.kind)));
+    for (const g of groups) if (g.at.rings) { let near = Infinity, own: Hit | null = null; for (const q of g.at.rings) { const [a, b] = this.ring(q), d = far(a * 16 + 8, b * 16 + 8); if (own && d >= near) continue; const h = await at(a, b); if (h) { own = h; near = d; } } if (own && far(...own.at) < least) { least = far(...own.at); best = own; } }
+    const nets = groups.filter(g => !g.at.rings); if (nets.length) for (let R = 0; R <= 100; R++) {
+      let some = false; await new Promise(ok => setTimeout(ok)); // между кольцами поток отдаёт землю
+      for (const g of nets) { const n = g.at.spacing; let own: Hit | null = null; for (let a = -R; a <= R && !own; a++) for (let b = -R; b <= R && !own; b += Math.abs(a) === R ? 1 : Math.max(1, 2 * R)) { const [cx, cz] = this.spot(g.at, X + n * a, Z + n * b); if (this.here(g.at, cx, cz)) own = await at(cx, cz); }
+        if (own) { some = true; if (far(...own.at) < least) { least = far(...own.at); best = own; } } }
+      if (some) break;
+    } return best;
+  }
+  /** /locate biome: спиралью через 32 блока до 6400, по высоте — через 64 от игрока вверх и вниз (BiomeSource.findClosestBiome3d) */
+  async biomeNear(name: string, x: number, y: number, z: number): Promise<number[] | null> {
+    const want = this.climate.biomes.indexOf(name), lo = MIN_Y + 1, hi = MIN_Y + HEIGHT, y0 = Math.max(lo, Math.min(hi, y)), ys = [y0]; if (want < 0) return null; for (let d = 64; y0 + d <= hi || y0 - d >= lo; d += 64) { if (y0 + d <= hi) ys.push(y0 + d); if (y0 - d >= lo) ys.push(y0 - d); }
+    const D = [[1, 0], [0, 1], [-1, 0], [0, -1]], f = this.t.density; let cx = 0, cz = 1, leg = -1, size = 0, i = 0, t = performance.now();
+    for (; ;) { const [a, b] = D[(leg + 4) % 4]; cx += a; cz += b; if (i >= size) { if (leg >= 800) return null; leg++; i = 0; size = (leg >> 1) + 1; } i++;
+      const bx = x + cx * 32, bz = z + cz * 32; for (const v of ys) { const n = this.climate.numbers(f, bx >> 2, v >> 2, bz >> 2) as [number, number, number, number, number, number]; f.reset(); if (this.climate.find(...n) === want) return [bx, v, bz]; }
+      if (performance.now() - t > 30) { await new Promise(ok => setTimeout(ok)); t = performance.now(); } }
+  }
   /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */
   async treasure(x: number, z: number): Promise<{ x: number, z: number } | null> {
     const X = x >> 4, Z = z >> 4, g = this.groups.find(g => g.list[0].kind === 'buried_treasure')!;

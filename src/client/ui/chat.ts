@@ -5,7 +5,9 @@ import { Err, hints as hintsOf, parse, usage, wrong, type Hint, type Parsed } fr
 import { tree } from '../../core/player/commands.ts';
 import { esc } from '../../editor/tools.ts';
 import { me } from '../item/item.ts';
-import { command } from '../commands.ts';
+import { command, done } from '../commands.ts';
+import { coreHooks } from '../../editor/edit.ts';
+import { rule } from '../../render/gfx.ts';
 import { ray } from '../input.ts';
 import { SOLO } from '../state.ts';
 import { $, t } from '../text.ts';
@@ -42,7 +44,7 @@ const said = (e: Err) => N(e.key, e.def, ...e.args), spot = (e: Err) => e.around
 /** перечитать строку; show — сразу показать список */
 function read(show = true) {
   const v = line.value, at = line.selectionStart ?? v.length; now = v[0] === '/' ? parse(root(), v) : null; list = []; cur = off = 0; cycles = false; src = v; if (now) {
-    const word = v.slice(0, at).split(/\s+/).at(-1)!.toLowerCase(), begins = (h: Hint) => h.text.startsWith(word) || h.text.startsWith('minecraft:' + word); list = at >= 1 ? hintsOf(now, at, { look: aimAt }) : []; list = [...list.filter(begins), ...list.filter(h => !begins(h))]; }
+    const word = v.slice(0, at).split(/\s+/).at(-1)!.toLowerCase(), begins = (h: Hint) => h.text.startsWith(word) || h.text.startsWith('minecraft:' + word); list = at >= 1 ? hintsOf(now, at, { look: aimAt, block: () => me.seen()?.key?.split(',').map(Number) ?? null, name: t('chatMe') }) : []; list = [...list.filter(begins), ...list.filter(h => !begins(h))]; }
   open = show && list.length > 0; draw();
 }
 /** список на экране */ let open = false;
@@ -63,9 +65,12 @@ const rows = (room: number) => Math.max(1, Math.min(ROWS, list.length, Math.floo
 function accept(i = cur) { cur = i; const h = list[i]; put(src.slice(0, h.from) + h.text); now = parse(root(), line.value); cycles = true; draw(); }
 const turn = (d: number) => { cur = (cur + d + list.length) % list.length; draw(); };
 
+/** ответ команды: удачный — если не выключен (send_command_feedback) */
+const reply = (s: string | [string, string?][], bad = false) => { if (bad || rule('send_command_feedback')) tell(s, bad); };
+coreHooks.order = e => done(e, reply, N);
 /** выполнить; ошибка — красным, и где в строке она (Commands.finishParsing) */
 function run(text: string) {
-  const p = parse(root(), text), e = wrong(p); if (!e) { try { command(p.steps.at(-1)!.node.run!, Object.fromEntries(p.steps.filter(s => s.node.arg).map(s => [s.node.name, s.value])), p.steps.map(s => s.node.name), tell, N); } catch (q) { if (!(q instanceof Err)) throw q; tell(said(q), true); } return; }
+  const p = parse(root(), text), e = wrong(p); if (!e) { try { command(p.steps.at(-1)!.node.run!, Object.fromEntries(p.steps.filter(s => s.node.arg).map(s => [s.node.name, s.value])), p.steps.map(s => s.node.name), reply, N); } catch (q) { if (!(q instanceof Err)) throw q; tell(said(q), true); } return; }
   tell(said(e), true); if (e.text !== undefined) { const at = Math.min(text.length, e.at) - 1, body = text.slice(1); tell([[(at > 10 ? '...' : '') + body.slice(Math.max(0, at - 10), at), 'dim'], ...at < body.length ? [[body.slice(at), 'cut']] as [string, string][] : [], [N('command.context.here', '<--[HERE]'), 'here']], true); }
   if (!free() && parse(tree(true, true), text).steps.length) tell(t('cmdOff'), true);
 }
@@ -78,7 +83,7 @@ export function openChat(text = '') {
 export function closeChat() { line.blur(); chatEl.hidden = true; open = false; }
 const enter = () => { const text = line.value.trim().replace(/\s+/g, ' '); closeChat(); if (!text || !me.w) return; remember(text); if (text[0] === '/') run(text); else tell(`<${t('chatMe')}> ${text}`, false, true); };
 box.onpointerdown = e => e.preventDefault(); // клавиатура телефона не прячется
-chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (b) accept(+b.dataset.q!); else if (e.target === chatEl) closeChat(); };
+chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (b) accept(+b.dataset.q!); else if ((e.target as HTMLElement).classList.contains('goto')) { put('/tp @s ' + (e.target as HTMLElement).textContent!.slice(1, -1).replaceAll(',', '')); line.focus(); read(false); } else if (e.target === chatEl) closeChat(); }; // координаты из /locate — сразу командой
 box.addEventListener('pointermove', e => { const i = +((e.target as HTMLElement).dataset.q ?? -1); if (e.pointerType === 'mouse' && i >= 0 && i !== cur) { cur = i; draw(); } });
 { // палец листает список подсказок
   let y = 0; box.addEventListener('pointerdown', e => { y = e.clientY; }); box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') return; const d = Math.trunc((e.clientY - y) / (ROW * S)); if (d) { y += d * ROW * S; slide(d); } }); }
