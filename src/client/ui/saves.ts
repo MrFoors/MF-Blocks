@@ -1,5 +1,6 @@
 // «Выбор мира», «Создать новый мир», «Настройка мира» и вопрос перед удалением — экраны главного меню, как в Minecraft (SelectWorldScreen, CreateWorldScreen, EditWorldScreen, 26.3). Чего у нас нет — серым.
 // Миры открываются перезагрузкой на свой адрес (worlds.ts), здесь — только список
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { soloKey, soloList, st } from '../state.ts';
 import { T, t } from '../text.ts';
@@ -72,7 +73,7 @@ export function drawSaves(host: Saves) {
 }
 /** масштаб и размер — отдельно от рисования: клавиатура телефона меняет размер окна, а поле, в котором печатают, трогать нельзя */
 function size() {
-  const op = el.querySelector<HTMLElement>('.op')!, D = devicePixelRatio || 1, typing = (document.activeElement as HTMLElement)?.matches?.('#sv input'), S = typing && el.style.getPropertyValue('--s') ? +el.style.getPropertyValue('--s') : Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D;
+  const op = el.querySelector<HTMLElement>('.op')!, D = devicePixelRatio || 1, typing = (document.activeElement as HTMLElement)?.matches?.('#sv input'), S = typing && el.style.getPropertyValue('--s') ? +el.style.getPropertyValue('--s') : Math.max(1, Math.floor(Math.min(cap(3), innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D;
   el.style.setProperty('--s', String(S)); const F = frame(S); op.style.left = F.x + 'px'; op.style.width = F.W + 'px'; op.style.height = F.H + 'px'; op.style.paddingTop = `calc(env(safe-area-inset-top) / ${S})`; op.style.paddingBottom = `calc(env(safe-area-inset-bottom) / ${S})`; op.style.boxSizing = 'border-box';
 }
 addEventListener('resize', () => { if (el.hidden || !H) return; if ((document.activeElement as HTMLElement)?.matches?.('#sv input') || innerWidth > innerHeight === two) size(); else drawSaves(H); });

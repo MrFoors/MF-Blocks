@@ -1,6 +1,7 @@
 // ─── ТАБЛИЧКИ ────────────────────────────────────────────────────────────
 // Нажатие и окно правки (SignEditScreen, HangingSignEditScreen): табличка ×3,9 (висячая ×4,5), четыре строки, лишнее по ширине не вводится. Правила — core/world/sign.ts.
 // Строки — обычные поля ввода: своя клавиатура телефона, курсор и выделение. Живёт в том же слое, что окна контейнеров (#cont)
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { bes, cellListeners } from '../../core/world/bes.ts';
 import { faceOf, hangs, isSign, linesOf, press, sizeOf, type Face, type Sign } from '../../core/world/sign.ts';
@@ -54,7 +55,7 @@ const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (!open) return; const is = isSign(world.get(open.k)); if (is) open.real = true; else if (open.real) { last = [...open.was]; close(); } }); // сломали
 /** клавиатура телефона закрывает низ — окно в том, что осталось */
 function layout() {
-  const v = visualViewport, vw = v?.width ?? innerWidth, vh = v?.height ?? innerHeight; S = Math.min((vw - 12) / W, (vh - 8) / H); if (gfx.gui) S = Math.min(gfx.gui, S); else S = Math.min(S, 5);
+  const v = visualViewport, vw = v?.width ?? innerWidth, vh = v?.height ?? innerHeight; S = Math.min((vw - 12) / W, (vh - 8) / H); S = cap(Math.min(S, 5));
   Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: Math.round((v?.offsetLeft ?? 0) + (vw - W * S) / 2) + 'px', top: Math.round((v?.offsetTop ?? 0) + Math.max(4, (vh - H * S) / 2)) + 'px' });
 }
 for (const t of [window, visualViewport]) t?.addEventListener('resize', () => { if (open) layout(); });

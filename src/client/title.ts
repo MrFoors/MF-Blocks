@@ -1,5 +1,6 @@
 // Главное меню, как в Minecraft (TitleScreen, 26.3): открывается без адреса мира. Лёгкое — ни ядра, ни земли, ни видеокарты: они поднимаются, только когда выбран мир или редактор (worlds.ts, goTo)
 // Чего у нас нет — серые кнопки. Экраны меню — записи истории браузера: «Назад» на Android закрывает верхний, а с самого меню выходит из приложения
+import { cap } from './ui/scale.ts';
 import './title.css';
 import * as mc from '../core/assets/mc.ts';
 import { gfx, saveGfx } from '../render/gfx.ts';
@@ -36,7 +37,7 @@ const theme = () => { document.documentElement.classList.toggle('light', !st.dar
 function draw() {
   const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
   if (a && a !== 'set') return drawSaves(saves), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
-  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
+  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
   const lw = 214, lh = 33 /* картинка — 428×66: по две точки на клеточку, без дробей */, y0 = Math.floor(Math.max(lh + 20, Math.min(H / 4 + 48, H - 136))), ly = Math.floor(Math.max(6, Math.min(30, (y0 - lh) / 2))), row = (n: number) => y0 + n * 24;
   main.style.setProperty('--s', String(S)); main.style.setProperty('--f', String(Math.max(1.25, S * .75)));
   skinVars(main);
@@ -87,7 +88,7 @@ const ready = () => { if (!main.classList.contains('wait')) return; main.classLi
 let hid = false;
 function first() {
   if (full() || !navigator.onLine) return void later(150); const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
-  const show = () => { if (hid) return; const s = work.state, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
+  const show = () => { if (hid) return; const s = work.state, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
     box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : esc(t(bad ? 'fiErr' : 'fiPrep'))}${work.why ? '<br>' + esc(work.why) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
   const end = () => { hid = true; box.remove(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
   grab('game', show).catch(mc.noteErr).then(() => { if (full()) { end(); void later(150); } else { bad = true; show(); } });

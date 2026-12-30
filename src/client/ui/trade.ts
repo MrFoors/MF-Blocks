@@ -1,8 +1,8 @@
 // ─── ТОРГОВЛЯ С ЖИТЕЛЕМ ──────────────────────────────────────────────────
 // Окно как в игре (MerchantScreen, 276×166): слева — список сделок (7 видно, дальше — прокрутка пальцем, колесом или ползунком), справа — опыт жителя, два слота платы, товар
 // и свой инвентарь. Правила — core/player/merchant.ts. Живёт в том же слое, что окна контейнеров (#cont)
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
-import { gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { coreHooks, sendTrade } from '../../editor/edit.ts';
 import { RANKS, cost, sold, type Deal } from '../../core/entity/npc/trade.ts';
@@ -36,7 +36,7 @@ coreHooks.shop = (e, i) => {
   if (!shop) { if (i.n === 0) open(e, i); } else if (e === id && i.n === sent) { info = i; shop.deals = i.deals; shop.update(); draw(); }
 };
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 const good = (it: It, x: number, what: string, n = decor(it)) => `<div class="sl" data-g="${what}" style="left:${x}px;top:2px"><img class="ic" alt=""><b class="cnt">${n}</b></div>`;

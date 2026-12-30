@@ -1,10 +1,10 @@
 // ─── СВОЙ ИНВЕНТАРЬ И ВЕРСТАК ────────────────────────────────────────────
 // Инвентарь выживания (InventoryScreen, 176×166): броня слева, игрок в чёрном окошке, вторая рука, крафт 2×2; верстак (CraftingScreen) — крафт 3×3.
 // Вкладка «Инвентарь выживания» творческого окна (tab_inventory, 195×136) — те же слоты без крафта и слот «выбросить».
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { $ } from '../text.ts';
 import { G } from './hotbar.ts';
-import { gfx } from '../../render/scene.ts';
 import { world } from '../../editor/edit.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { own, pinv, toBar, nameOf } from '../inv.ts';
@@ -36,7 +36,7 @@ export function openOwn(k: string | null = null) {
 }
 export function closeOwn() { if (!menu) return; closeBook(); menu.close(grid); menu = null; table = null; ownEl.hidden = true; hideTip(); drawSlots(obox, null, S); toBar(); }
 function layout() {
-  S = Math.min((innerWidth - 12) / 176, (innerHeight - 24) / 166); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / 176, (innerHeight - 24) / 166); S = cap(S);
   let left; [S, left] = bookFit(176, S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(obox.style, { transform: `scale(${S})`, left: dp(left), top: dp((innerHeight - 166 * S) / 2), width: '176px', height: '166px' });
 }

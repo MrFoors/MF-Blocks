@@ -1,5 +1,6 @@
 // ─── НАКОВАЛЬНЯ ──────────────────────────────────────────────────────────
 // Окно как в игре (AnvilScreen, 176×166): вещь, добавка, результат, поле имени и цена в уровнях. Правила — core/player/anvil.ts
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { CHIP } from '../../core/entity/falling.ts';
@@ -7,7 +8,6 @@ import { Anvil, NAME_MAX, TOO, WEAR, cleanName } from '../../core/player/anvil.t
 import type { It } from '../../core/player/inventory.ts';
 import { customOf, titleOf } from '../../core/world/pages.ts';
 import { edit, world } from '../../editor/edit.ts';
-import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { walker } from '../walk.ts';
@@ -40,7 +40,7 @@ const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (av && !HERE.test(world.get(key) ?? '')) close(); }); // сломали или разбилась
 /** клавиатура телефона закрывает низ — видно верх окна: вещи, имя и цену */
 function layout() {
-  const v = visualViewport, vh = v?.height ?? innerHeight, short = typing() && vh < innerHeight * .8, h = short ? 80 : H; S = Math.min((innerWidth - 12) / W, ((short ? vh : innerHeight) - (short ? 8 : 24)) / h); if (gfx.gui) S = Math.min(gfx.gui, short ? S : Math.max(1, Math.floor(S))); else if (short) S = Math.min(S, 4);
+  const v = visualViewport, vh = v?.height ?? innerHeight, short = typing() && vh < innerHeight * .8, h = short ? 80 : H; S = Math.min((innerWidth - 12) / W, ((short ? vh : innerHeight) - (short ? 8 : 24)) / h); S = cap(short ? Math.min(S, 4) : S);
   const dp = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp(short ? (v?.offsetTop ?? 0) + 4 : (innerHeight - H * S) / 2) });
 }
 function draw() {

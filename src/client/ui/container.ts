@@ -3,11 +3,11 @@
 // текстуры игры (container/generic_54, hopper, dispenser, shulker_box), слоты на тех же местах (ChestMenu, HopperMenu, DispenserMenu).
 // Внизу — свой инвентарь игрока, как в игре, во всех режимах (client/inv.ts); щелчки по слотам — ui/slots.ts.
 // Каждое изменение — шаг истории (отмена), ядро тут же сообщает компараторам и будит воронки.
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { st } from '../state.ts';
 import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
-import { gfx } from '../../render/scene.ts';
 import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { hideTip, tipFor } from './inventory.ts';
@@ -192,7 +192,7 @@ function mayPlace(slot: number, it: Item) {
 const maxIn = (slot: number, it: Item) => open!.kind.brew && slot < 3 || open!.kind.furnace && slot === 1 && it.id === 'minecraft:bucket' ? 1 : max(it);
 // ─── окно ─────────────────────────────────────────────────────────────
 function layout() {
-  const kd = open!.kind; S = Math.min((innerWidth - 12) / kd.w, (innerHeight - 24) / kd.h); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  const kd = open!.kind; S = Math.min((innerWidth - 12) / kd.w, (innerHeight - 24) / kd.h); S = cap(S);
   let left = (innerWidth - kd.w * S) / 2; if (kd.furnace) [S, left] = bookFit(kd.w, S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px';
   cbox.style.transform = `scale(${S})`; cbox.style.width = kd.w + 'px'; cbox.style.height = kd.h + 'px';
