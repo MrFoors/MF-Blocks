@@ -83,7 +83,7 @@ export function dirtyAll() { st.allDirty = true; dirty(); } // всё занов
 const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
-/** сколько из девяти кусков вокруг места уже нарисовано */ export const around = (px: number, pz: number) => { const x = Math.floor(px / CH), z = Math.floor(pz / CH); let n = 0; for (let i = 0; i < 9; i++) if (chunkMeshes.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) n++; return n; };
+/** сколько из девяти кусков вокруг места уже нарисовано. Что дальше дальности (углы при «64»; игрока унесло — /tp, смерть), рисоваться и не будет — не ждём: иначе вход стоял минуту, а дальняя земля не приходила никогда (tiles.ts, ring) */ export const around = (px: number, pz: number) => { const x = Math.floor(px / CH), z = Math.floor(pz / CH); let n = 0; for (let i = 0; i < 9; i++) { const k = ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)); if (chunkMeshes.has(k) || far(k, 16)) n++; } return n; };
 /** эта клетка мира изменилась, а картинка ещё прежняя */
 export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)); };
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || jobs.canSend(c) || edged(c)) n++; return n; };
