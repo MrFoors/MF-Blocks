@@ -3,8 +3,8 @@
 import { cap } from './ui/scale.ts';
 import './title.css';
 import * as mc from '../core/assets/mc.ts';
-import { gfx, saveGfx } from '../render/gfx.ts';
-import { soloList, st, store } from './state.ts';
+import { gfx, saveGfx, worldGfx } from '../render/gfx.ts';
+import { openHere, soloList, st, store } from './state.ts';
 import { logo, paint } from './titleArt.ts';
 import { openLoading } from './loading.ts';
 import { $, t, version } from './text.ts';
@@ -16,10 +16,11 @@ import { full, grab, halt, later, work } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
-import { going, goTo } from './worlds.ts';
+import { going, moveTo } from './worlds.ts';
 
 const main = document.createElement('div'); main.id = 'main'; main.className = 'raw wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
-const worlds = savesEl, set = $('set'); main.append(bg, face, worlds, set); document.body.append(main);
+/** меню закрыто: на странице уже мир или редактор */ let gone = false;
+const worlds = savesEl, set = $('set'), home = document.createComment(''); set.before(home); /* настройки у меню и у игры одни — вернём на место */ main.append(bg, face, worlds, set); document.body.append(main);
 const LOGO = logo(), splash = Math.random();
 
 // ─── КАКОЙ ЭКРАН ОТКРЫТ ──────────────────────────────────────────────────
@@ -35,7 +36,7 @@ const theme = () => { document.documentElement.classList.toggle('light', !st.dar
 
 // ─── САМО МЕНЮ ───────────────────────────────────────────────────────────
 function draw() {
-  const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
+  if (gone) return; const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
   if (a && a !== 'set') return drawSaves(saves), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
   const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
   const lw = 214, lh = 33 /* картинка — 428×66: по две точки на клеточку, без дробей */, y0 = Math.floor(Math.max(lh + 20, Math.min(H / 4 + 48, H - 136))), ly = Math.floor(Math.max(6, Math.min(30, (y0 - lh) / 2))), row = (n: number) => y0 + n * 24;
@@ -53,8 +54,14 @@ function draw() {
 }
 /** закрыть приложение. Браузер разрешает это странице, только пока за ней нет других записей истории: сразу после запуска — закроется, а после захода в мир — уже нет, и тогда подсказываем жест */
 function quit() { window.close(); setTimeout(() => { const p = face.querySelector<HTMLElement>('.say'); if (!p) return; p.textContent = t(matchMedia('(pointer:coarse)').matches ? 'tiBack' : 'tiTab'); p.hidden = false; setTimeout(() => { p.hidden = true; }, 5000); }, 400); }
-/** уходим: экран загрузки поверх меню до самой перезагрузки */
-const leave = (query: string) => { halt(); if (query.startsWith('?world')) { openLoading(); return void goTo(query); } document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; goTo(query); };
+/** уходим: экран загрузки поверх меню, и приложение — на этой же странице. Раньше страница открывалась заново, а с ней Android забывал поворот: экран на миг вставал стоя (заметил пользователь 2026-12-30).
+ *  Меню памяти почти не держит, поэтому здесь перезагрузка не нужна; обратно, из мира, — по-прежнему нужна (goTo) */
+async function leave(query: string) {
+  if (going.on) return; halt(true);
+  if (query.startsWith('?world')) openLoading(); else { document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; }
+  if (!await moveTo(query)) return;
+  try { gone = true; set.hidden = true; set.innerHTML = ''; home.replaceWith(set); main.remove(); openHere(); worldGfx(); going.on = false; await import('./boot.ts'); $('load').style.zIndex = ''; } catch (e) { mc.noteErr(e); location.reload(); }
+}
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
   if (id === 'quit') quit(); else if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
 
@@ -72,8 +79,8 @@ const host: Host = { path: () => path().slice(1), go: p => push(p), back: () => 
     saveGfx();
   } };
 
-addEventListener('resize', () => { scene(); if (!path().length) draw(); }); /* экраны поверх следят за размером сами */ main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
-addEventListener('keydown', e => { if (e.key === 'Escape' && path().length && !going.on) up(); });
+addEventListener('resize', () => { if (gone) return; scene(); if (!path().length) draw(); }); /* экраны поверх следят за размером сами */ main.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.seed,input')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && path().length && !going.on && !gone) up(); });
 
 // щелчок кнопок — как в игре; звук скачивается один раз, при первом нажатии
 let click: Promise<string | null> | null = null;
@@ -82,7 +89,7 @@ main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement)
 
 // сразу — пейзаж и логотип; кнопки — когда скачаны их картинки, слова и шрифт: раньше сперва мигали запасные, серые (заметил пользователь 2026-12-29).
 // Сеть не отвечает 8 с — показываем запасные, чтобы меню не осталось пустым
-const ready = () => { if (!main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); first(); };
+const ready = () => { if (gone || !main.classList.contains('wait')) return; main.classList.remove('wait'); draw(); first(); };
 // ─── ПЕРВЫЙ ЗАХОД ────────────────────────────────────────────────────────
 /** скачать файлы игры один раз, с полоской (просил пользователь 2026-12-29): дальше земля, мобы и постройки не ждут интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
 let hid = false;
