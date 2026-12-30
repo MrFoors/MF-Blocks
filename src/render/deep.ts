@@ -17,7 +17,7 @@ import { compose, order, span } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
 import { flush, regions, sent as ground, type Slot } from './ground.ts';
 import { vram } from './vram.ts';
-import { animAgain, askew, flushArr } from './texarr.ts';
+import { animAgain, askew, flushArr, relook } from './texarr.ts';
 import { lit } from './lit.ts';
 import { jobStats } from './meshJobs.ts';
 import * as mc from '../core/assets/mc.ts';
@@ -120,7 +120,7 @@ let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
 async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 17 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
   const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
@@ -158,8 +158,8 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   await leg('без травы, цветов и лиан', ...hide(o => weeds.has(land.get(o)!)));
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
-  try { await cut(16); await leg(`граней меньше, отрезков больше: ${bits()}`); await cut(0); await leg(`ещё меньше граней, отрезков ${bits()}`); } finally { await cut(gap); } await leg(`кадр как есть, отрезков ${bits()}`);
-  if (lit.litOn.value) await leg('точка экрана без света', () => { lit.litOn.value = 0; }, () => { lit.litOn.value = 1; });
+  await leg('прежний перевод цвета (три корня)', () => relook(1), () => relook(0)); await leg('точка земли — только картинка: без света, дымки, перевода', () => relook(2), () => relook(0)); await leg('точка земли — один цвет, без картинки', () => relook(3), () => relook(0)); await all();
+  for (const g of [32, 48]) { try { await cut(g); await leg(`отрезков меньше, граней больше: ${bits()}`); } finally { await cut(gap); } } await leg(`кадр как есть, отрезков ${bits()}`);
   await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1)); await leg('чёткость в четыре раза меньше', () => sharp(.25), () => sharp(1)); await all();
   await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
   await leg('одна земля: без растений, неба, мобов, воды', ...hide(o => o.name === 'sky' || o.name === 'clouds' || o.name === 'мобы' || o.name === 'particles' || weeds.has(land.get(o)!) || !!land.get(o)?.transparent));

@@ -34,7 +34,7 @@ export function order(m: THREE.Mesh, on: Uint8Array | null = null, /** полу�
 }
 /** ОТРЕЗКИ. Грани клетки лежат подряд по сторонам, клетки — подряд в сетке; порядок граней у всей земли один и тот же (ground.ts, pattern), поэтому показать или спрятать — значит только выбрать другие отрезки, видеокарте ничего не отправляется.
  *  Спрятанное между двумя видимыми, если его мало (span.gap граней), рисуется заодно: отрезков меньше, а на картинке его не видно. Погашенное правкой (fade) и растаявшие растения (cut) — никогда */
-export const span = { gap: 48 };
+export const span = { gap: 16 }; // 48 → 16: Redmi, бамбук, 30.12 — 39,0 → 39,8 FPS; без пропуска вовсе — 37,0
 function runs(m: THREE.Mesh, p: Part, on: Uint8Array | null) {
   const cut = m.userData.twig || m.userData.deco ? p.cut : null, run: number[] = p.run = [], flat: number[] = p.flat = [], { gap } = span; let seen = 0, end = -1, stop = true;
   for (let j = 0; j < p.s.length; j++) { const s = p.s[j], a = p.q[j], b = p.q[j + 1]; if (!p.d[j] || cut && cut[s] > p.h[j]) { stop = true; continue; } if (on && !(on[s] & p.d[j])) continue;

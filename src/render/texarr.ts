@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noteErr } from '../core/assets/mc.ts';
 import { cutoutMips } from '../core/assets/mips.ts';
-import { litCheap, litPatch } from './lit.ts';
+import { litCheap, litPatch, look } from './lit.ts';
 import { LUSH, thinDeco, thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
@@ -116,12 +116,12 @@ const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 const PLACE = 'vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.) + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64.';
 const patch = (a: Arr) => (s: any) => {
   s.uniforms.mapArr = a.uni; s.uniforms.animArr = a.an!.uni; s.uniforms.animNow = a.now;
-  s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\nattribute vec4 vp, vc, vn; attribute vec2 vt; uniform vec4 animNow[${SEATS / 4}]; varying float vLayer;`)
+  s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\nattribute vec4 vp, vc, vn; attribute vec2 vt; uniform vec4 animNow[${SEATS / 4}]; flat varying float vLayer;`)
     .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; float tile = floor(vp.w / 4096.); vLayer = vp.w - tile * 4096.; if (vLayer > ' + (ANIM - .5) + ') { int q = int(vLayer + .5) - ' + ANIM + '; vLayer = 4096. + animNow[q >> 2][q & 3]; }')
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
     .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
     .replace('#include <begin_vertex>', `vec3 transformed = ${PLACE};`); // вершина куска сжата — см. chunks.ts, G
-  s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr, animArr; varying float vLayer;')
+  s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr, animArr; flat varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = vLayer > 4095.5 ? texture(animArr, vec3(vMapUv, vLayer - 4096.)) : texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
   vec2 tp = vMapUv * vec2(textureSize(mapArr, 0).xy); // вдали мип-карты усредняют прозрачность — листва тает и мерцает; поднимаем её по уровню мипа
@@ -150,6 +150,7 @@ function thinLush(s: any) {
 const ONE = `#include <project_vertex>
 if (mod(floor(vc.w / 16.), 2.) > .5 && dot(objectNormal, cameraPosition - (modelMatrix * vec4(transformed, 1.)).xyz) < 0.) gl_Position = vec4(2., 2., 2., 1.);`;
 const mats = new Map<string, THREE.Material>();
+/** шейдеры земли — заново, как велит look (deep.ts) */ export function relook(mode: number) { look.mode = mode; for (const m of mats.values()) m.needsUpdate = true; }
 export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' | 'deco' = '') { // twig — веточки, lush — своя пышная (lush.ts), deco — трава, цветы, факелы
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.transparent || src.side === THREE.DoubleSide /* вода и лёд — одной сеткой: порядок полупрозрачного верен только внутри сетки, а между двумя его решала середина, и вода ложилась поверх льда (заметил пользователь 2026-12-26) */, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
@@ -157,7 +158,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: two ? THREE.DoubleSide : src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); if (!alpha) bothTints(s); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
+    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); if (!alpha) bothTints(s); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha + (look.mode || '');
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.live = a.live; m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
