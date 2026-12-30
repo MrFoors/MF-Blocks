@@ -62,6 +62,7 @@ export class Chunk {
   /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; if (id && i >> 8 >= this.roof) this.roof = (i >> 8) + 1; for (let n = 0; n < this.live.length; n++) this.live[n].m[i & 255] = NONE; }
   /** заменить клетку, пока строится земля: карты высот живые, жидкость потом потечёт */
   paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (id && this.pal.is(id) & LIQUID) this.marks.push([x, y, z]); }
+  /** земля целиком — из модуля на Rust */ land(ids: Uint16Array) { this.ids.set(ids); this.maps.clear(); this.live.length = 0; }
   /** журнал правок; память под него — одна на все чанки по очереди: руда меняет в чанке десятки тысяч клеток */ private log: Int32Array | null = null; logged = 0;
   record() { this.log = SPARE.pop() ?? new Int32Array(49152); this.logged = 0; }
   /** вернуть, как было до журнала: чанк снова без украшений. Ответ годен до следующего record() */

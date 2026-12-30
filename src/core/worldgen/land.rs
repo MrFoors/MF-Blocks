@@ -3,6 +3,7 @@
 // Числа чанка JS кладёт в P, ответ забирает из IDS и MARKS. Что считается редко и требует формул мира (уровень водоёма, перегородка), спрашиваем у JS
 #![no_std]
 #![allow(static_mut_refs)]
+mod surface;
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! { core::arch::wasm32::unreachable() }
 
@@ -10,8 +11,8 @@ fn panic(_: &core::panic::PanicInfo) -> ! { core::arch::wasm32::unreachable() }
 /** ячеек водоёмов: 3 × 3 по горизонтали, с запасом по высоте */ const PONDS: usize = 1024;
 static mut P: [f32; CELLS] = [0.; CELLS]; // плотность: (z · 16 + x) · высота + h
 static mut SUM: [f32; CELLS] = [0.; CELLS]; // добавка от построек
-static mut IDS: [u16; CELLS] = [0; CELLS]; // блоки: h << 8 | z << 4 | x
-static mut MARKS: [u32; CELLS] = [0; CELLS]; // жидкость, что потечёт
+pub static mut IDS: [u16; CELLS] = [0; CELLS]; // блоки: h << 8 | z << 4 | x
+pub static mut MARKS: [u32; CELLS] = [0; CELLS]; // жидкость, что потечёт
 static mut KERNEL: [f32; 13824] = [0.; 13824];
 static mut AT: [i32; PONDS * 3] = [0; PONDS * 3]; // центры ячеек
 static mut KNOWN: [u8; PONDS] = [0; PONDS]; // 1 — центр известен, 2 — и уровень
