@@ -49,20 +49,21 @@ function sides(s: THREE.Object3D) {
     if (h.isHemisphereLight) { if (sky) continue; sky = true; LV.setFromMatrixPosition(h.matrixWorld).normalize(); } else if (d.isDirectionalLight) { if (day) continue; day = true; LV.setFromMatrixPosition(d.matrixWorld).sub(LT.setFromMatrixPosition(d.target.matrixWorld)).normalize(); } else if (!(l as any).isAmbientLight) continue;
     for (let i = 0; i < 6; i++) { const n = LV.getComponent(i >> 1) * (i & 1 ? -1 : 1), v = L[i]; if (h.isHemisphereLight) { const t = n * .5 + .5, g = h.groundColor; v.x += (g.r + (c.r - g.r) * t) * k; v.y += (g.g + (c.g - g.g) * t) * k; v.z += (g.b + (c.b - g.b) * t) * k; } else { const t = d.isDirectionalLight ? Math.max(0, n) * k : k; v.x += c.r * t; v.y += c.g * t; v.z += c.b * t; } } }
 }
-const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
+const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
  *  Они первыми: пока считается цикл, в запасе держим мало чисел. Если их много, видеокарта Mali ведёт вдвое меньше точек сразу (больше 32 регистров) — так и было до 2026-12-30 */
 const LIGHT = (corners: boolean, src = true) => `
   highp vec3 lp = vLit.xyz;${src ? ` mediump float lsrc = 0.; highp vec3 lb = lp - litBall.xyz; if (dot(lb, lb) < litBall.w) for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - lp; lsrc = max(lsrc, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее` : ''}
-  mediump vec4 lt = texture(litT, (lp + .5) * litInv); highp vec3 lo = abs(lp - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
-  if (lf > -12.) { ivec3 lq = ivec3(floor(lp + .5)); highp vec4 lh = floor(texelFetch(litCol, lq.xz & 511, 0) * 255. + .5); highp float ls = floor(lh.g / 4.), lt0 = lh.r + (lh.g - ls * 4.) * 256. + litMin, ly = float(lq.y), ld = ly >= lt0 ? 15. - max(0., lt0 + lh.b - ly) : ls - max(0., lt0 - lh.a - ly);
-    lt = mix(lt, vec4(clamp(ld / 15., 0., 1.), 0., 1., 1.), smoothstep(-12., 0., lf)); } // (округляем: 111 читается как 111,00001; вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
+  highp vec3 lo = abs(lp - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z)); mediump vec4 lt;
+  if (lf < 0.) lt = textureLod(litT, ((lp + .5) * litInv).xzy, 0.); // слои картинки лежат по высоте: земля под ногами — в одном слое, соседние точки экрана читают соседние точки памяти
+  if (lf > -12.) { ivec3 lq = ivec3(floor(lp + .5)); uvec4 lh = texelFetch(litCol, lq.xz & 511, 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);
+    lt = lf < 0. ? mix(lt, lw, smoothstep(-12., 0., lf)) : lw; } // (вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
   mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);${src ? ' lv.x = max(lv.x, lsrc);' : ''}
   mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
 const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)') => `
   vec4 haze = vec4(fogColor, ${thick});
-  if (litOn > 0. && vLitH < .5) { highp vec3 fd = vLit.xyz - cameraPosition; float fr = 16. / max(fd.y / length(fd.xz), 1e-4); if (fr <= 512.) haze.rgb = mix(litSky, fogColor, min((16. + fr * .969) / litEnd, 1.));
+  if (litOn > 0. && vLitH < .5) { highp vec3 fd = vLit.xyz - cameraPosition; float fh = length(fd.xz); if (fd.y * 32. > fh) haze.rgb = mix(litSky, fogColor, min((16. + 15.504 * fh / fd.y) / litEnd, 1.)); /* ниже горизонта — просто дымка */
     highp vec2 fp = ${at}; float ft = litNew > 0. ? texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r : 1.;
     if (ft < 1.) { float far = distance(floor(fp / 16.) * 16. + 8., cameraPosition.xz) - distance(floor(fp / 64.) * 64. + 32., cameraPosition.xz); // −34…34: ближний участок — первым
       float fk = clamp((ft * 1.8 - clamp(far / 68. + .5, 0., 1.) * 1.05) / .75, 0., 1.); haze.a = 1. - (1. - haze.a) * fk * fk * fk * (fk * (fk * 6. - 15.) + 10.); } }`;
