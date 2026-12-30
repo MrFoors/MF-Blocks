@@ -279,4 +279,4 @@ export function plain(v: unknown): boolean {
   return false;
 }
 /** замер ядра: тики и из чего они; land — приход и уход земли между тиками; kinds — вид моба → [сколько раз, мс] */
-export type Perf = { n: number, ms: number, max: number, by: Record<string, number>, land: { n: number, ms: number, max: number }, kinds?: Record<string, [number, number]> };
+export type Perf = { n: number, ms: number, max: number, by: Record<string, number>, land: { n: number, ms: number, max: number }, kinds?: Record<string, [number, number]>, /** самый долгий тик: из чего он, мс (вместе с самым долгим мобом) */ worst?: Record<string, number> };

@@ -9,7 +9,7 @@ import { GameRandom } from '../../random.ts';
 import { box, dims, f32, nm, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { DEG, atan2, clamp, limit, towards, wrap, yawTo } from './angles.ts';
-import { findPath, floorLevel, malusOf, pathType, PT, type Path, type Walker } from './path.ts';
+import { findPath, floorLevel, malusOf, pathType, PT, type Path, type Memo, type Walker } from './path.ts';
 import type { AiEnv, Kind, Mob } from '../mob.ts';
 
 /** чем занята цель: две цели с общим флагом сразу не работают */
@@ -89,7 +89,8 @@ export class Brain {
   private other(id: number) { const o = this.env.find(id); return o && (o.limp || this.m.spares?.(this.e, id, o)) ? null : o; }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
-  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, frogs: this.m.frogs, wades: this.m.wades, flat: this.m.flat, fences: this.m.fences, tied: this.e.heart, rnd: this.rnd }; }
+  /** память о клетках, пока моб перебирает места за один ход (path.ts, Memo) */ memo: Memo | undefined;
+  walker(): Walker { return { memo: this.memo, get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, frogs: this.m.frogs, wades: this.m.wades, flat: this.m.flat, fences: this.m.fences, tied: this.e.heart, rnd: this.rnd }; }
   /** getMaxFallDistance: за целью спрыгнет и выше 3 блоков — сколько здоровья не жалко */
   private maxDrop() {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;

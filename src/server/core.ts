@@ -94,7 +94,7 @@ import { MOST, Raids } from '../core/entity/raid.ts';
 import { Bells } from '../core/world/block/entity/bell.ts';
 import { mindOf } from '../core/entity/ai/mind.ts';
 import { isAngry } from '../core/entity/ai/anger.ts';
-import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
+import { Growth, earthy, sortOf, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { calm, choose, heading, reset, skyOf, turn, type Skies } from '../core/world/skies.ts';
 import { BIOMES } from '../core/world/biomes.ts';
@@ -247,6 +247,7 @@ export class Core {
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1, day);
+    { const k: number[] = []; this.grow.sort = (x, y, z) => { const id = w.idAt(x, y, z); return k[id] ??= sortOf(w.pal[id] || undefined); }; } // палитра только растёт
     this.level = new Level(w);
     this.vibes = new Vibrations((x, y, z) => w.at(x, y, z), () => this.level.time);
     this.level.onChange = (x, y, z, old, now) => { this.reshaped(x, y, z, w.pal[old], w.pal[now]); const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
@@ -1238,7 +1239,7 @@ export class Core {
     { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
     const loud = this.vibes.any, all = [...this.sim], one = (e: SimEnt) => { e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
-      if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') { const K = this.perf.kinds; if (!K) this.mobs.tick(e as Mob); else { const t = performance.now(); this.mobs.tick(e as Mob); const q = K[(e as Mob).type] ??= [0, 0]; q[0]++; q[1] += performance.now() - t; } } else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
+      if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') { const K = this.perf.kinds; if (!K) this.mobs.tick(e as Mob); else { const t = performance.now(); this.mobs.tick(e as Mob); const q = K[(e as Mob).type] ??= [0, 0], d = performance.now() - t; q[0]++; q[1] += d; if (d > this.slow[1]) this.slow = [(e as Mob).type, d]; } } else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
       if (late) this.shot(e); if (loud && (e.kind === 'item' || e.kind === 'falling' || e.kind === 'tnt' || e.kind === 'minecart' || e.kind === 'xp')) { this.thud(e, y); if (e.onGround && !e.removed) this.stepOn(e, onPos(e, f32(.2), this.mobs.env.get)); }
       else if (e.onGround && !e.removed && e.kind !== 'mob' && (aroundOf(e, this.mobs.env.get, this.world.min)?.has ?? HAS.ore) & HAS.ore) this.graze(...onPos(e, f32(.2), this.mobs.env.get) as [number, number, number]);
       if (!e.removed) secTouch(e); if (!e.removed && (e as Mob).crew?.length && !MOBS[(e as Mob).type].boat) this.mobs.ride(e as Mob, one); };
@@ -1387,8 +1388,8 @@ export class Core {
     // («Can't keep up», MinecraftServer.runServer), только раньше: у него порог — две секунды
     const run = () => {
       const me = this.clock, now = Date.now(); if (now - this.clockLast + 1 >= TICK) { // +1: часы целые, таймер мог сработать на долю мс раньше
-        const t0 = performance.now(); this.clockLast = Math.max(this.clockLast + TICK, now - LATE * TICK); this.tick(1); const mid = performance.now();
-        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); const p = this.perf, d = performance.now(); p.n++; p.ms += d - t0; p.max = Math.max(p.max, d - t0); p.by['отправка'] = (p.by['отправка'] ?? 0) + d - mid; this.keepPace(t0); }
+        const t0 = performance.now(); this.clockLast = Math.max(this.clockLast + TICK, now - LATE * TICK); const before = this.perf.kinds && { ...this.perf.by }; this.slow = ['', 0]; this.tick(1); const mid = performance.now();
+        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); const p = this.perf, d = performance.now(); p.n++; p.ms += d - t0; p.by['отправка'] = (p.by['отправка'] ?? 0) + d - mid; if (d - t0 > p.max) { p.max = d - t0; if (before) { p.worst = Object.fromEntries(Object.entries(p.by).map(([k, v]) => [k, v - (before[k] ?? 0)])); if (this.slow[1]) p.worst['моб:' + this.slow[0]] = this.slow[1]; } } this.keepPace(t0); }
       if (this.clock === me) this.clock = setTimeout(run, Math.max(0, this.clockLast + TICK - Date.now()));
     };
     this.clock = setTimeout(run, TICK);
@@ -1410,7 +1411,7 @@ export class Core {
     this.afterSim(this.red.take()); this.wake();
   }
   /** замер (render/deep.ts): тики с прошлого вопроса и из чего они */
-  private perf = blankPerf(); /** приход и уход земли — между тиками */ private timed(f: () => void) { const t = performance.now(); f(); const d = performance.now() - t, l = this.perf.land; l.n++; l.ms += d; l.max = Math.max(l.max, d); }
+  private perf = blankPerf(); /** самый долгий моб тика */ private slow: [string, number] = ['', 0]; /** приход и уход земли — между тиками */ private timed(f: () => void) { const t = performance.now(); f(); const d = performance.now() - t, l = this.perf.land; l.n++; l.ms += d; l.max = Math.max(l.max, d); }
   private gauge() { { const l = this.light, f = l.settle.bind(l); l.settle = () => { const t = performance.now(), r = f(); this.perf.by['в том числе свет'] = (this.perf.by['в том числе свет'] ?? 0) + performance.now() - t; return r; }; } for (const [k, name] of [['onBlockTicks', 'редстоун'], ['onFluidTicks', 'вода'], ['onChunks', 'рост и появление мобов'], ['onEntities', 'мобы'], ['onBlockEntities', 'печи и сундуки']] as const) { const f = this.level[k]; if (f) this.level[k] = () => { const t = performance.now(); f(); this.perf.by[name] = (this.perf.by[name] ?? 0) + performance.now() - t; }; } }
   tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; if (this.rules.turns) turn(this.skies, this.dice); this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } if (this.charts.size) this.survey(); } }
   /** карты в руках (client/charts.ts) */ private charts = new Map<number, { m: Chart, step: number }>(); private inks: number[] = [];

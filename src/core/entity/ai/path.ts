@@ -2,7 +2,8 @@
 // спуск до 3 блоков, углы), PathFinder (A* с запасом 1.5 и двоичной кучей — порядок равных клеток от неё). Двери открывает только житель.
 import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
-import { boxesNear, dims, f32, type Ent, type Get } from '../base.ts';
+import { dims, f32, type Ent, type Get } from '../base.ts';
+import { Shapes, bumps } from './bump.ts';
 
 /** PathType.ordinal */
 export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW: 5, ON_SNOW: 6, FENCE: 7, LAVA: 8, WATER: 9, WATER_BORDER: 10, RAIL: 11, NO_RAIL: 12, NEAR_FIRE: 13, FIRE: 14, NEAR_DAMAGE: 15, DAMAGE: 16, DOOR_OPEN: 17, DOOR_WOOD: 18, DOOR_IRON: 19,
@@ -10,7 +11,20 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, /** перешагивает заборы */ fences?: boolean, /** дальше 32 блоков отсюда не уходит (скрипун — от сердца) */ tied?: number[], get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, /** перешагивает заборы */ fences?: boolean, /** дальше 32 блоков отсюда не уходит (скрипун — от сердца) */ tied?: number[], get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number }, /** что узнали о клетках прошлые поиски этого же хода */ memo?: Memo };
+/** Память о клетках на один ход одного моба: пока он выбирает место для дальнего прыжка, мир и сам он не двигаются, а путь ищется к десяткам мест вокруг — раньше каждый раз с нуля, и лягушка занимала ядро на 20 мс (на телефоне — сотни).
+ *  Виды клеток от цен не зависят, а вид «что заденет моб» — зависит: сменились цены (costs) — его заново */
+export type Memo = { cells: Known, types: Known, floors: Known, shapes: Shapes | null, costs: string };
+export const memo = (get?: Get, minY = 0, c?: number[]): Memo => ({ cells: new Known(CELLS), types: new Known(TYPES), floors: new Known(FLOORS), shapes: get && c ? new Shapes(get, minY, c[0], c[1], c[2]) : null, costs: '' });
+/** Что известно о клетках вокруг моба: таблица 64×64×32 одна на все поиски, у каждого поиска свой номер (stamp) — чистить её не надо. Дальше таблицы — по словарю. Раньше везде был словарь: он и стоил половину поиска */
+type Table = { mark: Uint32Array, v: Float64Array | Int8Array }; let stamp = 0; const table = (v: Float64Array | Int8Array): Table => ({ mark: new Uint32Array(131072), v }), CELLS = table(new Int8Array(131072)), TYPES = table(new Int8Array(131072)), FLOORS = table(new Float64Array(131072));
+class Known {
+  private t: Table; private n = ++stamp; private rest: Map<number, number> | null = null; constructor(t: Table) { this.t = t; }
+  /** x, y, z — от клетки моба */
+  at(x: number, y: number, z: number): number | undefined { x += 32; y += 16; z += 32; if ((x | z) & ~63 || y & ~31) return this.rest?.get((x * 8192 + z) * 8192 + y); const i = x << 11 | z << 5 | y; return this.t.mark[i] === this.n ? this.t.v[i] : undefined; }
+  put(x: number, y: number, z: number, v: number) { x += 32; y += 16; z += 32; if ((x | z) & ~63 || y & ~31) (this.rest ??= new Map()).set((x * 8192 + z) * 8192 + y, v); else { const i = x << 11 | z << 5 | y; this.t.mark[i] = this.n; this.t.v[i] = v; } return v; }
+  clear() { this.n = ++stamp; this.rest = null; }
+}
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -63,20 +77,21 @@ const AROUND = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0,
 /** PathFinder.findPath: до клетки target (или рядом — reach); целей несколько — до той, что ближе; null не бывает: не дошёл — путь к ближайшей */
 export function findPath(w: Walker, target: number[] | number[][], reach: number, maxLen: number): Path {
   const { get, minY, e } = w, amphi = w.nav === 'amphi', [hw, ht] = dims(e); if (amphi) w = { ...w, malus: { ...w.malus, [PT.WATER]: 0, [PT.WALKABLE]: 6, [PT.WATER_BORDER]: 4 } }; const width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
-  const nodes = new Map<number, Node>(), types = new Map<number, number>(), cells = new Map<number, number>(), /** клетка числом: от моба дальше 4096 путь не ищут */ key = (x: number, y: number, z: number) => ((x - own[0] + 4096) * 8192 + z - own[2] + 4096) * 8192 + y + 4096, own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], away = (c: number[], x: number, y: number, z: number) => (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2, at = (x: number, y: number, z: number) => { const k = key(x, y, z); let t = cells.get(k); if (t === undefined) cells.set(k, t = kindOf(x, y, z)); return t; }, kindOf = (x: number, y: number, z: number): number => w.tied && away(w.tied, x, y, z) > 1024 && away(w.tied, x, y, z) >= away(w.tied, own[0], own[1], own[2]) ? PT.BLOCKED : w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : w.frogs && /^minecraft:(lily_pad|big_dripleaf)\b/.test(get(x, y - 1, z) ?? '') ? PT.OPEN : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
+  const know = w.memo ?? memo(); if (w.memo) { const c = MALUS.map((_, t) => cost(t)).join(); if (c !== know.costs) { know.costs = c; know.types.clear(); } }
+  const nodes = new Map<number, Node>(), { types, cells, floors } = know, /** клетка числом: от моба дальше 4096 путь не ищут */ key = (x: number, y: number, z: number) => ((x - own[0] + 4096) * 8192 + z - own[2] + 4096) * 8192 + y + 4096, own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], away = (c: number[], x: number, y: number, z: number) => (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2, at = (x: number, y: number, z: number) => { const X = x - own[0], Y = y - own[1], Z = z - own[2]; return cells.at(X, Y, Z) ?? cells.put(X, Y, Z, kindOf(x, y, z)); }, kindOf = (x: number, y: number, z: number): number => w.tied && away(w.tied, x, y, z) > 1024 && away(w.tied, x, y, z) >= away(w.tied, own[0], own[1], own[2]) ? PT.BLOCKED : w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : w.frogs && /^minecraft:(lily_pad|big_dripleaf)\b/.test(get(x, y - 1, z) ?? '') ? PT.OPEN : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
   const node = (x: number, y: number, z: number) => { const k = key(x, y, z); let n = nodes.get(k); if (!n) nodes.set(k, n = { x, y, z, i: -1, g: 0, h: 0, f: 0, from: null, closed: false, walked: 0, malus: 0, type: PT.BLOCKED }); return n; };
   const bx = Math.floor(e.x), by = Math.floor(e.y), bz = Math.floor(e.z), onRail = at(bx, by, bz) === PT.RAIL || at(bx, by - 1, bz) === PT.RAIL;
   /** getPathTypeOfMob: всё, что заденет коробка моба, — самое дорогое */
-  const type = (x: number, y: number, z: number) => { const k = key(x, y, z), c = types.get(k); if (c !== undefined) return c; const r = ofMob(x, y, z); types.set(k, r); return r; };
+  const type = (x: number, y: number, z: number) => { const X = x - own[0], Y = y - own[1], Z = z - own[2]; return types.at(X, Y, Z) ?? types.put(X, Y, Z, ofMob(x, y, z)); };
   const ofMob = (x: number, y: number, z: number) => {
-    const set = new Set<number>(); for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) { let t = at(x + a, y + b, z + c); if (t === PT.RAIL && !onRail) t = PT.NO_RAIL; if (t === PT.DOOR_WOOD && w.doors) t = PT.DOOR; set.add(t); }
-    if (set.size === 1) return [...set][0]; if (set.has(PT.FENCE)) return PT.FENCE; if (set.has(PT.NO_RAIL)) return PT.NO_RAIL;
-    let hi: number = PT.BLOCKED, m = cost(hi); for (const t of [...set].sort((p, q) => p - q)) { const v = cost(t); if (v < 0) return t; if (v >= m) { m = v; hi = t; } }
+    let set = 0; for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) { let t = at(x + a, y + b, z + c); if (t === PT.RAIL && !onRail) t = PT.NO_RAIL; if (t === PT.DOOR_WOOD && w.doors) t = PT.DOOR; set |= 1 << t; } // видов 27 — набор битами
+    if (!(set & set - 1)) return 31 - Math.clz32(set); if (set >> PT.FENCE & 1) return PT.FENCE; if (set >> PT.NO_RAIL & 1) return PT.NO_RAIL;
+    let hi: number = PT.BLOCKED, m = cost(hi); for (let t = 0; t < MALUS.length; t++) { if (!(set >> t & 1)) continue; const v = cost(t); if (v < 0) return t; if (v >= m) { m = v; hi = t; } }
     const cur = at(x, y, z); if (W > 1) return cost(cur) < m && cost(PT.NEAR_DANGER_BIG) < m ? PT.NEAR_DANGER_BIG : hi;
     return cur === PT.OPEN && hi !== PT.OPEN && m === 0 ? PT.OPEN : hi;
   };
-  const level = (x: number, y: number, z: number) => (w.float || amphi) && y >= minY && fluidOf(get(x, y, z) ?? undefined) ? y + .5 : floorLevel(get, minY, x, y, z);
-  const hits = (a: number[]) => boxesNear(get, minY, a, [0, 0, 0]).some(b => b[0] < a[3] - 1e-7 && b[3] > a[0] + 1e-7 && b[1] < a[4] - 1e-7 && b[4] > a[1] + 1e-7 && b[2] < a[5] - 1e-7 && b[5] > a[2] + 1e-7);
+  const level = (x: number, y: number, z: number) => { const X = x - own[0], Y = y - own[1], Z = z - own[2]; return floors.at(X, Y, Z) ?? floors.put(X, Y, Z, stand(x, y, z)); }, stand = (x: number, y: number, z: number) => (w.float || amphi) && y >= minY && fluidOf(get(x, y, z) ?? undefined) ? y + .5 : floorLevel(get, minY, x, y, z);
+  const hits = (a: number[]) => know.shapes ? know.shapes.hit(a) : bumps(get, minY, a);
   const upd = (x: number, y: number, z: number, t: number, c: number) => { const n = node(x, y, z); n.type = t; n.malus = Math.max(n.malus, c); return n; }, blocked = (x: number, y: number, z: number) => { const n = node(x, y, z); n.type = PT.BLOCKED; n.malus = -1; return n; };
   const partial = (t: number) => t === PT.FENCE || t === PT.DOOR_WOOD || t === PT.DOOR_IRON;
   const reachable = (to: Node) => { const d = [to.x - e.x + hw, to.y - e.y + ht / 2, to.z - e.z + hw], n = Math.ceil(Math.hypot(...d) / ((hw * 4 + ht) / 3)); // canReachWithoutCollision

@@ -49,6 +49,8 @@ function ticks1(s: string) {
 
 const TURF = /^minecraft:(grass_block|mycelium)\b/, DIRT = 'minecraft:dirt', SNOW = /^minecraft:(snow|snow_block|powder_snow)\b/;
 /** дёрн, мицелий, земля — за ними следит Growth.soil */ export const earthy = (s: string | undefined) => { if (!s) return false; let v = earthOf.get(s); if (v === undefined) earthOf.set(s, v = s === DIRT || TURF.test(s) || NYLIUM.test(s)); return v; }; const earthOf = new Map<string, boolean>(); const NYLIUM = /^minecraft:(crimson|warped)_nylium\b/;
+/** 1 — нужен случайный тик, 2 — земля, дёрн или нилий, 4 — земля, 8 — дёрн, 16 — трава под ним жива (airy), 32 — вода, 64 — нилий */
+export const sortOf = (s: string | undefined) => (ticks(s) ? 1 : 0) | (earthy(s) ? 2 : 0) | (s === DIRT ? 4 : 0) | (s && TURF.test(s) ? 8 : 0) | (airy(s) ? 16 : 0) | (wet(s) ? 32 : 0) | (s && NYLIUM.test(s) ? 64 : 0);
 const AIRS = /^minecraft:(air|cave_air|void_air)$/;
 const MOSS_REP = new Set(MOSS_REPLACEABLE);
 /** опора растений: supports_vegetation (трава) и supports_azalea (азалия) — земля, мох, глина… */
@@ -75,7 +77,10 @@ export class Growth {
   /** клетки поменялись: тем, кому нужны тики, — в список */
   touch(keys: Iterable<string>) { let n = 0; for (const k of keys) { const [x, y, z] = P(k); if (ticks(this.get(x, y, z))) this.list.add(k); this.earth(x, y, z); this.earth(x, y - 1, z); if (n++ < 2000) this.around(x, y, z); } } // ponytail: огромная правка — соседнюю землю не ищем, зарастёт после следующей правки рядом
   /** то же для проснувшегося куска: клетки подряд x, y, z — без строк (в куске их десятки тысяч, а в списки попадает малая часть) */
-  seed(c: number[]) { for (let i = 0; i < c.length; i += 3) { const x = c[i], y = c[i + 1], z = c[i + 2]; if (ticks(this.get(x, y, z))) this.list.add(K(x, y, z)); this.earth(x, y, z); this.earth(x, y - 1, z); if (i < 6000) this.around(x, y, z); } }
+  seed(c: number[]) { const f = this.sort; for (let i = 0; i < c.length; i += 3) { const x = c[i], y = c[i + 1], z = c[i + 2], a = f ? f(x, y, z) : 255; if (f ? a & 1 : ticks(this.get(x, y, z))) this.list.add(K(x, y, z)); if (!f || this.apt(a, f(x, y + 1, z))) this.earth(x, y, z); if (!f || this.apt(f(x, y - 1, z), a)) this.earth(x, y - 1, z); if (i < 6000 && (!f || a & 8)) this.around(x, y, z); } }
+  /** чем занят блок в клетке, по номеру состояния (sortOf) — даёт ядро: проснувшемуся куску надо спросить десятки тысяч клеток, почти все — земля под землёй */ sort?: (x: number, y: number, z: number) => number;
+  /** то же, что проверка в earth: клетке s под over есть чему меняться. Нилий — через earth */
+  private apt(s: number, over: number) { return !!(s & 2) && (!!(s & 64) || !!(s & 4) === (!!(over & 16) && (!(s & 4) || !(over & 32)))); }
   /** клетка с землёй или дёрном: есть ли ей чему меняться */
   earth(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) return; const k = K(x, y, z); if (!this.inSoil.has(k)) { this.inSoil.add(k); this.soil.push(k); } }
   /** canStayAlive; земле ещё и не под водой (canPropagate) */
