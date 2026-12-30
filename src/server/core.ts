@@ -612,7 +612,7 @@ export class Core {
   private setData(k: string, v: string | null) {
     this.dataOut.set(k, v); if (k.startsWith('v:s:') && !v) this.ends.zone(k.slice(4), undefined); // до dataSet: блок может дописать своё (проигрыватель — «играет»)
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
-    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); if (k.startsWith('v:s:')) { settlers(this.mobs, this.carts, k, v); if (v) this.ends.zone(k.slice(4), this.world.zones.get(k.slice(4))); } this.wake(); } // холодный биом — пойдут лёд и снег
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); if (k.startsWith('v:s:')) { settlers(this.mobs, this.carts, k, v); if (v && this.rules.flow) for (const c of JSON.parse(v).flow ?? []) this.fluids.liquidChanged(...P3(c) as [number, number, number]); /* колодец крепости Незера */ if (v) this.ends.zone(k.slice(4), this.world.zones.get(k.slice(4))); } this.wake(); } // холодный биом — пойдут лёд и снег
     else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
     else { const c = k.slice(2), was = this.bes.get(c); if (this.hand) this.smelted(c, was, v); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
   }
@@ -1313,7 +1313,7 @@ export class Core {
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
     const w = this.world, R = Math.random, get = (x: number, y: number, z: number) => w.at(x, y, z), biome = (x: number, y: number, z: number) => w.biomeAt(x, y, z).replace('minecraft:', ''), clash = (a: number[]) => boxesNear(get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7));
-    return { get, wall: (x, y, z) => { const id = w.idAt(x, y, z); return this.kinds()[id] >> 3 === 1; }, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => { const f = BIOMES.get(biome(x, y, z))?.mobs; return f && w.zones.size ? lodged(f, w.zones.values(), x, y, z) : f; }, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => MOON[moonPhase(this.day.t)],
+    return { get, wall: (x, y, z) => { const id = w.idAt(x, y, z); return this.kinds()[id] >> 3 === 1; }, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => { const f = BIOMES.get(biome(x, y, z))?.mobs; return f && w.zones.size ? lodged(f, w.zones.values(), x, y, z, w.at(x, y - 1, z)) : f; }, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => MOON[moonPhase(this.day.t)],
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at, BORN[t])),
       make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
   }

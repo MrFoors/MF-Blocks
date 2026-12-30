@@ -38,8 +38,10 @@ export class Site {
   readonly land: Land; readonly cells = new Map<string, string | null>(); readonly data = new Map<string, Data>(); readonly mobs: Mob[] = [];
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
+  /** жидкость, которой пора течь (scheduleTick при постройке): клетки */ readonly flow: string[] = [];
   /** число мира и случайное чанка, который ставится (WorldGenRegion.getRandom) */
   seed = 0n; region?: XoroRandom;
+  /** низ первой части: от него отсчитывают порчу стен бастиона */ base = 0;
   /** посадить украшение (дерево, стог) — умеет только создание мира */
   grow?: (name: string, rnd: GameRandom, x: number, y: number, z: number) => void;
   /** низ не поместился: земля тоньше постройки */

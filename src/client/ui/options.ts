@@ -1,5 +1,6 @@
 // Настройки, как в Minecraft (OptionsScreen, OptionsSubScreen, OptionsList, 26.3): кнопки «Название: значение» и ползунки, по две в ряд (на телефоне стоя — по одной). Одни и те же в главном меню и в игре;
 // что именно меняется — решает хозяин экрана (Host): меню — title.ts, мир и редактор — settings.ts. Чего у нас нет — серым
+import { cap as small, choices } from './scale.ts';
 import '../options.css';
 import * as mc from '../../core/assets/mc.ts';
 import { conflicts } from '../../core/assets/packs.ts';
@@ -39,8 +40,8 @@ const FREE: Record<string, [number, number, number, (v: number) => string]> = {
   fov: [30, 110, 1, v => v === 70 ? N('options.fov.min', '70') : v === 110 ? N('options.fov.max', '110') : String(v)],
 };
 /** по порядку от меньшего: «авто» и «всё» у нас нулём — «авто» слева, «всё» справа */
-const opts = (key: string) => key === 'skin' ? row(key)[2].filter(([v]) => v !== 'own' && v !== 'nick' || gfx.skin === v) : key === 'res' ? [row(key)[2][0], ...row(key)[2].slice(1).reverse()] : row(key)[2];
-const say = (key: string, v: unknown) => { const o = key === 'pre' ? null : row(key)[2].find(([x]) => x === v); return o ? cap(T[st.lang][o[1]] ?? o[1]) : key === 'time' && H.fill ? H.fill('%h') : '—'; };
+const opts = (key: string) => key === 'skin' ? row(key)[2].filter(([v]) => v !== 'own' && v !== 'nick' || gfx.skin === v) : key === 'gui' ? choices() : key === 'res' ? [row(key)[2][0], ...row(key)[2].slice(1).reverse()] : row(key)[2];
+const say = (key: string, v: unknown) => { const l = key === 'pre' ? [] : key === 'gui' ? opts(key) : row(key)[2], o = l.find(([x]) => x === v) ?? (key === 'gui' ? l[0] : null); /* номер с большего экрана — «Авто» */ return o ? cap(T[st.lang][o[1]] ?? o[1]) : key === 'time' && H.fill ? H.fill('%h') : '—'; };
 const presetNow = () => Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
 let H: Host;
 const btn = (at: string, text: string, big = false, off = false, on = false) => `<button class="mcB${big ? ' big' : ''}${on ? ' sel' : ''}" ${off ? 'disabled' : at}><span>${esc(text)}</span></button>`;
@@ -123,7 +124,7 @@ async function netKey(k: off.Kind) { if (off.work.kind) return off.halt(); lack 
 let was = '', drag: { b: HTMLElement, key: string, k: number, x: number, moved: boolean } | null = null, tipT: ReturnType<typeof setTimeout>;
 export function drawOpts(host: Host) {
   H = host; if (drag) return; el.hidden = false; const p = H.path().at(-1) ?? '', two = innerWidth > innerHeight, D = devicePixelRatio || 1; // стоя — одна кнопка в ряд
-  const S = Math.max(1, Math.floor(Math.min(gfx.gui || 3, innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? el.querySelector('.ls')?.scrollTop ?? 0 : 0, tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
+  const S = Math.max(1, Math.floor(Math.min(small(3), innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? el.querySelector('.ls')?.scrollTop ?? 0 : 0, tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
   const cols = `grid-template-columns:${two ? 'repeat(2,150px)' : '200px'}`;
   const F = frame(S); el.style.setProperty('--s', String(S)); skinVars(el);
   el.innerHTML = `<div class="op" style="left:${F.x}px;width:${F.W}px;height:${F.H}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div><div class="ls"><div class="gr" style="${cols}">${body}</div></div>

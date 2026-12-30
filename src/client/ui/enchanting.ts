@@ -1,5 +1,6 @@
 // ─── СТОЛ ЗАЧАРОВАНИЯ ────────────────────────────────────────────────────
 // Окно как в игре (EnchantmentScreen, 176×166): вещь, лазурит, книга и три предложения рунами. Правила — core/player/enchanting.ts, книга — render/tomes.ts
+import { cap } from './scale.ts';
 import * as THREE from 'three';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
@@ -10,7 +11,6 @@ import type { Glyph } from '../../core/assets/ttf.ts';
 import { P, world } from '../../editor/edit.ts';
 import { ir } from '../../render/icons.ts';
 import { drawMobDoll } from '../../render/player.ts';
-import { gfx } from '../../render/scene.ts';
 import { bookGeo, bookStuff, leaf, leafTick, poseBook, turnPage, type Leaf } from '../../render/tomes.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
@@ -54,7 +54,7 @@ function live(now: number) {
   b.root.matrixAutoUpdate = false; b.root.matrix.copy(m); drawMobDoll(ir, cv, w, h, 0, 40, 31, -.425, b.root); // середина книги — на 17-м пикселе из 31
 }
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 function draw() {

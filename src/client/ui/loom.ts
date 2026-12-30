@@ -1,11 +1,11 @@
 // ─── ТКАЦКИЙ СТАНОК ──────────────────────────────────────────────────────
 // Окно как в игре (LoomScreen, 176×166): слева флаг, краска и предмет с узором, посередине узоры (4 в ряд, 4 ряда видно), справа — что выйдет. Правила — core/player/loom.ts
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { Loom } from '../../core/player/loom.ts';
 import { bare } from '../../core/player/inventory.ts';
 import { world } from '../../editor/edit.ts';
-import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { cbox, cont, guest } from './container.ts';
@@ -30,7 +30,7 @@ function close() { if (!lm) return; lm.close(); lm = null; hideTip(); drawSlots(
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (lm && !world.get(key)?.startsWith('minecraft:loom')) close(); }); // сломали
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 /** лицо полотна (20×40 точек с развёртки 64×64) */

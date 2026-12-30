@@ -2,6 +2,7 @@
 // руль (MoveControl, LookControl, JumpControl) и поворот тела за головой (BodyRotationControl). Какие у моба цели — в его файле (animal/, monster/),
 // сами цели — в goal/. Порядок обращений к случайному — как в игре: сцены mob-* сходятся с записью тик в тик.
 // Ум не сохраняется — после загрузки начинает заново (как в игре).
+import type { Mind } from './mind.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { GameRandom } from '../../random.ts';
@@ -28,7 +29,7 @@ export const foot = (o: Ent) => [Math.floor(o.x), Math.floor(o.y), Math.floor(o.
 export function state<T>(make: () => T) { const all = new WeakMap<Brain, T>(); return (b: Brain) => { let s = all.get(b); if (!s) all.set(b, s = make()); return s; }; }
 
 export class Brain {
-  e: Mob; env: AiEnv; m: Kind; rnd: GameRandom;
+  e: Mob; env: AiEnv; m: Kind; rnd: GameRandom; /** ум с памятью, если есть (mindOf) */ mind: Mind | null = null;
   /** цели и выбор цели (targetSelector — раньше остальных) */
   private goals: Goal[] = []; private hunts: Goal[] = []; private lock: (Goal | null)[] = [null, null, null, null];
 

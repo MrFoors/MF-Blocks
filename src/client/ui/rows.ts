@@ -16,7 +16,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
   ['sDyn', 'dyn', [[true, 'on'], [false, 'off']]],
   ['sLeaves', 'leaves', [['fast', 'lFast'], ['own', 'lOwn'], ['pack', 'lPack']]],
-  ['sGui', 'gui', [[0, 'auto'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]],
+  ['sGui', 'gui', [[0, 'auto']]], // номера — сколько влезает: scale.ts, choices
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
   ['sGrav', 'grav', [[true, 'on'], [false, 'off']]],

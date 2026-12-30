@@ -146,7 +146,7 @@ const villagers = (b: Brain, l: Ent[]) => l.filter(o => (o as Mob).type === 'vil
 /** PoiCompetitorScan: одно место у двоих — остаётся у того, кто опытнее */
 export const rivals = (b: Brain) => once(b, ['job', 'living'], (_t, m) => {
   const c = m.get('job')!, type = b.env.places.type(c); if (!type) return true; let best = b.e;
-  for (const o of villagers(b, m.get('living')!)) { const q = mindOf(b.env.mind(o)), j = q?.get('job'); if (!j || !same(j, c) || data(o).job !== type) continue; const [win, lose] = data(best).xp > data(o).xp ? [best, o] : [o, best]; mindOf(b.env.mind(lose)).forget('job'); best = win; }
+  for (const v of m.get('living')!) { const o = v as Mob; if (o.type !== 'villager' || o.id === b.e.id || o.removed || !(o.hp > 0) || o.vil?.job !== type) continue; /* сперва профессия: каждый тик каждый смотрит на всех */ const j = mindOf(b.env.mind(o))?.get('job'); if (!j || !same(j, c)) continue; const [win, lose] = data(best).xp > data(o).xp ? [best, o] : [o, best]; mindOf(b.env.mind(lose)).forget('job'); best = win; }
   return true;
 });
 /** GoToPotentialJobSite */

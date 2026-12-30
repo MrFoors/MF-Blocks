@@ -1,3 +1,4 @@
+import { autoBar, cap } from './scale.ts';
 import '../../editor/tools.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
 import { st } from '../state.ts';
@@ -30,7 +31,7 @@ export function countHtml(n: number, one = false) {
 export const barHtml = (it: It | null | undefined) => { const w = isBundle(it) ? weight(it!) : 0, b = w ? { w: Math.min(13, 1 + Math.floor(w * 12 / FULL)), c: w >= FULL ? '#f55' : '#7087ff' } : it && bar(it); return b ? `<u class="dur"><s style="width:${b.w}px;background:${'c' in b ? b.c : `hsl(${b.hue} 100% 50%)`}"></s></u>` : ''; };
 export const decor = (it: It | null | undefined) => it ? barHtml(it) + countHtml(it.count) : '';
 let hudDark: boolean | null = null;
-const walks = () => document.body.classList.contains('walking'); let offOn = false;
+const walks = () => document.body.classList.contains('walking'); let offOn = false, onFoot = false;
 export function hud() {
   const h = $('hud');
   if (hudDark !== st.dark || !h.firstChild) {
@@ -41,18 +42,16 @@ export function hud() {
   }
   own.warm();
   const off = walks() ? pinv.items[OFFHAND] : null, [obg, oit, ocnt] = [20, 21, 22].map(i => h.children[i] as HTMLElement); obg.hidden = !off; setIcon(oit, off ? nameOf(off) : '', shines(off)); oit.style.display = off ? '' : 'none'; ocnt.innerHTML = off ? decor(off) : '';
-  if (offOn !== !!off) { offOn = !!off; sizeHud(); }
+  if (offOn !== !!off || onFoot !== walks()) { offOn = !!off; onFoot = walks(); sizeHud(); } // в прогулке панель ниже — высота низа другая
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
   for (let i = 0; i < 9; i++) { const it = pinv.items[i]; setIcon(h.children[2 + i], st.hotbar[i], it ? shines(it) : undefined); const n = it?.count ?? 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id + (isBundle(it) ? weight(it) : '') : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — всегда, как в игре (просил пользователь 2026-12-22)
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
-  const land = LAND.matches, avail = innerWidth - (land ? 2 * 96 : 8) - $('more').offsetWidth - 4, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
-  const wide = 182 + (offOn ? 29 : 0), want = Math.min(avail / wide, land ? Math.min(50, innerHeight * .135) / 22 : 3); // вверх, если влезает и не выше предела; низкий экран (сайт с адресной строкой) — меньше
-  // шаг — четверть точки экрана: раньше масштаб округлялся до целой точки, и на узком телефоне стоя (и при dpr 1) хотбар выходил ×1 — крошечный
-  let S = Math.max(1, Math.floor(want * dpr * 4) / 4) / dpr;
-  if (gfx.gui) S = Math.max(1 / dpr, Math.min(gfx.gui, Math.floor(avail / wide * dpr * 4) / 4 / dpr)); // масштаб интерфейса из настроек — не больше, чем влезает (тоже без округления до целого)
+  const land = LAND.matches, avail = innerWidth - (land ? 2 * 96 : 8) - 50 /* кнопка инвентаря */, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
+  const S = cap(autoBar(avail, 182 + (offOn ? 29 : 0), innerHeight, land, dpr));
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.marginLeft = offOn ? 29 * S + 'px' : ''; $('hudW').style.height = 22 * S + 'px';
+  document.documentElement.style.setProperty('--gs', String(S)); // кнопки прогулки — в том же масштабе
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
 // в поиске инвентаря клавиатура телефона меняет высоту окна — тогда окно не пересобираем (иначе поле пропадает и клавиатура закрывается)

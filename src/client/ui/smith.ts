@@ -1,5 +1,6 @@
 // ─── КУЗНЕЧНЫЙ СТОЛ ──────────────────────────────────────────────────────
 // Окно как в игре (SmithingScreen, 176×166): шаблон, вещь, чем; справа — что вышло, на фигурке. Пустые слоты по очереди показывают, что в них кладут. Правила — core/player/smithing.ts
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { SMITH } from '../../core/world/gen/items.ts';
@@ -10,7 +11,6 @@ import { armorReady } from '../../render/armor.ts';
 import { ir } from '../../render/icons.ts';
 import { drawMobDoll } from '../../render/player.ts';
 import { doll as mobDoll } from '../../render/mobs.ts';
-import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { cbox, cont, guest } from './container.ts';
@@ -39,7 +39,7 @@ function close() { if (!sm) return; clearInterval(timer); armorReady.f = was; sm
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (sm && !world.get(key)?.startsWith('minecraft:smithing_table')) close(); }); // сломали
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 let shown = '';

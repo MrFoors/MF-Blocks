@@ -1,8 +1,8 @@
 // ─── КАМНЕРЕЗ ────────────────────────────────────────────────────────────
 // Окно как в игре (StonecutterScreen, 176×166): слева камень, посередине список (4 в ряд, 3 ряда видно, дальше — прокрутка), справа — что вышло. Правила — core/player/cutter.ts.
 // Живёт в том же слое, что окна контейнеров (#cont)
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
-import { gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { world } from '../../editor/edit.ts';
 import { cellListeners } from '../../core/world/bes.ts';
@@ -31,7 +31,7 @@ function close() { if (!cut) return; cut.close(); cut = null; hideTip(); drawSlo
 const more = guest.close; guest.close = () => { more(); close(); };
 cellListeners.add(() => { if (cut && !world.get(key)?.startsWith('minecraft:stonecutter')) close(); }); // сломали
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 const out = (i: number): It => { const [id, count] = cut!.list[i]; return { id: 'minecraft:' + id, count }; };

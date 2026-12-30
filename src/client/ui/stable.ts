@@ -1,8 +1,8 @@
 // ─── ОКНО ЛОШАДИ, ОСЛА, МУЛА ─────────────────────────────────────────────
 // Как в игре (HorseInventoryScreen, HorseInventoryMenu, 176×166): слот седла, у лошади — брони, у осла и мула с сундуком — ещё 15; в окошке — само животное, внизу — свой инвентарь.
 // Открыть: верхом — инвентарь (E), рядом — присесть и нажать ПКМ. Что на лошади — знает ядро (core/entity/animal/horse.ts), здесь — копия. Живёт в слое окон контейнеров (#cont)
+import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
-import { gfx } from '../../render/scene.ts';
 import { ir } from '../../render/icons.ts';
 import { mobDoll, mobView } from '../../render/mobs.ts';
 import { coreHooks, sendStable } from '../../editor/edit.ts';
@@ -41,7 +41,7 @@ function close(tell = true) { if (!menu) return; cancelAnimationFrame(timer); if
 const more = guest.close; guest.close = () => { more(); close(); };
 coreHooks.gear = (e, g) => { if (g) open(e, g); else if (e === id) close(false); };
 function layout() {
-  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / W, (innerHeight - 24) / H); S = cap(S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(cbox.style, { transform: `scale(${S})`, width: W + 'px', height: H + 'px', left: dp((innerWidth - W * S) / 2), top: dp((innerHeight - H * S) / 2) });
 }
 const draw = () => { drawSlots(cbox, menu, S); doll(); };

@@ -1,3 +1,4 @@
+import { cap } from './scale.ts';
 import './hotbar.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
 import { st, store } from '../state.ts';
@@ -10,7 +11,6 @@ import { G, decor } from './hotbar.ts';
 import { DYES } from '../../core/world/gen/items.ts';
 import { FULL, chosen, inBundle, isBundle, shown, weight } from '../../core/world/bundle.ts';
 import { maxStack, unpackItems, type Stack } from '../../core/world/containers.ts';
-import { gfx } from '../../render/scene.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
 import { Menu, creativePick, invSlot, shines, type It } from '../../core/player/inventory.ts';
 import { fromName, own, pinv, toBar } from '../inv.ts';
@@ -54,7 +54,7 @@ export function invList() {
 export function openInv() { if (invHook.own?.()) return; mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S))); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); S = cap(S); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
