@@ -1,0 +1,7 @@
+// Толща земли без украшений, по этапам: 400 чанков, мс, лучшее из [раз]. node bench/ground.ts [раз]. След — от самих блоков: до и после ускорения должен совпасть
+import { createHash } from 'node:crypto'; import { drain } from '../src/core/tally.ts'; import { Lands } from '../src/core/worldgen/endless.ts'; import { gameFile } from '../tests/worldgenData.ts';
+const best: Record<string, number> = {}; let mark = '';
+for (let n = +(process.argv[2] || 5); n > 0; n--) { const l = await Lands.load(20261225n, gameFile), h = createHash('md5'); for (let i = 0; i < 60; i++) l.chunk(-400 + i % 8, i >> 3); drain(); const own = new Map<string, number>(); let ms: Record<string, number> = {};
+  for (let i = 0; i < 400; i++) { const c = l.chunk(80 + i % 20, 12 + Math.floor(i / 20)); for (const [k, v] of Object.entries(drain())) ms[k] = (ms[k] ?? 0) + v; h.update(Uint16Array.from(c.ids, v => { const s = c.pal.list[v]; let q = own.get(s); if (q === undefined) own.set(s, q = own.size); return q; })); } // номера — по порядку встречи: в палитре они могут стоять иначе
+  for (const k in ms) best[k] = Math.min(best[k] ?? Infinity, ms[k]); mark = h.digest('hex').slice(0, 10) + ' ' + createHash('md5').update([...own.keys()].join()).digest('hex').slice(0, 6); }
+console.log(Object.entries(best).map(([k, v]) => k + ' ' + Math.round(v)).join(' · '), '· всего', Math.round(Object.values(best).reduce((a, b) => a + b, 0)), '· след', mark);

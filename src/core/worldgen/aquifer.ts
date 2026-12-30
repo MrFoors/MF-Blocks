@@ -2,7 +2,7 @@
 // Клетку решают три ближайших центра: на границе разных уровней встаёт каменная перегородка. Решение — и для пустот формулы, и для туннелей (плотность 0)
 import { Spot } from './random.ts';
 import { volume, type Density } from './density.ts';
-import { own, owner, R, type Asked } from './rust.ts';
+import { lay, own, owner, R, type Asked } from './rust.ts';
 
 /** что в клетке: камень остаётся, пусто, вода, лава */
 export const STONE = 0, AIR = 1, WATER = 2, LAVA = 3;
@@ -24,6 +24,8 @@ export class AquiferWorld {
     if (!t) { if (this.tiles.size > 4096) this.tiles.clear(); this.tiles.set(k, t = Int16Array.from(this.d.sample(this.rules.surface_level, volume(4, 1, 4, cx * 16, 0, cz * 16, 4, 1, 4)), Math.floor)); } this.last = k; this.tile = t;
     return t[(z >> 2 & 3) << 2 | x >> 2 & 3];
   }
+  /** решённые ячейки: одну и ту же спрашивают до девяти чанков вокруг, а решение зависит только от места */ private wells = new Map<number, Fluid>();
+  well(x: number, y: number, z: number, decide: () => Fluid) { const k = ((x >> 4 & 2097151) * 2097152 + (z >> 4 & 2097151)) * 128 + Math.floor(y / 12) + 32; let v = this.wells.get(k); if (!v) { if (this.wells.size > 32768) this.wells.clear(); this.wells.set(k, v = decide()); } return v; }
   /** жидкость «вообще»: внизу лава, выше — море */
   global(y: number): Fluid { return y < DEEP_LAVA ? this.lava : this.flood; }
 }
@@ -38,9 +40,9 @@ export class Aquifer implements Asked {
     let top = -Infinity; for (let x = this.x0 * 16; x <= (this.x0 + 2) * 16 + 9; x += 4) for (let z = this.z0 * 16; z <= (this.z0 + 2) * 16 + 9; z += 4) top = Math.max(top, w.surface(x, z)); this.high = (Math.floor((top + 8 + 12) / 12) + 1) * 12 + 10;
   }
   /** чанк — модулю land.rs: дальше и cell() спрашивает его. Прежний код ниже — тот же счёт, если модуля нет */
-  fast(r: NonNullable<typeof R>) { own(this); r.water(this.x0, this.y0, this.z0, this.high, this.w.sea); }
+  fast(r: NonNullable<typeof R>) { own(this); const b = this.w.rules.barrier, l = b.type === 'minecraft:noise' && !b.shift_x && !b.shift_y && !b.shift_z ? this.w.d.noise(b.noise) : null, i = l ? lay(l) : -1; r.barrier(i, i < 0 ? 0 : l!.length, b.xz_scale ?? 1, b.y_scale ?? 1); r.water(this.x0, this.y0, this.z0, this.high, this.w.sea); }
   place3(gx: number, gy: number, gz: number, out: Int32Array, o: number) { const r = this.w.random.at(gx, gy, gz); out[o] = gx * 16 + r.int(10); out[o + 1] = gy * 12 + r.int(9); out[o + 2] = gz * 16 + r.int(10); }
-  level3(x: number, y: number, z: number) { return this.decide(x, y, z); }
+  level3(x: number, y: number, z: number) { return this.w.well(x, y, z, () => this.decide(x, y, z)); }
   wall3(x: number, y: number, z: number) { return this.w.d.value(this.w.rules.barrier, x, y, z); }
   cell(x: number, y: number, z: number, density: number): number {
     if (R && owner() === this) { const r = R.one(x, y, z, density); this.flows = r > 3; return r & 3; }
@@ -66,7 +68,7 @@ export class Aquifer implements Asked {
     const above = y + .5 - .5 * (a.level + b.level), in1 = gap / 2 - Math.abs(above), c = above > 0 ? in1 : 3 + in1, g = above > 0 ? c > 0 ? c / 1.5 : c / 2.5 : c > 0 ? c / 3 : c / 10;
     if (g < -2 || g > 2) return 2 * g; if (Number.isNaN(this.wall)) this.wall = this.w.d.value(this.w.rules.barrier, x, y, z); return 2 * (this.wall + g);
   }
-  private fluid(i: number): Fluid { return this.status[i] ??= this.decide(this.at3[i * 3], this.at3[i * 3 + 1], this.at3[i * 3 + 2]); }
+  private fluid(i: number): Fluid { return this.status[i] ??= this.level3(this.at3[i * 3], this.at3[i * 3 + 1], this.at3[i * 3 + 2]); }
   private decide(x: number, y: number, z: number): Fluid {
     const { w } = this, all = w.global(y), { d, rules } = w; let low = FAR, sunk = false;
     for (const [a, b] of AROUND) { const top = w.surface(x + a * 16, z + b * 16), up = top + 8, own = !a && !b; if (own && y - 12 > up) return all; const pokes = y + 12 > up;
