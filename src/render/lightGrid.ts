@@ -25,13 +25,13 @@ const cell = (x: number, y: number, z: number) => (y & NH - 1) * NW * NW + ((z %
 function rank() { const l: number[][] = [], r = NW / 2, h = NH / 2; for (let y = -h; y < h; y++) for (let z = -r; z < r; z++) for (let x = -r; x < r; x++) l.push([x, y, z]); l.sort((a, b) => a[0] ** 2 + a[1] ** 2 + a[2] ** 2 - b[0] ** 2 - b[1] ** 2 - b[2] ** 2); order = Int16Array.from(l.flat()); }
 const flag = (i: number) => { if (!todo[i]) { todo[i] = 1; left++; } };
 
-/** клетки: небо, блоки, открыта, не затеняет — по 4 бита; true — всё открытое небо */
+/** порядок в коробке: x, z, y — слоями по высоте, как в картинке (lit.ts, LIGHT). клетки: небо, блоки, открыта, не затеняет — по 4 бита; true — всё открытое небо */
 function fill(x: number, y: number, z: number) {
   const c = world.chunks.get(ck(x >> 6, z >> 6)), at = (z & 63) << 6 | (x & 63), none = !c && world.endless; let same = !none; if (kinds.length < world.pal.length) learn(); const K = kinds;
   if (none) { buf.fill(0); return false; } // куска ещё нет — как глухой: в среднее не входит
   for (let h = 0; h < B; h++) { const l = copy.layer(x >> 6, z >> 6, y + h), ids = c?.layers.get(y + h), dark = y + h < world.min;
-    if (!l && !ids && !dark) { for (let j = 0; j < B; j++) buf.fill(OPEN, (j * B + h) * B, (j * B + h) * B + B); continue; }
-    for (let j = 0; j < B; j++) for (let i = 0, a = at + j * 64, o = (j * B + h) * B; i < B; i++, a++, o++) { const q = ids ? K[ids[a]] : 0, p = (dark ? 0 : l ? l[a] : 240) << 8 | ((q & 3) === 1 ? 0 : q & 4 ? 240 : 255); buf[o] = p; if (p !== OPEN) same = false; } }
+    if (!l && !ids && !dark) { buf.fill(OPEN, h * B * B, (h + 1) * B * B); continue; }
+    for (let j = 0; j < B; j++) for (let i = 0, a = at + j * 64, o = (h * B + j) * B; i < B; i++, a++, o++) { const q = ids ? K[ids[a]] : 0, p = (dark ? 0 : l ? l[a] : 240) << 8 | ((q & 3) === 1 ? 0 : q & 4 ? 240 : 255); buf[o] = p; if (p !== OPEN) same = false; } }
   return same;
 }
 /** ДВЕ КАРТИНКИ, А НЕ ОДНА. Из картинки света видеокарта ещё рисует прошлый кадр, и запись одной коробки (8 КБ) стоит на Mali 5 мс и больше: похоже, копируется вся, 16 МБ. С анимациями блоков было то же, и отдельный набор помог (Redmi, полёт: 40,7 → 46,3 FPS, 2026-12-28).
@@ -44,7 +44,7 @@ function send(to: Pic, i: number, b: Box) {
   if (b.open && to.blank[i]) return; to.blank[i] = b.open ? 1 : 0; // над землёй небо и небо: в картинке уже оно
   const gl = renderer.getContext() as WebGL2RenderingContext, m = (v: number, n: number) => ((v * B) % n + n) % n; renderer.state.bindTexture(gl.TEXTURE_3D, (renderer.properties.get(to.t) as any).__webglTexture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texSubImage3D(gl.TEXTURE_3D, 0, m(b.x, W), m(b.y, H), m(b.z, W), B, B, B, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4, b.data ?? SKY); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, m(b.x, W), m(b.z, W), m(b.y, H), B, B, B, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4, b.data ?? SKY); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 }
 const SKY = new Uint16Array(B * B * B).fill(OPEN), drop = (l: Map<number, Box>) => { for (const b of l.values()) if (b.data && spare.length < 256) spare.push(b.data); l.clear(); };
 /** в ту картинку, что на экране; вторая получит вместе со всеми */
@@ -73,7 +73,7 @@ function window(c: number[], from: number[] | null) { // все коробки �
   lit.litMid.value.set(c[0] * B - .5, c[1] * B - .5, c[2] * B - .5); lit.litHalf.value.set(W / 2 - B - 1, H / 2 - B - 1, W / 2 - B - 1);
 }
 // ─── СТОЛБЦЫ — свет за окном (lit.ts: litCol). Раньше там было открытое небо, и дно моря дальше 47 блоков вниз светлело пятнами (заметил пользователь 2026-12-25) ───
-const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = new THREE.DataTexture(cols, CW, CW), /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
+const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = Object.assign(new THREE.DataTexture(cols, CW, CW, THREE.RGBAIntegerFormat, THREE.UnsignedByteType), { internalFormat: 'RGBA8UI' }) as THREE.DataTexture, /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
 const slot = (x: number, z: number) => (x & 7) << 3 | z & 7; let colAt = '', colT = 0;
 const one = new Uint8Array(4096 * 4);
 /** столбцы куска — заново: who — какие (места в слое) */
@@ -95,7 +95,7 @@ early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const [i, [x
 function colSend(s: number) {
   const gl = renderer.getContext() as WebGL2RenderingContext, x = (s >> 3) * 64, z = (s & 7) * 64; renderer.state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(colTex) as any).__webglTexture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, CW); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, z);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, cols); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, 64, 64, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, cols); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
 }
 function colStep(now: number) { // кусок-два за кадр
   const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
@@ -132,7 +132,7 @@ frameHooks.push(Object.assign(now => {
   if (!on || !got || bench.dim || renderer.getContext().isContextLost()) return on;
   colStep(now); const w = Math.max(128, Math.min(256, Math.ceil((2 * (dist() || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
-    [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, H, W); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
+    [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, W, H); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
     tex = front.t; lit.litT.value = tex; lit.litInv.value.set(1 / W, 1 / H, 1 / W); mid = null; }
   const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   // вдали новое подождёт: в полёте окно едет всё время, и 4 мс каждый кадр — это рывки
