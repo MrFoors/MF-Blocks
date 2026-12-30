@@ -15,6 +15,7 @@ export class WorldRandom extends GameRandom {
     super.seed(v); const lo = (v ^ SILVER) & M64; let a = mix(lo), b = mix(lo + GOLD & M64); if (!(a | b)) { a = GOLD; b = SILVER; }
     this.al = Number(a & 0xffffffffn) | 0; this.ah = Number(a >> 32n) | 0; this.bl = Number(b & 0xffffffffn) | 0; this.bh = Number(b >> 32n) | 0;
   }
+  /** состояние — в память модуля и обратно (decorFast.ts) */ save(o: Int32Array) { o[0] = this.al; o[1] = this.ah; o[2] = this.bl; o[3] = this.bh; } load(o: Int32Array) { this.al = o[0]; this.ah = o[1]; this.bl = o[2]; this.bh = o[3]; }
   /** верхние bits бит следующего числа */
   protected override next(bits: number) {
     const al = this.al, ah = this.ah, bl = this.bl, bh = this.bh;

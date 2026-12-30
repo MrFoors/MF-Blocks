@@ -2,6 +2,7 @@
 // Не запустился (старый браузер, нет SIMD) — всё считает прежний код, числа те же: tests/worldgen-fast.test.ts
 import type { Octave } from '../structure/endTerrain.ts';
 import { useRust } from './rust.ts';
+import { useDecor } from './decorFast.ts';
 import { NOISE_WASM } from './noise.wasm.ts';
 
 /** страниц по 64 КБ: занято бывает около 45 МБ, остальное система не отдаёт, пока не тронуто */ const PAGES = 1024, NEED = 16 * 16 * 384, FLAGS = NEED;
@@ -17,7 +18,7 @@ export function start() {
     buf = memory.buffer; bytes = new Uint8Array(buf); view = new DataView(buf); needAt = w.base() + 63 & ~63; top = needAt + NEED; W = w;
   } catch { W = null; }
 }
-/** прежний код вместо модуля — для сверки */ export const without = async <T>(run: () => Promise<T>): Promise<T> => { const w = W, r = useRust(null); W = null; try { return await run(); } finally { W = w; useRust(r); } };
+/** прежний код вместо модуля — для сверки */ export const without = async <T>(run: () => Promise<T>): Promise<T> => { const w = W, r = useRust(null), d = useDecor(null); W = null; try { return await run(); } finally { W = w; useRust(r); useDecor(d); } };
 /** место под n чисел: в памяти модуля, а кончилась — обычное */
 export function alloc(n: number): Float32Array {
   const old = spare.get(n)?.pop(); if (old) return old; const size = n * 4 + 15 & ~15; if (!buf || top + size > buf.byteLength) return new Float32Array(n);
