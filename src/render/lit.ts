@@ -3,6 +3,7 @@
 // усредняет четыре клетки. Глухие в среднее не входят (делим на долю открытых), а доля глухих и прочих полных кубов (листва, лёд) затеняет угол — то же, что плавный свет игры (BlockModelLighter).
 // Солнце и тени — только в свете неба и только днём: у факела и ночью их нет.
 import * as THREE from 'three';
+import { FADE, FAR, NEAR } from './thin.ts';
 import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
 const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, 1); none.needsUpdate = true;
@@ -14,6 +15,7 @@ export const lit = {
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** за окном: столбцы мира 512×512 по кругу — где кончается открытое небо, какой свет под навесом и до какой глубины, сколько воды над дном (litCols.ts); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
+  /** как из места на экране получить луч взгляда (eyes) */ litRay: { value: new THREE.Vector4() },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
@@ -32,7 +34,9 @@ export function paintLight() { for (const f of early) f(); fading(); const k = [
 export function litColor(sky: number, blk: number, out: number[]) { const o = (Math.round(Math.min(15, sky)) * 16 + Math.round(Math.min(15, blk))) * 4; for (let i = 0; i < 3; i++) { const v = map[o + i] / 255; out[i] = 1 + (v * v * (.8 + .2 * v) - 1) * lit.litOn.value; } return out; }
 let main: THREE.WebGLRenderer | null = null;
 /** чей движок рисует мир: значкам и кукле в инвентаре свет не нужен */
-export const litFor = (r: THREE.WebGLRenderer) => { main = r; };
+export const litFor = (r: THREE.WebGLRenderer) => { main = r; const draw = r.render, vp = new THREE.Vector4(); r.render = (s, c) => { eyes(c, r.getCurrentViewport(vp)); draw.call(r, s, c); }; };
+/** перед каждой отрисовкой: луч взгляда по месту точки на экране. Камера земли — всегда с перспективой */
+function eyes(c: THREE.Camera, v: THREE.Vector4) { const e = c.projectionMatrix.elements; lit.litRay.value.set(2 / (v.z * e[0]), 2 / (v.w * e[5]), -(1 + 2 * v.x / v.z) / e[0], -(1 + 2 * v.y / v.w) / e[5]); }
 const UNI = `uniform highp vec4 litSrc[${SOURCES}]; uniform int litN; uniform highp sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
  *  Они первыми: пока считается цикл, в запасе держим мало чисел. Если их много, видеокарта Mali ведёт вдвое меньше точек сразу (больше 32 регистров) — так и было до 2026-12-30 */
@@ -68,14 +72,22 @@ ${HAZE()}
 #endif`);
 }
 /** То же дешевле — для блоков (texarr.ts), после litPatch.
- *  ЗЕМЛЯ: вершина передаёт только место, картинку, тон и нормаль, а солнце, небо и дымку считает точка. Раньше было наоборот — «у грани всё одно, посчитаем в вершинах», — но граней на экране сотни тысяч, и на Mali дорого именно то, что вершины считают и передают:
+ *  ЗЕМЛЯ: вершина передаёт только картинку, тон и нормаль, а солнце, небо и дымку считает точка. Раньше было наоборот — «у грани всё одно, посчитаем в вершинах», — но граней на экране сотни тысяч, и на Mali дорого именно то, что вершины считают и передают:
  *  Redmi, стоя: точка без света и дымки — 56 FPS, она же, но вершины считают всё, — 39,5, как и весь расчёт; сам расчёт точки почти ничего не стоит (отчёт 2026-12-30, 17:27).
- *  soft — трава и пышная листва: в вершинах и свет, и дымка. Листики лежат в несколько слоёв, и на каждый — прозрачный тоже — шёл полный расчёт: треть кадра (замер 2026-12-26). С тенями — прежний шейдер: тень своя у каждой точки */
+ *  soft — трава и пышная листва: свет — в вершинах, дымка — в точке. Листики лежат в несколько слоёв, и на каждый — прозрачный тоже — шёл полный расчёт: треть кадра (замер 2026-12-26). С тенями — прежний шейдер: тень своя у каждой точки */
 export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, flip: boolean, /** полупрозрачное: вода, лёд, стекло */ clear = false) {
   if (r !== main) return; const has = (k: string) => look.off.includes(k), dry = !soft && !clear, src = look.src || has('l'), at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string;
-  const V = soft ? 'varying mediump vec3 vLam; varying mediump vec4 vHaze;\n' : 'varying highp vec3 vAt; flat varying highp uint vSide;\n';
+  /** трава, цветы, факелы — тают вдали (thin.ts, thinDeco) */ const weed = soft && !corners, far = has('n');
+  const V = `flat varying highp uint vTag;${far ? ' varying highp vec3 vAt;' : ''}${soft ? ' varying mediump vec3 vLam;' : ''}\n`, W0 = `
+{ vec4 lp = vec4(transformed, 1.); vec3 ln = objectNormal;
+#ifdef USE_INSTANCING
+  lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
+#endif
+  uvec3 b = uvec3(normalize(mat3(modelMatrix) * ln) * 31. + 31.5); vTag = uint(vLayer + .5) | ${weed ? 'uint(vc.w) >> 4 << 13' : 'b.x << 13 | b.y << 19 | b.z << 25'};${far ? ' vAt = (modelMatrix * lp).xyz;' : ''} }`;
+  /** ТОЧКА САМА УЗНАЁТ, ГДЕ ОНА: место на экране даёт луч взгляда, глубина (gl_FragCoord.w) — сколько по нему пройти. Каждое число, которое вершины передают точкам, на Mali дорого, хотя сам расчёт дёшев (Redmi, отчёты 2026-12-30, 17:27 и 19:16) */
+  const POS = `${far ? '' : 'highp vec3 vAt = cameraPosition + vec3(gl_FragCoord.xy * litRay.xy + litRay.zw, -1.) * mat3(viewMatrix) / gl_FragCoord.w; '}float vLayer = float(vTag & 8191u);${weed ? ` float vThin = max(thinAll, clamp((${NEAR}. + ${FAR - NEAR}. * float((vTag >> 13) + 1u) / 16. - distance(vAt, cameraPosition)) / ${FADE}., 0., 1.));` : ''}\n`;
   // Точка экрана: картинка, свет, перевод в цвет экрана, дымка. mediump — числа вдвое короче: видеокарта телефона считает их парами
-  const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', '').replace(/vec4 (tc|diffuseColor) =/g, 'mediump vec4 $1 =');
+  const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', '').replace(/vec4 (tc|diffuseColor) =/g, 'mediump vec4 $1 =').replace('{', '{\n' + POS);
   /** солнце и небо по нормали en (к камере), в линейном */ const LAM = `
 #if NUM_HEMI_LIGHTS > 0
   lam += getHemisphereLightIrradiance(hemisphereLights[0], en);
@@ -85,50 +97,39 @@ export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, fl
 #endif`;
   if (soft) s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP
 #include <lights_pars_begin>
-${V}${UNI}#ifdef USE_FOG
-uniform vec3 fogColor; uniform float fogNear, fogFar;
-#endif
-#endif
+${V}${UNI}#endif
 void main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
 #ifndef USE_SHADOWMAP
-${has('w') ? 'vLam = vColor; vHaze = vec4(0.);' : `{ vec3 en = normalize(transformedNormal), lam = ambientLightColor; ${flip ? 'if (dot(en, mvPosition.xyz) > 0.) en = -en;' : ''}${LAM}
+${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam = ambientLightColor; ${flip ? 'if (dot(en, mvPosition.xyz) > 0.) en = -en;' : ''}${LAM}
   vLam = lam * RECIPROCAL_PI; if (litOn > 0.) {${LIGHT(corners, src)}
   vLam = mix(vLam, mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }
-  vLam *= vColor; vHaze = vec4(0.);
-#ifdef USE_FOG
-${HAZE()}
-  vHaze = haze;
-#endif
-}`}
+  vLam *= vColor; }`}${W0}
 #endif`);
   else s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP\n${V}#endif\nvoid main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
-#ifndef USE_SHADOWMAP
-{ vec4 lp = vec4(transformed, 1.); vec3 ln = objectNormal;
-#ifdef USE_INSTANCING
-  lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
-#endif
-  vAt = (modelMatrix * lp).xyz; uvec3 b = uvec3(normalize(mat3(modelMatrix) * ln) * 127. + 128.5); vSide = b.x | b.y << 8 | b.z << 16; }
-#endif`); // нормаль — тремя байтами в одном числе
+#ifndef USE_SHADOWMAP${W0}
+#endif`);
   // Порядок важен: сначала дымка (от неё остаётся один цвет), потом солнце, потом свет клетки — чтобы разом держать как можно меньше чисел (LIGHT)
-  const BODY = soft ? 'mediump vec3 outc = diffuseColor.rgb * vLam;' : `highp vec3 vLitN = vec3(uvec3(vSide, vSide >> 8, vSide >> 16) & 255u) / 127. - 1.00787402; float vLitH = litAt.w; highp vec4 vLit = vec4(mix(vAt + vLitN * .5, litAt.xyz, vLitH), 0.); mediump vec4 vHaze = vec4(0.);
-#if defined(USE_FOG) && ${dry && has('h') ? 0 : 1}
-  { ${HAZE('floor(vLit.xz - vLitN.xz + .5)' /* клетка самой грани, а не та, куда она смотрит */, 'smoothstep(fogNear, fogFar, distance(vAt, cameraPosition))')}
+  const FOG = (at: string) => `mediump vec4 vHaze = vec4(0.);
+#if defined(USE_FOG) && ${dry && has('h') || soft && has('w') ? 0 : 1}
+  { ${HAZE(at, 'smoothstep(fogNear, fogFar, distance(vAt, cameraPosition))')}
   vHaze = haze; }
-#endif
-  mediump vec3 lum; { highp vec3 lam = ambientLightColor, en = mat3(viewMatrix) * vLitN; ${flip ? 'if (dot(vLitN, vAt - cameraPosition) > 0.) en = -en;' : ''}${LAM}
-  lum = lam * RECIPROCAL_PI; } { mediump vec3 n2 = vLitN * vLitN; vLit.w = pow(n2.x * .6 + n2.y * (3. + vLitN.y) * .25 + n2.z * .8, 2.2); } vLitN *= 1. - vLitH;
+#endif`;
+  const BODY = soft ? `highp vec3 vLit = vAt; float vLitH = litAt.w; ${FOG('floor(vLit.xz + .5)')}
+  mediump vec3 outc = diffuseColor.rgb * vLam;` : `highp vec3 vLitN = normalize(vec3(uvec3(vTag >> 13, vTag >> 19, vTag >> 25) & 63u) - 31.); float vLitH = litAt.w; highp vec4 vLit = vec4(mix(vAt + vLitN * .5, litAt.xyz, vLitH), 0.); ${FOG('floor(vLit.xz - vLitN.xz + .5)' /* клетка самой грани, а не та, куда она смотрит */)}
+  mediump vec3 lum; ${dry && has('k') ? 'lum = vec3(.8);' : `{ highp vec3 lam = ambientLightColor, en = mat3(viewMatrix) * vLitN; ${flip ? 'if (dot(vLitN, vAt - cameraPosition) > 0.) en = -en;' : ''}${LAM}
+  lum = lam * RECIPROCAL_PI; } { mediump vec3 n2 = vLitN * vLitN; vLit.w = pow(n2.x * .6 + n2.y * (3. + vLitN.y) * .25 + n2.z * .8, 2.2); }`} vLitN *= 1. - vLitH;
   if (litOn > 0.${dry && has('m') ? ' && false' : ''}) {${LIGHT(corners, src)}
   lum = mix(lum, mix(vec3(vLit.w), lum, lc.a) * lk, litOn); }
   mediump vec3 base = diffuseColor.rgb * vColor, outc = base * lum;`;
   const pic = dry && has('o') ? 'vColor' : dry && has('p') ? 'diffuseColor.rgb * vColor' : '';
-  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + (soft ? '' : 'uniform vec4 litAt;\n') + SCREEN + (dry && has('o') ? head.replace(/mediump vec4 tc = [^;]*;/, 'mediump vec4 tc = vec4(1.);') : head) + (pic ? `gl_FragColor = vec4(${pic}, 1.);` : BODY + `\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, vHaze.a), ${clear ? 'diffuseColor.a' : '1.'});`) + '\n}\n#else\n' + old + '\n#endif';
+  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + 'uniform vec4 litAt; uniform highp vec4 litRay; uniform float thinAll;\n' + SCREEN + (dry && has('o') ? head.replace(/mediump vec4 tc = [^;]*;/, 'mediump vec4 tc = vec4(1.);') : head) + (pic ? `gl_FragColor = vec4(${pic}, 1.);` : BODY + `\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, vHaze.a), ${clear ? 'diffuseColor.a' : '1.'});`) + '\n}\n#else\n' + old + '\n#endif';
   for (const k of ['vertexShader', 'fragmentShader']) s[k] = s[k].replace('varying vec3 vLitN;', 'flat varying mediump vec3 vLitN;');
 }
 /** ЛИНЕЙНЫЙ ЦВЕТ → sRGB. Корень на канал и многочлен от него; в темноте — прямая, как в самом sRGB. От точного отличается меньше чем на 0,2 ступени из 255 — прежние три корня давали 0,4, а корни у видеокарты телефона самые дорогие действия:
  *  кадр Redmi держит расчёт точек — вчетверо меньше чёткость, и земля почти ничего не стоит (отчёт 2026-12-30). Им же красит three.js: небо, облака, мобы (там были степени) */
 const CURVE = (c: string, f: string) => `mediump vec3 ${f}(mediump vec3 ${c}) { mediump vec3 s = sqrt(clamp(${c}, 0., 1.)); return mix(((((-.2996948 * s + .8205972) * s - .9281143) * s + 1.443111) * s - .0366019), ${c} * 12.92, vec3(lessThan(${c}, vec3(.0035)))); }\n`;
 /** как собирать шейдер земли. src — светит ли рядом что-нибудь подвижное (факел в руке, горящий моб): цикл по источникам — 40 % действий точки, и шейдер без него собирается отдельно (texarr.ts, shining).
- *  off — для проверки скорости (deep.ts): p — точка земли без света, дымки и перевода цвета, o — ещё и без картинки, h — без дымки, m — без света клеток, l — цикл по источникам всегда. У растений: w — без света и дымки, d — без вырезов */ export const look = { off: '', src: false };
+ *  off — для проверки скорости (deep.ts): p — точка земли без света, дымки и перевода цвета, o — ещё и без картинки, h — без дымки, m — без света клеток, k — без солнца и неба, n — место точки передают вершины, l — цикл по источникам всегда. У растений: w — без света и дымки, d — без вырезов */ export const look = { off: '', src: false };
 const SCREEN = CURVE('c', 'toScreen');
 { const c = THREE.ShaderChunk as any, was = c.colorspace_pars_fragment as string, now = was.replace(/vec4 sRGBTransferOETF\( in vec4 value \) \{[^}]*\}/, CURVE('c', 'toCurve') + 'vec4 sRGBTransferOETF( in vec4 value ) { return vec4( toCurve( value.rgb ), value.a ); }'); if (now === was) console.warn('sRGB: в three.js другая функция'); c.colorspace_pars_fragment = now; }
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
