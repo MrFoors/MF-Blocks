@@ -2,6 +2,7 @@
 // Кто где живёт — из данных биомов игры (biomes.ts, поле mobs). Исчезают вдали — Mobs.fade (checkDespawn). Без браузера; что вокруг — Wild, даёт ядро
 import { f32, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
+import { BIOMES } from '../world/biomes.ts';
 import { FLAG, info } from '../world/game.ts';
 import { KIN, SOIL } from '../world/gen/items.ts';
 import { burns, sour } from '../world/bed.ts';
@@ -84,13 +85,13 @@ const count = (e: Entry, r: Dice) => e[2] === e[3] ? e[2] : e[2] + r.int(e[3] - 
 export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (type: string, x: number, y: number, z: number) => boolean, done?: (type: string, x: number, y: number, z: number) => void) {
   const r = w.dice; if (w.wall ? w.wall(sx, y, sz) : flags(w.get(sx, y, sz)) & FLAG.conductor) return; let all = 0;
   for (let g = 0; g < 3; g++) {
-    let x = sx, z = sz, who: Entry | null = null, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
+    let x = sx, z = sz, who: Entry | null = null, /** чей список: в том же биоме искать вид незачем */ from: Entry[] | undefined, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
     for (let i = 0; i < max; i++) {
       x += r.int(6) - r.int(6); z += r.int(6) - r.int(6); const at = [x + .5, y, z + .5], far = w.far(at[0], y, at[2]); if (far === null || far <= 576) continue;
       if (w.home && (w.home[0] - x) ** 2 + (w.home[1] + .5 - y) ** 2 + (w.home[2] - z) ** 2 < 576 || (x >> 4 !== sx >> 4 || z >> 4 !== sz >> 4) && !w.live(x >> 4, z >> 4)) continue;
-      const list = () => w.folk(x, y, z)?.by[group];
-      if (!who) { if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) break; who = pick(list(), r); if (!who) break; max = count(who, r); }
-      const type = who[0], lim = reachOf(type) ** 2; if (!/^(pillager|shulker)$/.test(type) && far > lim || !list()?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
+      const here = w.folk(x, y, z)?.by[group];
+      if (!who) { if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) break; who = pick(here, r); from = here; if (!who) break; max = count(who, r); }
+      const type = who[0], lim = reachOf(type) ** 2; if (far > lim && !/^(pillager|shulker)$/.test(type) || here !== from && !here?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
       if (!placed(type, w.get, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) continue;
       const yaw = f32(r.float() * 360); if (far > lim && !stays(type) || !likes(type, w.spot([x, y, z])) || obstructed(type, w, at)) continue;
       const lone = w.make(type, at, yaw, pack); pack.n++; all++; done?.(type, x, y, z); if (all >= crowdMax(type)) return; if (lone) break;
@@ -125,10 +126,11 @@ export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
 }
 let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (без кольца импортов) */ export const setWidth = (f: (t: string) => number) => { widthOf = f; };
 
+/** виды, которым где-нибудь (в Незере) бывает тесно по цене: остальных о биоме не спрашиваем */ let pricey = new Set<string>(), pricedAt = -1; const dear = () => { if (pricedAt !== BIOMES.size) { pricedAt = BIOMES.size; pricey = new Set([...BIOMES.values()].flatMap(b => Object.keys(b.mobs?.cost ?? {}))); } return pricey; };
 /** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
 export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8, /** кто замер за дальностью симуляции: в счёт идут и они (createState), но по полному пределу — иначе за краем копились бы без конца */ still: { type: string }[] = []) {
   const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
-  const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
+  const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = dear().has(type) && w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
   for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
   const share = Math.min(1, ((range * 2 + 1) / 17) ** 2), caps = GROUPS.map(([g, max, d]): [string, number, number] => [g, Math.ceil(max * share), d]), now = caps.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max && (!still.length || (all[g] ?? 0) + still.filter(e => KIN[e.type] === g).length < GROUPS.find(q => q[0] === g)![1])); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
   const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
