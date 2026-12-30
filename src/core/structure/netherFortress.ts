@@ -79,7 +79,7 @@ class Hall extends Built {
         const E = fence('east'), W = fence('west'); fill(W, 1, 6, 3); fill(E, 5, 6, 3); fill(fence('east', 'north'), 0, 6, 3); fill(fence('west', 'north'), 6, 6, 3); for (const x of [0, 6]) fill(ns, x, 6, 4, x, 6, 7); fill(fence('east', 'south'), 0, 6, 8); fill(fence('west', 'south'), 6, 6, 8);
         fill(we, 1, 6, 8, 5, 6, 8); fill(E, 1, 7, 8); fill(we, 2, 7, 8, 4, 7, 8); fill(W, 5, 7, 8); fill(E, 2, 8, 8); fill(we, 3, 8, 8); fill(W, 4, 8, 8);
         const p = this.at(3, 5, 5); if (inside(c, ...p)) { w.set(...p, at('spawner')); w.data.set(p.join(), { id: 'minecraft:mob_spawner', spawn: 'blaze' }); } legs(0, 6, 0, 6); break; }
-      case 'entrance': keep(); fill(at('nether_brick_fence'), 5, 8, 0, 7, 8, 0); crown(); feet(); brick(5, 5, 5, 7, 5, 7); air(6, 1, 6, 6, 4, 6); fill(BRICK, 6, 0, 6); fill(at('lava'), 6, 5, 6); break;
+      case 'entrance': keep(); fill(at('nether_brick_fence'), 5, 8, 0, 7, 8, 0); crown(); feet(); brick(5, 5, 5, 7, 5, 7); air(6, 1, 6, 6, 4, 6); fill(BRICK, 6, 0, 6); { fill(at('lava'), 6, 5, 6); const p = this.at(6, 5, 6); if (inside(c, ...p)) w.flow.push(p.join()); } break; // колодец: лава сразу потечёт вниз
       case 'wart': keep(); crown(); this.stalks(fill, brick, air, nse, nsw); feet(); break;
       case 'steps': for (let z = 0; z < 10; z++) { const low = Math.max(1, 7 - z), top = Math.min(Math.max(low + 5, 14 - z), 13); brick(0, 0, z, 4, low, z); air(1, low + 1, z, 3, top - 1, z); if (z < 7) fill(stair('south'), 1, low + 1, z, 3, low + 1, z); brick(0, top, z, 4, top, z);
         for (const x of [0, 4]) { brick(x, low + 1, z, x, top - 1, z); if (!(z & 1)) fill(ns, x, low + 2, z, x, low + 3, z); } } legs(0, 4, 0, 9); break;

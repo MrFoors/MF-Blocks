@@ -123,7 +123,7 @@ export class World {
   biomeAt(x: number, y: number, z: number): string { const a = this.areas.size ? this.soft.at(x, y, z) : undefined; if (a) return a; return this.bio.size ? this.bio.get((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)) ?? this.bioDef : this.bioDef; }
   /** клетка биома q («x/4,y/4,z/4»): b — биом (null или биом мира — как у мира); картинка кусков рядом пересоберётся (цвета смешиваются на 2 блока) */
   setBiome(q: string, b: string | null) {
-    if (q.startsWith('s:')) { if (b) { const { mobs, ...z } = JSON.parse(b); this.zones.set(q.slice(2), z); } else this.zones.delete(q.slice(2)); this.bioDirty = true; return; } // зона структуры — той же дорогой: история и сохранение у них общие
+    if (q.startsWith('s:')) { if (b) { const { mobs, flow, ...z } = JSON.parse(b); this.zones.set(q.slice(2), z); } else this.zones.delete(q.slice(2)); this.bioDirty = true; return; } // зона структуры — той же дорогой: история и сохранение у них общие
     if (b && b !== this.bioDef) { if (this.bio.get(q) === b) return; this.bio.set(q, b); } else if (!this.bio.delete(q)) return;
     this.bioVer++; this.bioDirty = true; const [qx, , qz] = q.split(',').map(Number);
     for (const cx of new Set([(qx * 4 - 2) >> 6, (qx * 4 + 5) >> 6])) for (const cz of new Set([(qz * 4 - 2) >> 6, (qz * 4 + 5) >> 6])) if (this.chunks.has(ck(cx, cz))) this.touch(ck(cx, cz));

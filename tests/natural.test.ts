@@ -70,6 +70,8 @@ test('в хижине ведьмы — только ведьмы и кошки, 
   const f = { by: { monster: [['zombie', 95, 4, 4]], ambient: [['bat', 10, 8, 8]] } } as any, zone = [{ id: 'swamp_hut', boxes: [[0, 64, 0, 6, 70, 8]] }]; const at = (x: number) => lodged(f, zone, x, 65, 3);
   assert.deepEqual([at(6).by.monster[0][0], at(6).by.creature[0][0], at(6).by.ambient[0][0]], ['witch', 'cat', 'bat']); assert.equal(at(7), f);
   assert.deepEqual(lodged(f, [{ id: 'pillager_outpost', boxes: [[0, 64, 0, 6, 70, 8]] }], 3, 65, 3).by.monster, [['pillager', 1, 1, 1]], 'у аванпоста — разбойники');
+  const fort = [{ id: 'fortress', boxes: [[0, 60, 0, 4, 66, 4], [20, 60, 20, 24, 66, 24]] }], in_ = (x: number, z: number, under?: string) => lodged(f, fort, x, 62, z, under).by.monster[0][0];
+  assert.deepEqual([in_(2, 2), in_(10, 10), in_(10, 10, 'minecraft:nether_bricks'), in_(30, 10, 'minecraft:nether_bricks')], ['blaze', 'zombie', 'blaze', 'zombie'], 'крепость Незера: в частях, а на её кирпиче — и между ними');
 });
 
 test('замершие за дальностью симуляции — тоже в счёт: за краем не копятся', () => {
