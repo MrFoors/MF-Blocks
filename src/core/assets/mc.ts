@@ -508,10 +508,14 @@ async function build(applies, name, props: Record<string, string> = {}) {
     geo.setIndex(g.i); geo.computeBoundingSphere();
     return { geo, mat };
   });
+  /** грань — во весь бок блока */ const whole = (q: any) => { const lo = [9, 9, 9], hi = [-9, -9, -9]; q.p.forEach((c: number, i: number) => { lo[i % 3] = Math.min(lo[i % 3], c); hi[i % 3] = Math.max(hi[i % 3], c); }); return hi.filter((h, i) => h - lo[i] > .99).length === 2; };
   // куб из шести отдельных граней (большие грибы): в модели нет ни одного целого куба, но снаружи он сплошной — собираем как обычный блок, а не копиями модели (команда видеокарте на каждую грань)
-  if (!full && !liquid && quads.length >= 6 && quads.every(q => q.di >= 0) && [0, 1, 2, 3, 4, 5].every(d => quads.some(q => { if (q.di !== d) return false; const lo = [9, 9, 9], hi = [-9, -9, -9]; q.p.forEach((c: number, i: number) => { lo[i % 3] = Math.min(lo[i % 3], c); hi[i % 3] = Math.max(hi[i % 3], c); }); return hi.filter((h, i) => h - lo[i] > .99).length === 2; }))) { full = true; if (solid && !boxes.length) boxes.push([-.5, -.5, -.5, .5, .5, .5]); }
+  if (!full && !liquid && quads.length >= 6 && quads.every(q => q.di >= 0) && [0, 1, 2, 3, 4, 5].every(d => quads.some(q => q.di === d && whole(q)))) { full = true; if (solid && !boxes.length) boxes.push([-.5, -.5, -.5, .5, .5, .5]); }
   const cube = full || liquid; // такие собираются в общую сетку куска с отсечением граней
-  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
+  // Глухой — у каждой стороны есть сплошная грань; что нарисовано поверх неё, не важно. Раньше дырявая картинка на любой грани делала блок сквозным, и дёрн (у него на боках — трава поверх земли) не закрывал землю под собой:
+  // каждая десятая грань кадра была спрятана внутри земли (замер 2026-12-30)
+  const wall = (d: number) => quads.some(q => q.di === d && !q.mat.transparent && !q.mat.alphaTest && whole(q));
+  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && [0, 1, 2, 3, 4, 5].every(wall) };
 }
 
 function test(when, props) {
