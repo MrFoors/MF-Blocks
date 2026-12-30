@@ -12,7 +12,7 @@ import { ck, ckXZ } from '../core/world/world.ts';
 import { landLeft, made, making, pair } from '../client/tiles.ts';
 import { DECOR } from '../core/tally.ts';
 import { MAXR, even, shown, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
-import { built, chunkMeshes, matOf, slabCache, dirty } from './chunks.ts';
+import { built, chunkMeshes, matOf, slabCache, dirty, undone } from './chunks.ts';
 import { compose, order, span } from './cull.ts';
 import { grid as light } from './lightGrid.ts';
 import { flush, regions, sent as ground, type Slot } from './ground.ts';
@@ -128,7 +128,7 @@ async function runFlight() {
       const take = (re: RegExp) => { for (const s of l) { const m = re.exec(s); if (m) return m[1]; } return '?'; }; out.push(`  ${take(/: ([\d.]+) FPS/)} FPS — ${name}: кадр готов через ${take(/кадр готов через ([^;]+)/)}, видеокарта занята ${take(/занята, (\d+%)/)}, страница ${take(/страница считает ([\d.,]+ мс)/)}, ушло ${take(/буферы [\d.]+ раза, (\d+ КБ)/)} и картинок ${take(/картинки [\d.]+ раза, (\d+ КБ)/)}`); if (step === 3 || way === ahead) tail.push('', ...l); } finally { off?.(); } };
   /** туда и обратно на 48 блоков: новой земли нет */ const swing = (t: number) => { const s = t * V % 96; return s < 48 ? s : 96 - s; }, still = () => 0, /** крутит головой, как играет человек: то медленно, то рывком, и полный круг за заход (пользователь, 2026-12-29: взгляд в одну сторону показывал FPS выше, чем в игре) */ spin = (t: number) => 60 * t + 70 * Math.sin(t * 2.3); let far = 0; const ahead = (t: number) => far = t * V;
   try {
-    { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || built.n !== n ? 0 : calm + 1; n = built.n; } } step = 1; const L = 6000;
+    { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || making() || undone() > 4 && built.n !== n ? 0 : calm + 1; n = built.n; /* одну-две клетки ждёт всегда: растёт бамбук, течёт вода, — из-за них проверка стояла минуту с «ещё 0» (заметил пользователь, 2026-12-29) */ } } step = 1; const L = 6000;
     out.push('■ Полёт: что мешает (по 6 секунд)'); await leg('стоишь', 4000, still); await leg('летаешь туда-обратно, всё включено', L, swing);
     await leg('стоишь и крутишь камерой', L, still, undefined, undefined, spin); await leg('летаешь и крутишь камерой', L, swing, undefined, undefined, spin);
     await leg('крутишь камерой, без света, мобов и сборки земли', L, swing, () => { bench.dim = bench.hold = true; sendPause(true); }, () => { bench.dim = bench.hold = false; sendPause(false); dirty(); }, spin);
@@ -153,7 +153,7 @@ export async function runDeep() {
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, back = () => { w.place(at[0], at[1], at[2]); w.yaw = at[3]; w.pitch = at[4]; w.flying = fly; };
   const play = async (name: string, len: number, move?: (k: number) => void) => { await say(name); return measure(out, name, len, move); };
   try {
-    const list = parts().filter(p => p[1].some(o => o.visible)); total = list.length + 22; let base = 0; { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || built.n !== n ? 0 : calm + 1; n = built.n; } } await corePerf(true);
+    const list = parts().filter(p => p[1].some(o => o.visible)); total = list.length + 22; let base = 0; { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || making() || undone() > 4 && built.n !== n ? 0 : calm + 1; n = built.n; /* одну-две клетки ждёт всегда: растёт бамбук, течёт вода, — из-за них проверка стояла минуту с «ещё 0» (заметил пользователь, 2026-12-29) */ } } await corePerf(true);
     await play('Стоишь на месте', 4000); bench.still = true; try { await play('Стоишь, картинки воды и огня замерли', 4000); } finally { bench.still = false; } await play('Смотришь вокруг', 5000, k => { w.yaw = at[3] + 360 * k; }); const plays = out.length; back(); await frame();
     await say('Кадр целиком'); const lone = time(), first = flow(), info = { ...count }; base = first.all;
     out.push(`■ Один кадр, как в игре (подряд): ${ms(base)} — это не больше ${Math.round(1000 / base)} FPS. Из них страница ${ms(first.own)}`, `  с остановкой после каждого кадра (так считали до этой проверки): ${ms(lone.all)}`, `  команд ${info.calls}, треугольников ${Math.round(info.tris / 1000)} тыс., кусков ${chunkMeshes.size} (не созданы ещё ${landLeft()})`);
