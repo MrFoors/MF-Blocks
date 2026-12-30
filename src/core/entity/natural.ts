@@ -68,7 +68,7 @@ export function may(type: string, w: Wild, x: number, y: number, z: number, r: D
     case 'pillager': return !(q.block > 8) && on();
     case 'skeleton_horse': return nm(under) === 'grass_block' && bright(q);
   }
-  return allowed(type, q, r) && (KIN[type] !== 'monster' || /^(ocelot|hoglin|piglin|zombified_piglin)$/.test(type) || on()); // у животных — своя опора
+  return allowed(type, q, r) && (KIN[type] !== 'monster' || /^(ocelot|hoglin|piglin|zombified_piglin|(elder_)?guardian)$/.test(type) || on()); // у животных — своя опора, стражам нужна вода под собой, а не дно
 }
 /** checkSpawnObstruction: оцелоту нужны ещё высота и трава или листва */
 const obstructed = (type: string, w: Wild, at: number[]) => !w.fits(type, at) || type === 'ocelot' && !(at[1] >= w.sea && /^(grass_block|\w+_leaves|(flowering_)?azalea_leaves)$/.test(nm(w.get(Math.floor(at[0]), Math.floor(at[1]) - 1, Math.floor(at[2])))));

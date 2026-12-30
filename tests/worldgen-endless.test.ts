@@ -25,3 +25,7 @@ test('правки поверх созданного: храним только 
   w.set('-1,5,190', 'minecraft:dirt'); w.set('-64,40,128', 'minecraft:glass'); w.delete('-30,-64,150'); w.set('500,5,500', 'minecraft:stone'); assert.equal(w.chunks.size, 1, 'в несозданный кусок не ставится');
   const cells = [...w.edits.get(k)!].flat(); assert.equal(cells.length, 6); const m = mend(base.pal, base.data, w.pal, cells), q = new World(); q.load({ pal: [], c: [], h: [-64, 319] }); q.putChunk(m.pal, m.data); assert.deepEqual([...q.entries()].sort(), [...w.entries()].sort());
 });
+test('порода соседнего чанка не ложится на рельсы и факелы постройки; в прежних мирах — как было', async t => {
+  const at = async (gen?: number) => { const v = await (await Endless.load(999n, gameFile, gen)).tile(-9, 2), w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); w.putChunk(v.pal, v.data); return [w.get('-517,39,163'), w.get('-542,41,150')].map(s => s?.replace(/\[.*/, '')); };
+  let now; try { now = await at(); } catch { return t.skip('нет сети'); } assert.deepEqual(now, ['minecraft:rail', 'minecraft:wall_torch']); assert.deepEqual(await at(16), ['minecraft:diorite', 'minecraft:diorite']);
+});
