@@ -76,7 +76,7 @@ export class FallingBlocks {
     this.env.list.push(e); secTouch(e); this.added.push([e.id, e.x, e.y, e.z, st]);
   }
 
-  private remove(e: Falling) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.gone.push(e.id); }
+  remove(e: Falling) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.gone.push(e.id); }
   /** сломался: выпадает предметом (если не подозрительный) */
   private broke(e: Falling) { this.remove(e); if (SPIKE.test(nm(e.state)) && e.onGround) this.env.sound?.(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z), `block.${nm(e.state)}.land`, 2); // onBrokenAfterFall
     if (!e.cancel) this.env.drop(e.x, e.y, e.z, itemOf(e.state)); }

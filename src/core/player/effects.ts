@@ -12,10 +12,10 @@ export class Effects {
   /** уровень: 0 — нет, 1 — первый */ level(id: string) { const e = this.on.get(id); return e ? e.a + 1 : 0; }
   get list(): [string, Fx][] { return [...this.on]; }
   /** снять один или все */ clear(id?: string) { if (id) this.on.delete(id); else this.on.clear(); }
-  /** addEffect; a — усилитель: 0 — первый уровень */
+  /** addEffect; a — усилитель: 0 — первый уровень; true — что-то сменилось */
   add(id: string, t: number, a = 0, soft = false) {
     if (id === 'wither2') { id = 'wither'; a = 1; } // так иссушение II зовётся у мобов
-    if (!(t > 0)) return; const n: Fx = { t, a, soft }, e = this.on.get(id); if (e) over(e, n); else this.on.set(id, n);
+    if (!(t > 0)) return false; const n: Fx = { t, a, soft }, e = this.on.get(id); if (e) return over(e, n); this.on.set(id, n); return true;
   }
   /** tickEffects: act — что делает эффект в этот тик; false — кончился раньше срока */
   tick(act?: (id: string, e: Fx) => boolean | void) {
@@ -48,7 +48,7 @@ function over(e: Fx, n: Fx) {
   let changed = false;
   if (n.a > e.a) { if (n.t < e.t) e.under = { ...e }; e.a = n.a; e.t = n.t; changed = true; }
   else if (e.t < n.t) { if (n.a === e.a) { e.t = n.t; changed = true; } else if (e.under) over(e.under, n); else e.under = { ...n }; }
-  if (!n.soft && e.soft || changed) e.soft = n.soft;
+  if (!n.soft && e.soft || changed) e.soft = n.soft; return changed;
 }
 /** раз в сколько тиков действует: яд 25, иссушение 40, регенерация 50 — каждый уровень вдвое чаще */
 export const beats = (e: Fx, every: number) => { const n = every >> e.a; return n <= 0 || e.t % n === 0; };

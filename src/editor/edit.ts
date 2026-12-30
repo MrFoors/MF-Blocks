@@ -100,6 +100,7 @@ export const coreHooks: { // по одному в строке — чаты до
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
   rideFell?: (dmg: number) => void,
+  /** команда чата выполнена */ order?: (e: Extract<Event, { t: 'order' }>) => void,
   effect?: (id: string, ticks: number, amp?: number, soft?: boolean) => void,
   hit?: (e: Extract<Event, { t: 'hit' }>) => void,
   hook?: (id: number | null, wear: number) => void,
@@ -118,6 +119,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 export const sendChart = (id: number, m?: Chart) => send({ t: 'chart', id, m }), sendChartFlag = (id: number, k: string) => send({ t: 'chartFlag', id, k });
 export const sendBrush = (k: string, side: Dir) => send({ t: 'brush', k, side });
 export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
+/** команда чата, которой нужен весь мир */ export const sendOrder = (o: Omit<Extract<Action, { t: 'order' }>, 't'>) => send({ t: 'order', ...o });
 export const sendBreath = (pos: number[]) => send({ t: 'breath', pos });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
@@ -234,6 +236,7 @@ function onEvent(e: Event) {
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;
     case 'perch': coreHooks.perch?.(e.birds); break;
+    case 'order': coreHooks.order?.(e); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'sleep': coreHooks.sleep?.(e); break;

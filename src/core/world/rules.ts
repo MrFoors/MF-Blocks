@@ -27,6 +27,7 @@ export const GAME_RULES: [string, string, Rule, number?, number?][] = [
 ];
 const DEF = new Map(GAME_RULES.map(r => [r[0], r[2]]));
 export const LIVE = new Set([
+  'send_command_feedback', 'max_block_modifications',
   'advance_time', 'advance_weather', 'random_tick_speed', 'fire_spread_radius_around_player', 'block_drops', 'spawn_mobs',
   'spawn_monsters', 'spawn_phantoms', 'spawn_patrols', 'raids', 'natural_health_regeneration', 'fall_damage',
   'fire_damage', 'drowning_damage', 'freeze_damage', 'keep_inventory', 'immediate_respawn', 'max_entity_cramming',

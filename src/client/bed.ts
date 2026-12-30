@@ -2,6 +2,7 @@
 import * as mc from '../core/assets/mc.ts';
 import type { Event } from '../server/protocol.ts';
 import { ck } from '../core/world/world.ts';
+import { FLAG, info } from '../core/world/game.ts';
 import { charges, isAnchor, isBed, SIDE } from '../core/world/bed.ts';
 import { coreHooks, sendSleep, world } from '../editor/edit.ts';
 import { toast } from '../editor/tools.ts';
@@ -13,7 +14,7 @@ import { SOLO, st, store } from './state.ts';
 import { G } from './ui/hotbar.ts';
 import { L } from './ui/slots.ts';
 
-type Home = { k: string, yaw: number };
+type Home = { k: string, yaw: number, /** поставлена командой: кровать не нужна */ forced?: boolean };
 const home = (): Home | null => { try { return JSON.parse(store.get('mfb-bed') || 'null'); } catch { return null; } };
 /** лежит: куда головой и где; n — сколько тиков (sleepTimer: 0…100 темнеет, 100…110 светлеет) */
 export const nap = { side: null as string | null, at: [0, 0, 0], n: 0, /** слезть с езды, мышь отпустить; встал — мышь обратно */ lie: () => { }, up: () => { }, /** возродился: место и поворот; null — кровати нет */ born: (_p: number[] | null, _yaw: number) => { }, /** взорвалась кровать или якорь — от него и смерть */ blast: -1e9 };
@@ -27,10 +28,13 @@ export function bedUse(k: string, s: string): boolean {
   const main = mc.baseOf(st.cur ?? ''), off = main !== 'glowstone' && pinv.items[40]?.id === 'minecraft:glowstone' && charges(s) < 4, item = off ? 'glowstone' : main, feeds = item === 'glowstone' && charges(s) < 4; if (!feeds && !charges(s)) return false;
   sendSleep({ do: 'anchor', k, item, home: home()?.k }); if (feeds) { if (!off) spend(); else if (me.w?.life) { pinv.shrink(40, 1); toBar(); } } return true;
 }
+/** точка возрождения командой (/spawnpoint) */
+export const setHome = (at: number[], yaw: number) => store.set('mfb-bed', JSON.stringify({ k: at.join(), yaw, forced: true }));
 /** вернуться к кровати или якорю; false — точки нет, на обычное место */
 export function goHome(): boolean {
   const h = home(), w = me.w; if (!h || !w) return false; const [x, y, z] = h.k.split(',').map(Number), here = () => !world.endless || world.chunks.has(ck(x >> 6, z >> 6));
-  const go = () => { if (me.w !== w) return; if (here()) sendSleep({ do: 'respawn', ...h }); else setTimeout(go, 200); }; if (!here()) w.place(x, y + 1, z); go(); return true; // мир без краёв: кровать далеко — сперва туда, пусть кусок загрузится
+  const go = () => { if (me.w !== w) return; if (!here()) return void setTimeout(go, 200); const s = world.at(x, y, z) ?? '', open = (y: number) => { const s = world.at(x, y, z); return !s || !/^minecraft:(water|lava)\b/.test(s) && !((info(s)?.flags ?? 0) & FLAG.solid); };
+    if (!h.forced || isBed(s) || isAnchor(s)) return sendSleep({ do: 'respawn', k: h.k, yaw: h.yaw }); if (open(y) && open(y + 1)) return nap.born([x, y - .4, z], h.yaw); store.set('mfb-bed', ''); say('block.minecraft.spawn.not_valid'); nap.born(null, 0); }; if (!here()) w.place(x, y + 1, z); go(); return true; // мир без краёв: кровать далеко — сперва туда, пусть кусок загрузится
 }
 export const getUp = () => { if (nap.side) sendSleep({ do: 'up', yaw: me.w?.yaw ?? 0 }); };
 

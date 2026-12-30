@@ -98,6 +98,7 @@ import { Growth, earthy, sortOf, ticks as growTicks } from '../core/world/grow.t
 import { Weather } from '../core/world/weather.ts';
 import { calm, choose, heading, reset, skyOf, turn, type Skies } from '../core/world/skies.ts';
 import { BIOMES } from '../core/world/biomes.ts';
+import { order } from './order.ts';
 import type { Listens } from '../core/world/block/entity/sculk.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
@@ -525,6 +526,9 @@ export class Core {
       case 'edit': if (a.quiet) this.place(a.cells, a.part); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig, a.charms); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
+      case 'order': this.wake(); this.send({ t: 'order', ...order(a, { sim: () => this.sim, mobs: this.mobs, level: this.level, diff: () => this.guard?.diff ?? 2, remove: e => { if (e.kind === 'falling') this.falling.remove(e as Falling); else this.store(e as SimEnt).remove(e as never); this.wake(); },
+        cart: (type, p) => { this.carts.spawn(p[0], p[1], p[2], type); }, tnt: p => { this.tnt.spawn(p[0], p[1], p[2]); }, bolt: p => this.bolt(p[0], p[1], p[2]), orb: p => { this.xp.award(p[0], p[1], p[2], 1); },
+        changed: l => { for (const k of l) if (this.bes.has(k) && !keepsData(this.world.get(k) || null)) this.setData('b:' + k, null); this.fluids.touch(l); this.afterSim(this.red.take()); if (this.rules.gravity) this.fallTouch(l); this.grow.touch(l); this.wake(); } }) }); break;
       case 'breath': { const [x, y, z] = a.pos, c = this.sim.find(e => (e as Cloud).what === 'area_effect_cloud' && (e as Cloud).brew.color === undefined && Math.abs(e.x - x) < (e as Cloud).r + 2.3 && Math.abs(e.z - z) < (e as Cloud).r + 2.3 && e.y < y + 3.8 && e.y + .5 > y - 2) as Cloud | undefined; if (c) c.r = c.wide = f32(c.r - .5); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'brush': this.brushAt(...P3(a.k) as [number, number, number], a.side); break;
