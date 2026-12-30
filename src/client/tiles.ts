@@ -15,7 +15,7 @@ import { around, chunkMeshes, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
-import { dGet, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
+import { dGet, dKeys, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
@@ -89,8 +89,9 @@ const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(hom
 /** сколько кусков вокруг ещё не готово */ export const landLeft = () => Math.max(0, wanted() - world.chunks.size);
 /** открыть мир: step — ход работы, от 0 до 1 */
 export async function openEndless(step: (done: number) => void) {
-  const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
-  const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
+  const raw = await dGet(WKEY + '/s'), saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}');
+  // уже сохранялся, а записи нет. Хранилище молчит — не открываем: новым миром прежний не затираем. Ответило, что её нет (закрыли раньше, чем она легла) — постройки лежат отдельно, по кускам: собираем список по их именам
+  if (!raw && store.get('mfb-made')) { const at = WKEY + '/d/', l = await dKeys(WKEY + '/'); if (!l || l.includes(WKEY + '/s')) throw Error('storage'); saved.i = l.filter(u => u.startsWith(at)).map(u => +u.slice(at.length)); } edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   try { kept = new Set(JSON.parse(store.get('mfb-gen') || '[]')); } catch { kept = new Set(); } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
   const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)

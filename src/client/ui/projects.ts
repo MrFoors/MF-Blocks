@@ -40,7 +40,10 @@ export async function dPut(k: string, v: string, /** сжать */ zip = false) 
   const w = document.hidden || !await dataBox ? null : storing(); if (!w) return putHere(k, v, zip);
   const id = ++putN, ok = await mc.timed(new Promise<boolean | null>(r => { puts.set(id, r); w.postMessage([id, k, v, zip]); }).then(q => q ?? putHere(k, v, zip)), 15000); puts.delete(id); return !!ok;
 }
-export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k)); return r ? textOf(r) : null; };
+/** Ждём до 20 с: хранилище бывает занято (скачались файлы игры, пишется земля). Раньше ждали 3 — и мир не открывался, хотя был цел (пользователь, 2026-12-30), а мобы могли пропасть: нет ответа считалось пустой записью */
+export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k), 20000); return r ? textOf(r) : null; };
+/** записи точно нет — или хранилище молчит? Имена записей с таким началом; null — молчит */
+export const dKeys = async (from: string): Promise<string[] | null> => { const c = await dataBox, l = c && await mc.timed(c.keys(), 20000); return l ? l.map(r => r.url).filter(u => u.startsWith(from)) : null; };
 /** созданный кусок земли, уже разобранный потоком хранилища; undefined — потока нет, читать самим; null — записи нет */
 export async function dOpen(k: string): Promise<Tile | null | undefined> { const w = await dataBox ? storing() : null; if (!w) return undefined; const id = ++putN, t = await mc.timed(new Promise<Tile | null>(r => { puts.set(id, r); w.postMessage({ open: id, key: k }); }), 15000); puts.delete(id); return t; }
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };

@@ -4,8 +4,8 @@ import { GEN } from '../core/worldgen/gen.ts';
 import { parseSeed } from '../core/worldgen/seed.ts';
 import { soloKeys, soloList, soloSave, type SoloWorld } from './state.ts';
 
-/** хранилище миров, построек и картинок — общее для всех версий игры */
-export const dataBox = cacheOpen('mfb-data');
+/** хранилище миров, построек и картинок — общее для всех версий игры. Ждём дольше, чем файлы игры: их можно взять из сети, а мир — только здесь */
+export const dataBox = cacheOpen('mfb-data', 20000);
 /** где лежит мир с таким номером (у редактора свой адрес — старый) */
 export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 /** новый мир — первым в списке; без краёв (решил пользователь 2026-12-25). Земля создастся, когда его откроют */
