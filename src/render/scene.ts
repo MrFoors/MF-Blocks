@@ -44,8 +44,8 @@ export const dist = () => gfx.dist || view.cap;
 			vec2 e = abs( shadowCoord.xy - 0.5 ); shadow = mix( shadow, 1.0, smoothstep( 0.47, 0.5, max( e.x, e.y ) ) ); // край карты — сходит на нет
 		` + src.slice(b); }
 // сглаживание краёв берёт цвет чуть за краем грани — туда попадал соседний ряд текстуры: тонкие пунктирные линии над травой, на спинах лошадей
-// (заметил пользователь 2026-12-24). centroid — брать только внутри грани
-for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.ShaderChunk as any; c[k] = c[k].replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv'); }
+// (заметил пользователь 2026-12-24). centroid — брать только внутри грани; без сглаживания (телефон) не нужен
+if (devicePixelRatio < 2) for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.ShaderChunk as any; c[k] = c[k].replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv'); }
 // туман — по расстоянию до точки, а не по глубине экрана (как в игре): по краям экрана куски появлялись раньше, чем их закрывала дымка, и на лету мигали (заметил пользователь 2026-12-25)
 (THREE.ShaderChunk as any).fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;

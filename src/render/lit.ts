@@ -70,7 +70,7 @@ ${HAZE()}
  *  soft — трава и пышная листва: в вершинах и весь свет с дымкой. Листики лежат в несколько слоёв, и на каждый — прозрачный тоже — шёл полный расчёт:
  *  на телефоне пользователя треть кадра при полной чёткости (замер 2026-12-26). С тенями — прежний шейдер: тень своя у каждой точки */
 export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, flip: boolean, /** полупрозрачное: вода, лёд, стекло */ clear = false) {
-  if (r !== main) return; const at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string, V = 'varying mediump vec3 vLam; varying mediump vec4 vHaze;\n';
+  if (r !== main) return; const at = s.fragmentShader.indexOf('void main()'), old = s.fragmentShader.slice(at) as string, V = `${soft ? '' : 'flat '}varying mediump vec3 vLam; varying mediump vec4 vHaze;\n`; // у земли свет один на всю грань — между вершинами его считать незачем (flat)
   s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP
 #include <lights_pars_begin>
 ${V}${UNI}#ifdef USE_FOG
@@ -97,8 +97,9 @@ ${soft ? HAZE() : HAZE(CELL, '0.')}
 #endif`);
   // Точка экрана: картинка, свет, перевод в цвет экрана, дымка из вершин. mediump — числа вдвое короче: видеокарта телефона считает их парами
   const head = old.slice(0, old.indexOf('#include <alphahash_fragment>')).replace('#include <color_fragment>', '').replace(/vec4 (tc|diffuseColor) =/g, 'mediump vec4 $1 =');
-  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + SCREEN + (soft ? '' : HAZY) + head + (soft ? 'mediump vec3 outc = diffuseColor.rgb * vLam;' : `mediump vec3 base = diffuseColor.rgb * vColor, outc = base * vLam; if (litOn > 0.) {${LIGHT(corners)}
-  outc = mix(outc, base * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + '\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, ' + (soft ? 'vHaze.a' : 'hazy()') + `), ${clear ? 'diffuseColor.a' : '1.'});` + '\n}\n#else\n' + old + '\n#endif';
+  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + SCREEN() + (soft ? '' : HAZY) + (look.mode === 3 && !soft && !clear ? head.replace(/mediump vec4 tc = [^;]*;/, 'mediump vec4 tc = vec4(1.);') : head) + (soft ? 'mediump vec3 outc = diffuseColor.rgb * vLam;' : `mediump vec3 base = diffuseColor.rgb * vColor, outc = base * vLam; if (litOn > 0.) {${LIGHT(corners)}
+  outc = mix(outc, base * mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }`) + (look.mode > 1 && !soft && !clear ? `\n  gl_FragColor = vec4(${look.mode === 3 ? 'vColor' : 'base'}, 1.);` : '\n  gl_FragColor = vec4(mix(toScreen(outc), vHaze.rgb, ' + (soft ? 'vHaze.a' : 'hazy()') + `), ${clear ? 'diffuseColor.a' : '1.'});`) + '\n}\n#else\n' + old + '\n#endif';
+  for (const k of ['vertexShader', 'fragmentShader']) s[k] = s[k].replace('varying vec3 vLitN;', 'flat varying mediump vec3 vLitN;');
 }
 /** в каком участке 16×16 грань — по номеру клетки в вершине (texarr.ts, patch), серединой: на краю клетки округление уводило бы к соседнему */
 const CELL = '(modelMatrix * vec4(vec3(mod(vc.w, 4.), 0., mod(floor(vc.w / 4.), 4.)) * 16. + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64. + 8., 1.)).xz';
@@ -110,8 +111,12 @@ const HAZY = `mediump float hazy() {
   return 0.;
 #endif
 }\n`;
-/** линейный цвет → sRGB без степеней: тремя корнями (приближение Чана), в темноте — как в самом sRGB; от точного отличается меньше чем на полступени из 255 */
-const SCREEN = `mediump vec3 toScreen(mediump vec3 c) { mediump vec3 a = sqrt(clamp(c, 0., 1.)), b = sqrt(a), d = sqrt(b); return mix(.585122381 * a + .783140355 * b - .368262736 * d, c * 12.92, vec3(lessThan(c, vec3(.0035)))); }\n`;
+/** ЛИНЕЙНЫЙ ЦВЕТ → sRGB. Корень на канал и многочлен от него; в темноте — прямая, как в самом sRGB. От точного отличается меньше чем на 0,2 ступени из 255 — прежние три корня давали 0,4, а корни у видеокарты телефона самые дорогие действия:
+ *  кадр Redmi держит расчёт точек — вчетверо меньше чёткость, и земля почти ничего не стоит (отчёт 2026-12-30). Им же красит three.js: небо, облака, мобы (там были степени) */
+const CURVE = (c: string, f: string) => `mediump vec3 ${f}(mediump vec3 ${c}) { mediump vec3 s = sqrt(clamp(${c}, 0., 1.)); return mix(((((-.2996948 * s + .8205972) * s - .9281143) * s + 1.443111) * s - .0366019), ${c} * 12.92, vec3(lessThan(${c}, vec3(.0035)))); }\n`;
+/** проверка скорости (deep.ts) собирает шейдер земли иначе: 1 — прежний перевод цвета, 2 — точка без света, дымки и перевода, 3 — ещё и без картинки */ export const look = { mode: 0 };
+const SCREEN = () => look.mode === 1 ? 'mediump vec3 toScreen(mediump vec3 c) { mediump vec3 a = sqrt(clamp(c, 0., 1.)), b = sqrt(a), d = sqrt(b); return mix(.585122381 * a + .783140355 * b - .368262736 * d, c * 12.92, vec3(lessThan(c, vec3(.0035)))); }\n' : CURVE('c', 'toScreen');
+{ const c = THREE.ShaderChunk as any, was = c.colorspace_pars_fragment as string, now = was.replace(/vec4 sRGBTransferOETF\( in vec4 value \) \{[^}]*\}/, CURVE('c', 'toCurve') + 'vec4 sRGBTransferOETF( in vec4 value ) { return vec4( toCurve( value.rgb ), value.a ); }'); if (now === was) console.warn('sRGB: в three.js другая функция'); c.colorspace_pars_fragment = now; }
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
 THREE.MeshLambertMaterial.prototype.onBeforeCompile = function (s: any, r: any) { litPatch(s, r); };
 THREE.MeshLambertMaterial.prototype.customProgramCacheKey = () => 'lit';
