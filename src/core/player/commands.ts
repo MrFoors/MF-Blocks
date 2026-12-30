@@ -1,5 +1,6 @@
 // Какие команды есть и что в них пишут — деревья из пакета server/commands игры (26.3). Без браузера; выполняет их client/commands.ts по имени действия
 import { GAME_RULES, LIVE } from '../world/rules.ts';
+import { PALETTE } from '../world/blocks.ts';
 import { BLOCKS } from '../world/gen/states.ts';
 import { EFFECT_COLORS, STACK } from '../world/gen/items.ts';
 import { TRADES } from '../world/gen/trades.ts';
@@ -51,7 +52,7 @@ const rotation: Arg = { read(r): Coords['v'] {
 /** имя из списка игры (ResourceArgument, ItemArgument) */
 const one = (list: () => Iterable<string>, miss: (v: string) => Err): Arg => { let set: Set<string>; const all = () => set ??= new Set(list()); return { read(r) { const from = r.at, v = r.id(); if (!all().has(v)) { r.at = from; throw miss('minecraft:' + v).on(r); } return v; }, hint: rest => ids(rest, all()) }; };
 const kind = (type: string, list: () => Iterable<string>) => one(list, v => new Err('argument.resource.not_found', "Can't find element '%s' of type '%s'", v, 'minecraft:' + type));
-/** ponytail: свойства предметов в «[…]» не разбираем */ const item = one(() => Object.keys(STACK).filter(i => i !== 'air'), v => new Err('argument.item.id.invalid', "Unknown item '%s'", v));
+/** ponytail: свойства предметов в «[…]» не разбираем */ const item = one(() => PALETTE.length ? PALETTE : Object.keys(STACK).filter(i => i !== 'air') /* таблица предметов есть только в браузере */, v => new Err('argument.item.id.invalid', "Unknown item '%s'", v));
 /** кого можно призвать: мобы и те немногие не мобы, что умеем ставить (server/order.ts) */
 export const SUMMON = () => [...Object.keys(MOBS), 'tnt', 'lightning_bolt', 'experience_orb', 'minecart', 'chest_minecart', 'furnace_minecart', 'hopper_minecart', 'tnt_minecart'];
 /** семьи построек (теги worldgen/structure): «#village» — любая деревня */ const FAMILY = ['village', 'mineshaft', 'ocean_ruin', 'ruined_portal', 'shipwreck'];
