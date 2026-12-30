@@ -99,7 +99,7 @@ function report(out: string[]) {
 /** тап по счётчику FPS: какую проверку */
 export function askCheck() {
   if (bench.on || roaming || !me.w) return; const box = $('bench'); box.onclick = null; box.classList.remove('deep', 'walk'); box.textContent = 'Проверка скорости\n'; box.hidden = false;
-  for (const [name, f] of [['Поиграть самому, 1 минута', () => runWalk()], ['Как на сервере, 1 минута', () => runWalk(true)], ['Полная, 1–2 минуты, сама', runDeep], ['Полёт: что мешает, 2,5 минуты, сама', runFlight], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
+  for (const [name, f] of [['Поиграть самому, 1 минута', () => runWalk()], ['Как на сервере, 1 минута', () => runWalk(true)], ['Полная, 1–2 минуты, сама', runDeep], ['Полёт: что мешает, 2,5 минуты, сама', () => runFlight()], ['Кадр: что тяжело, 1,5 минуты, сама', () => runFlight(true)], ['Закрыть', () => { box.hidden = true; }]] as [string, () => void][]) { const e = document.createElement('button'); e.textContent = name; e.onclick = ev => { ev.stopPropagation(); f(); }; box.append(e); }
 }
 let roaming = false;
 /** над каким биомом игрок (просил пользователь 2026-12-29): у поверхности, а не на высоте полёта; под землёй — биом вокруг него. Спрашиваем четыре раза в секунду */
@@ -118,18 +118,19 @@ async function runWalk(fed = false) {
 }
 let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
-async function runFlight() {
+async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = 18;
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 17 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
-  const say = async (what: string) => { if (stop) throw 0; box.textContent = `Полёт: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
+  const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
   const leg = async (name: string, len: number, way: (t: number) => number, set?: () => void, off?: () => void, /** поворот камеры, градусы */ turn: (t: number) => number = () => 0) => {
     await say(name); try { set?.(); const t0 = performance.now(), move = () => { const t = (performance.now() - t0) / 1000; go(way(t), turn(t)); }; while (performance.now() - t0 < 1200) { move(); await frame(); } const l: string[] = []; await measure(l, name, len, move);
-      const take = (re: RegExp) => { for (const s of l) { const m = re.exec(s); if (m) return m[1]; } return '?'; }; out.push(`  ${take(/: ([\d.]+) FPS/)} FPS — ${name}: кадр готов через ${take(/кадр готов через ([^;]+)/)}, видеокарта занята ${take(/занята, (\d+%)/)}, страница ${take(/страница считает ([\d.,]+ мс)/)}, ушло ${take(/буферы [\d.]+ раза, (\d+ КБ)/)} и картинок ${take(/картинки [\d.]+ раза, (\d+ КБ)/)}`); if (step === 3 || way === ahead) tail.push('', ...l); } finally { off?.(); } };
+      const take = (re: RegExp) => { for (const s of l) { const m = re.exec(s); if (m) return m[1]; } return '?'; }; out.push(`  ${take(/: ([\d.]+) FPS/)} FPS — ${name}: кадр готов через ${take(/кадр готов через ([^;]+)/)}, видеокарта занята ${take(/занята, (\d+%)/)}, страница ${take(/страница считает ([\d.,]+ мс)/)}, ушло ${take(/буферы [\d.]+ раза, (\d+ КБ)/)} и картинок ${take(/картинки [\d.]+ раза, (\d+ КБ)/)}`); if (!still1 && (step === 3 || way === ahead)) tail.push('', ...l); } finally { off?.(); } };
   /** туда и обратно на 48 блоков: новой земли нет */ const swing = (t: number) => { const s = t * V % 96; return s < 48 ? s : 96 - s; }, still = () => 0, /** крутит головой, как играет человек: то медленно, то рывком, и полный круг за заход (пользователь, 2026-12-29: взгляд в одну сторону показывал FPS выше, чем в игре) */ spin = (t: number) => 60 * t + 70 * Math.sin(t * 2.3); let far = 0; const ahead = (t: number) => far = t * V;
   try {
     { const t = performance.now(); let n = -1, calm = 0; while (calm < 5 && performance.now() - t < 60000) { step = 0; await say(`Жду, пока появится вся земля: ещё ${landLeft()}`); await new Promise(r => setTimeout(r, 400)); calm = landLeft() || making() || undone() > 4 && built.n !== n ? 0 : calm + 1; n = built.n; /* одну-две клетки ждёт всегда: растёт бамбук, течёт вода, — из-за них проверка стояла минуту с «ещё 0» (заметил пользователь, 2026-12-29) */ } } step = 1; const L = 6000;
+    if (still1) { await weigh(out, (name, set, off) => leg(name, 4500, still, set, off)); go(0); out.push(...footer(at)); } else {
     out.push('■ Полёт: что мешает (по 6 секунд)'); await leg('стоишь', 4000, still); await leg('летаешь туда-обратно, всё включено', L, swing);
     await leg('стоишь и крутишь камерой', L, still, undefined, undefined, spin); await leg('летаешь и крутишь камерой', L, swing, undefined, undefined, spin);
     await leg('крутишь камерой, без света, мобов и сборки земли', L, swing, () => { bench.dim = bench.hold = true; sendPause(true); }, () => { bench.dim = bench.hold = false; sendPause(false); dirty(); }, spin);
@@ -142,10 +143,27 @@ async function runFlight() {
     await leg('всё включено, третий раз', L, swing);
     await leg('чёткость вдвое меньше', L, swing, () => { renderer.setPixelRatio(pr / 2); resize(); }, () => { renderer.setPixelRatio(pr); resize(); });
     await leg('летишь только вперёд, земля приходит', 9000, ahead); { const from = far; await leg('обратно тем же путём', 9000, t => Math.max(0, from - t * V)); }
-    await leg('стоишь, в конце', 4000, still); go(0); out.push(...tail, ...footer(at)); if (!world.endless) out.push('(мир не бесконечный: новой земли в нём нет)');
+    await leg('стоишь, в конце', 4000, still); go(0); out.push(...tail, ...footer(at)); if (!world.endless) out.push('(мир не бесконечный: новой земли в нём нет)'); }
   } catch (e) { out.push(stop ? 'Остановлено' : 'Ошибка: ' + ((e as Error)?.message ?? e)); }
   finally { bench.dim = bench.hold = bench.still = false; sendPause(false); dirty(); sums.on = null; void corePerf(); renderer.setPixelRatio(pr); resize(); w.place(at[0], at[1], at[2]); w.yaw = at[3]; w.pitch = at[4]; w.flying = fly; bench.on = false; document.body.classList.remove('benching'); }
   report(out);
+}
+/** КАДР НА ВЕСАХ. Полный кадр — между каждыми двумя опытами: телефон греется, и сравнивать надо с соседним. Прячем слоями (layers): видимость сеток игра меняет сама */
+async function weigh(out: string[], leg: (name: string, set?: () => void, off?: () => void) => Promise<void>) {
+  const hide = (pick: (o: THREE.Object3D) => boolean) => { let was: [THREE.Object3D, number][] = []; return [() => { was = []; for (const o of scene.children.filter(pick)) o.traverse(q => { was.push([q, q.layers.mask]); }); for (const [q] of was) q.layers.mask = 0; }, () => { for (const [q, m] of was) q.layers.mask = m; }] as const; };
+  const land = new Map([...regions.values()].map(r => [r.mesh as THREE.Object3D, r.mesh.material as THREE.Material])), weeds = new Set([...chunkMeshes.values()].flat().filter(m => m.userData.deco).map(m => matOf(m)));
+  const relay = () => { for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.slot && !m.userData.tc && !m.userData.raw) order(m, m.userData.part.on); }, gap = span.gap, cut = async (g: number) => { span.gap = g; relay(); await frame(); await frame(); }, pr = renderer.getPixelRatio(), sharp = (k: number) => { renderer.setPixelRatio(pr * k); resize(); };
+  const bits = () => { let n = 0; for (const r of regions.values()) if (r.mesh.visible) n += r.draw.n; return n; }, all = () => leg('кадр как есть');
+  out.push('■ Кадр: что тяжело (стоишь, по 4,5 секунды; сравнивай с соседним «как есть»)'); await all();
+  await leg('без травы, цветов и лиан', ...hide(o => weeds.has(land.get(o)!)));
+  await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
+  await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
+  try { await cut(16); await leg(`граней меньше, отрезков больше: ${bits()}`); await cut(0); await leg(`ещё меньше граней, отрезков ${bits()}`); } finally { await cut(gap); } await leg(`кадр как есть, отрезков ${bits()}`);
+  if (lit.litOn.value) await leg('точка экрана без света', () => { lit.litOn.value = 0; }, () => { lit.litOn.value = 1; });
+  await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1)); await leg('чёткость в четыре раза меньше', () => sharp(.25), () => sharp(1)); await all();
+  await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
+  await leg('одна земля: без растений, неба, мобов, воды', ...hide(o => o.name === 'sky' || o.name === 'clouds' || o.name === 'мобы' || o.name === 'particles' || weeds.has(land.get(o)!) || !!land.get(o)?.transparent));
+  await leg('совсем без земли', ...hide(o => land.has(o))); await all();
 }
 export async function runDeep() {
   const w = me.w; if (bench.on || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], costs: [string, number][] = [];
