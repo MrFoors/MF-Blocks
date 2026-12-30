@@ -5,6 +5,7 @@ import type { GameRandom } from '../random.ts';
 import { parse } from '../world/blocks.ts';
 import { state } from '../structure/site.ts';
 import type { Palette, Region } from './chunk.ts';
+import { vein, type Kind } from './decorFast.ts';
 
 const f = Math.fround, PI = f(Math.PI), bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
 /** состояние из файла игры — со всеми свойствами */
@@ -43,7 +44,10 @@ export class Ore {
   /** номер состояния → ответ каждой замены (палитра одна на мир) */
   private known: (0 | 1 | 2)[][] = []; private pal: Palette | null = null; private out: number[] = [];
   /** o — файл игры worldgen/feature/ore_*.json */
-  constructor(o: any, tags: Record<string, Set<string>>) { this.size = o.size; this.lose = f(o.discard_chance_on_air_exposure); this.targets = o.targets.map((t: any) => ({ state: full(t.state), rule: t.target })); this.tags = tags; }
+  constructor(o: any, tags: Record<string, Set<string>>) { this.size = o.size; this.lose = f(o.discard_chance_on_air_exposure); this.targets = o.targets.map((t: any) => ({ state: full(t.state), rule: t.target })); this.tags = tags; this.kind.targets = this.targets.length; if (this.targets.length > 4) throw new Error('замен больше четырёх'); }
+
+  /** та же руда для модуля на Rust */
+  private kind: Kind = { targets: 0, pal: null, turn: -1, slot: 0, seen: 0, ask: id => this.targets.reduce((v, t, i) => v | tri(t.rule, bare(this.kind.pal!.list[id]), this.tags) << i * 2, 0), high: (t, id, y) => fits(this.targets[t].rule, bare(this.kind.pal!.list[id]), y, this.tags), out: () => this.targets.map(t => this.kind.pal!.id(t.state)) };
 
   place(w: Region, rnd: GameRandom, ox: number, oy: number, oz: number): boolean {
     const n = this.size, dir = f(rnd.float() * PI), far = n / 8, big = Math.ceil(f((n / 16 * 2 + 1) / 2)), sin = Math.sin(dir) * far, cos = Math.cos(dir) * far, x0 = ox + sin, x1 = ox - sin, z0 = oz + cos, z1 = oz - cos, y0 = oy + rnd.int(3) - 2, y1 = oy + rnd.int(3) - 2;
@@ -52,7 +56,7 @@ export class Ore {
     return false; // весь шар выше земли
   }
   private fill(w: Region, rnd: GameRandom, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, xs: number, ys: number, zs: number, sx: number, sy: number) {
-    const n = this.size;
+    const n = this.size, quick = vein(this.kind, w, rnd, n, this.lose, x0, x1, y0, y1, z0, z1, xs, ys, zs, sx, sy); if (quick !== null) return quick;
     balls(n, rnd, x0, x1, y0, y1, z0, z1);
     const c0 = w.chunk(w.cx * 16, w.cz * 16)!, pal = c0.pal, min = c0.min, top = min + c0.height; if (this.pal !== pal) { this.pal = pal; this.known = []; this.out = this.targets.map(t => pal.id(t.state)); }
     // номер клетки — ровно по формуле игры: на дальнем краю клетки делят один номер, и вторая из них пропускается
