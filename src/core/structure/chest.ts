@@ -3,6 +3,7 @@
 import { GameRandom } from '../random.ts';
 import { num, roll } from '../world/loot.ts';
 import { TRADES } from '../world/gen/trades.ts';
+import { ANVIL } from '../world/gen/items.ts';
 import { enchant } from '../entity/npc/trade.ts';
 import type { Item } from '../entity/items.ts';
 import { maxStack, type Stack } from '../world/containers.ts';
@@ -16,21 +17,18 @@ const HORNS = ['ponder', 'sing', 'seek', 'feel'].map(n => n + '_goat_horn');
 const M = 'minecraft:', bare = (s: string) => s.replace(M, '');
 /** ближайший клад — на него показывает карта; map — её номер */
 export type Treasure = { x: number, z: number, map: number };
-/** на что чары ложатся случайно (supported_items) — шире, чем у зачарователя: таблица сделок знает только своё. Металл и кожа — одинаково */
-const TOOLS = /_(axe|hoe|shovel|pickaxe)$/, BLADE = /_(sword|axe)$/, SWORD = /_sword$/, ARMOR = /_(helmet|chestplate|leggings|boots)$/, FEET = /_boots$/, HEAD = /_helmet$/, ANY = /_(axe|hoe|shovel|pickaxe|sword|helmet|chestplate|leggings|boots)$/;
-const FITS: Record<string, RegExp> = { protection: ARMOR, fire_protection: ARMOR, blast_protection: ARMOR, projectile_protection: ARMOR, thorns: ARMOR, binding_curse: ARMOR, feather_falling: FEET, depth_strider: FEET, frost_walker: FEET, respiration: HEAD, aqua_affinity: HEAD,
-  sharpness: BLADE, smite: BLADE, bane_of_arthropods: BLADE, knockback: SWORD, fire_aspect: SWORD, looting: SWORD, sweeping_edge: SWORD, efficiency: TOOLS, silk_touch: TOOLS, fortune: TOOLS, unbreaking: ANY, mending: ANY, vanishing_curse: ANY };
+/** ложатся ли чары на вещь (supported_items) — шире, чем у зачарователя */ const suits = (e: string, id: string) => !!ANVIL.sets[ANVIL.on[e]]?.includes(bare(id));
 /** чары на выбор: тег, одна или список */ const charms = (o: string | string[]) => typeof o === 'string' && o[0] === '#' ? TRADES.tags['enchantment/tradeable'] : [o].flat().map(bare);
 /** таблица добычи вместе с теми, на которые она ссылается (NestedLootTable): те встают на место имени */
 export async function lootTable(get: (path: string) => Promise<any>, name: string): Promise<any> {
   const t = await get(`loot_table/${bare(name)}.json`); await Promise.all((t.pools ?? []).flatMap((p: any) => p.entries).map(async (e: any) => { if (bare(e.type) === 'loot_table' && typeof e.value === 'string') e.value = await lootTable(get, e.value); })); return t;
 }
-/** функции предмета в сундуках. Чары — из сделок жителей: список «случайной добычи» в игре тот же, что «продаваемых». ponytail: проверено на коже, золоте, удочке и книгах */
+/** функции предмета в сундуках. Чары — из сделок жителей: список «случайной добычи» в игре тот же, что «продаваемых». */
 export const shape = (r: Pick<GameRandom, 'int' | 'float'>, treasure?: Treasure) => (f: any, it: Item): Item => {
   const put = (k: string, v: unknown): Item => ({ ...it, components: { ...it.components as object, [M + k]: v } });
   switch (bare(f.type)) {
     case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = num(e.duration, { rnd: r }), ticks = bare(e.type) === 'saturation' ? t : t * 20; return put('suspicious_stew_effects', [{ id: e.type, ...(ticks === 160 ? {} : { duration: ticks }) }]); } // 160 тиков игра не пишет
-    case 'enchant_randomly': { const book = bare(it.id) === 'book', l = charms(f.options).filter(e => book || TRADES.enchants[e].items.includes(bare(it.id)) || FITS[e]?.test(it.id)), e = l[r.int(l.length)], v = { [M + e]: 1 + (TRADES.enchants[e].max > 1 ? r.int(TRADES.enchants[e].max) : 0) };
+    case 'enchant_randomly': { const book = bare(it.id) === 'book', l = charms(f.options).filter(e => book || suits(e, it.id)), e = l[r.int(l.length)], v = { [M + e]: 1 + (TRADES.enchants[e].max > 1 ? r.int(TRADES.enchants[e].max) : 0) };
       return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
     case 'enchant_with_levels': { const book = bare(it.id) === 'book', l = enchant(r, bare(it.id), num(f.levels, { rnd: r }), charms(f.options)); if (!l.length) return it; const v = Object.fromEntries(l.map(([e, n]) => [M + e, n]));
       return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
