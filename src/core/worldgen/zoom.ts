@@ -14,8 +14,9 @@ const next = (ch: number, cl: number) => {
 const fiddle = () => ((rl >>> 24 | rh << 8 & 0x300) / 1024 - .5) * .9;
 /** ячеек в таблице узлов: 16 × 16 столбиков по 128 */ const CELLS = 32768;
 export class Zoom {
+  /** для модуля на Rust */ readonly seed: bigint;
   private h: number; private l: number; private key = new Int32Array(CELLS * 3).fill(0x7fffffff); private near = new Float64Array(CELLS * 3);
-  constructor(seed: bigint) { const s = BigInt.asUintN(64, zoomSeed(seed)); this.h = Number(s >> 32n); this.l = Number(s & 0xffffffffn); }
+  constructor(seed: bigint) { const s = BigInt.asUintN(64, zoomSeed(seed)); this.h = Number(s >> 32n); this.l = Number(s & 0xffffffffn); this.seed = BigInt.asIntN(64, s); }
   /** место смещений узла в таблице; чужой узел в этой ячейке — вытесняется */
   private shift(x: number, y: number, z: number) {
     const i = ((x & 15) << 11 | (z & 15) << 7 | y & 127) * 3, { key, near } = this; if (key[i] === x && key[i + 1] === y && key[i + 2] === z) return i; const { h, l } = this;

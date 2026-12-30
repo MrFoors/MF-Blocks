@@ -5,7 +5,7 @@ import { dotFast } from './rust.ts';
 import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
 import { md5 } from './md5.ts';
-import { addFast, alloc, ours, release, start, W } from './fast.ts';
+import { addFast, alloc, flags, ours, release, start, W } from './fast.ts';
 
 const f = Math.fround, WRAP = 33554432, HALF = 16777216;
 const wrap = (v: number) => v >= -HALF && v < HALF ? v : v - Math.floor(v / WRAP + .5) * WRAP;
@@ -48,7 +48,7 @@ const same = (a: Volume, b: Volume) => a.x === b.x && a.y === b.y && a.z === b.z
 /** числа узла на объёме — только для чтения: буфер может быть общим */
 function get(n: Node, v: Volume, a: Arena): Float32Array {
   if (!n.tall && v.ny > 1) { // SliceFunction: слой — на весь столбик
-    const flat = get(n, { ...v, ny: 1, y: 0, sy: 1 }, a), out = a.take(size(v)); for (let i = 0, j = 0; i < flat.length; i++, j += v.ny) out.fill(flat[i], j, j + v.ny); return out;
+    const flat = get(n, { ...v, ny: 1, y: 0, sy: 1 }, a), out = a.take(size(v)); if (ours(flat, out)) W.tall(flat.byteOffset, out.byteOffset, flat.length, v.ny); else for (let i = 0, j = 0; i < flat.length; i++, j += v.ny) out.fill(flat[i], j, j + v.ny); return out;
   }
   let l = n.uses > 1 ? a.done.get(n) : undefined; if (l) for (const [q, r] of l) if (same(q, v)) return r;
   const out = a.take(size(v)); if (n.k !== undefined) out.fill(n.k); else n.fill(v, a, out);
@@ -162,7 +162,7 @@ export class Density {
       case 'constant': return this.node(j.value ?? j.argument);
       case 'cache': case 'blend_density': return this.node(j.input); // повторы и так считаются раз; старых чанков, с которыми сглаживать, нет
       case 'blend_alpha': return this.node(1); case 'blend_offset': case 'beardifier': return this.node(0); // землю под постройки добавляет Terrain.fill (beard.ts)
-      case 'clamp': { const a = this.node(j.input), lo = f(j.min), hi = f(j.max); return new Node((v, m, out) => { const p = get(a, v, m); for (let i = 0; i < out.length; i++) { const q = p[i]; out[i] = q < lo ? lo : q > hi ? hi : q; } }, a.tall); }
+      case 'clamp': { const a = this.node(j.input), lo = f(j.min), hi = f(j.max); return new Node((v, m, out) => { const p = get(a, v, m); if (ours(p, out)) W.clamp(p.byteOffset, lo, hi, out.byteOffset, out.length); else for (let i = 0; i < out.length; i++) { const q = p[i]; out[i] = q < lo ? lo : q > hi ? hi : q; } }, a.tall); }
       case 'lerp': { const k = this.node(j.alpha), a = this.node(j.first), b = this.node(j.second); return new Node((v, m, out) => mix(get(k, v, m), get(a, v, m), get(b, v, m), out), k.tall || a.tall || b.tall); }
       case 'range_choice': { const s = this.node(j.input), a = this.node(j.when_in_range), b = this.node(j.when_out_of_range), lo = f(j.min_inclusive), hi = f(j.max_exclusive);
         return new Node((v, m, out) => choose([b, a], get(s, v, m), [lo, hi], true, v, m, out), s.tall || a.tall || b.tall); }
@@ -174,9 +174,10 @@ export class Density {
         const a = this.node(X ?? 0), b = this.node(Z ?? 0); return new Node((v, m, out) => { const p = get(a, v, m), q = get(b, v, m); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++, i++) out[i] = at(l, (v.x + x * v.sx) * xz + p[i], (v.y + y * v.sy) * yy, (v.z + z * v.sz) * xz + q[i]); }, yy !== 0 || a.tall || b.tall); }
       case 'shift_a': { const l = this.noise(j.noise); return new Node((v, _m, out) => { out.fill(0); for (const o of l) add(o, out, v, .25, 0); for (let i = 0; i < out.length; i++) out[i] = f(out[i] * 4); }, false); }
       case 'shift_b': { const l = this.noise(j.noise).map(o => ({ ...o, amp: f(4 * o.amp) })); return new Node((v, m, out) => { const t = m.take(v.nz * v.nx); t.fill(0); const q = volume(v.nz, v.nx, 1, v.z, v.x, 0, v.sz, v.sx, 1); for (const o of l) add(o, t, q, .25, .25); for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) out.fill(t[x + z * v.nx], (x + z * v.nx) * v.ny, (x + z * v.nx + 1) * v.ny); }, false); }
-      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75)); let needLo = new Uint8Array(0), needHi = needLo;
-        return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); if (needLo.length < n) { needLo = new Uint8Array(n); needHi = new Uint8Array(n); } let low = false, high = false;
-          for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (needLo[i] = +(k[i] < 1)) low = true; if (needHi[i] = +(k[i] > 0)) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy, needLo); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy, needHi); } mix(k, a, b, out); }, true); }
+      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75)); let needLo: Uint8Array = new Uint8Array(0), needHi = needLo;
+        return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); if (needLo.length < n) { needLo = flags(n); needHi = flags(n); } let low = false, high = false;
+          if (ours(k) && needLo.buffer === k.buffer && needHi.buffer === k.buffer) { const u = W.share(k.byteOffset, needLo.byteOffset, needHi.byteOffset, n); low = !!(u & 1); high = !!(u & 2); }
+          else for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (needLo[i] = +(k[i] < 1)) low = true; if (needHi[i] = +(k[i] > 0)) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy, needLo); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy, needHi); } mix(k, a, b, out); }, true); }
       case 'spline': { const by: Node[] = [], keys = new Map<string, number>(), read = (s: Json): Curve => { if (typeof s === 'number') return f(s); const k = JSON.stringify(s.coordinate); let i = keys.get(k); if (i === undefined) { keys.set(k, i = by.length); by.push(this.node(s.coordinate)); } return { by: i, points: s.points.map((p: Json) => ({ at: f(p.location), value: read(p.value), slope: f(p.derivative) })) }; }, c = read(j.spline);
         return new Node((v, m, out) => { const l = by.map(n => get(n, v, m)); for (let i = 0; i < out.length; i++) out[i] = curve(c, l, i); }, by.some(n => n.tall)); }
       case 'interpolated': { const a = this.node(j.input), w = j.cell_size_xz, h = j.cell_size_y, rims = new Rims(); return new Node((v, m, out) => blend(a, w, h, v, m, rims, out), a.tall); }
@@ -190,13 +191,17 @@ function pair(type: string, act: (p: Float32Array, q: Float32Array, o: Float32Ar
   const k = a.k ?? b.k; if (k !== undefined && (type === 'add' || type === 'mul')) { const p = get(a.k !== undefined ? b : a, v, m); if (ours(p, out)) (type === 'add' ? W.k_add : W.k_mul)(p.byteOffset, k, out.byteOffset, out.length); else if (type === 'add') for (let i = 0; i < out.length; i++) out[i] = p[i] + k; else for (let i = 0; i < out.length; i++) out[i] = p[i] * k; return; }
   const p = get(a, v, m), q = get(b, v, m), w = W?.['b_' + type]; if (w && ours(p, q, out)) w(p.byteOffset, q.byteOffset, out.byteOffset, out.length); else act(p, q, out);
 }
-function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Array) { for (let i = 0; i < out.length; i++) { const q = k[i]; out[i] = q === 0 ? a[i] : q === 1 ? b[i] : f(a[i] + f(q * f(b[i] - a[i]))); } }
+function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Array) { if (ours(k, a, b) && ours(out)) return W.mix(k.byteOffset, a.byteOffset, b.byteOffset, out.byteOffset, out.length); for (let i = 0; i < out.length; i++) { const q = k[i]; out[i] = q === 0 ? a[i] : q === 1 ? b[i] : f(a[i] + f(q * f(b[i] - a[i]))); } }
 /** выбор по числу: ветка, которая нигде не нужна, не считается. range — номер 1, если число от t[0] до t[1], иначе 0; без него — сколько порогов t пройдено */
 function choose(l: Node[], by: Float32Array, t: number[], range: boolean, v: Volume, m: Arena, out: Float32Array) {
   const n = out.length, lo = t[0], hi = t[1], which = m.take(n); let used = 0;
+  if (ours(by, which, out)) { // то же, что ниже, но на Rust (noise.rs)
+    used = range ? W.within(by.byteOffset, lo, hi, which.byteOffset, n) : W.steps(by.byteOffset, place(t), t.length, which.byteOffset, n);
+    for (let k = 0; k < l.length; k++) if (used >> k & 1) { const p = get(l[k], v, m); if (used === 1 << k) out.set(p); else if (ours(p)) W.merge(p.byteOffset, which.byteOffset, k, out.byteOffset, n); else { const w = new Int32Array(which.buffer, which.byteOffset, n); for (let i = 0; i < n; i++) if (w[i] === k) out[i] = p[i]; } } return; }
   if (range) for (let i = 0; i < n; i++) { const q = by[i], k = q >= lo && q < hi ? 1 : 0; which[i] = k; used |= 1 << k; } else for (let i = 0; i < n; i++) { const q = by[i]; let k = 0; while (k < t.length && !(q < t[k])) k++; which[i] = k; used |= 1 << k; }
   for (let k = 0; k < l.length; k++) if (used >> k & 1) { const p = get(l[k], v, m); if (used === 1 << k) out.set(p); else for (let i = 0; i < n; i++) if (which[i] === k) out[i] = p[i]; }
 }
+/** пороги выбора — в памяти модуля */ const placed = new WeakMap<number[], Float32Array>(); const place = (t: number[]) => { let a = placed.get(t); if (!a) { placed.set(t, a = alloc(t.length)); a.set(t); } return ours(a) ? a.byteOffset : 0; };
 /** find_top_surface: от верхней границы вниз по клеткам, пока плотность не станет больше нуля. Столбик целиком — разом */
 function surface(d: Node, top: Float32Array, h: number, lo: number, v: Volume, m: Arena, out: Float32Array) {
   let hi = lo; for (const t of top) hi = Math.max(hi, Math.floor(f(t / h)) * h); if (v.ny !== 1) throw new Error('find_top_surface: ny'); const first = lo + mod(hi - lo, h), ny = (hi - first) / h + 1, p = get(d, { ...v, ny, y: first, sy: h }, m);

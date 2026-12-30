@@ -5,12 +5,13 @@ import { cold, warmth } from '../world/cold.ts';
 import { volume, type Density, type Files } from './density.ts';
 import { full } from './ore.ts';
 import { Spot } from './random.ts';
+import { ground, lay, R } from './rust.ts';
 
 const M = 'minecraft:', bare = (s: string) => s.replace(M, ''), f = Math.fround, DRY = -Infinity;
 /** шумы, которые система берёт сама, без правил */
 const OWN = ['surface', 'surface_secondary', 'clay_bands_offset', 'badlands_pillar', 'badlands_pillar_roof', 'badlands_surface', 'iceberg_pillar', 'iceberg_pillar_roof', 'iceberg_surface'];
 /** температура биома: холод решает снег */ export type Warm = { t: number, patches: boolean };
-type Test = () => boolean; type Rule = (() => number) & { /** работает только от lo до hi (hi — уже нет) */ lo?: number, hi?: number, /** только у поверхности */ up?: boolean, /** смотрит, сколько камня над и под клеткой и где вода */ asks?: boolean, /** правило — просто блок; не выше sure он будет наверняка */ id?: number, sure?: number, /** правила по порядку */ list?: Rule[] }; // номер состояния; −1 — правило молчит
+type Test = () => boolean; type Rule = (() => number) & { /** работает только от lo до hi (hi — уже нет) */ lo?: number, hi?: number, /** только у поверхности */ up?: boolean, /** жила: коробка, x, y и z — от и до */ box?: number[], /** смотрит, сколько камня над и под клеткой и где вода */ asks?: boolean, /** правило — просто блок; не выше sure он будет наверняка */ id?: number, sure?: number, /** правила по порядку */ list?: Rule[] }; // номер состояния; −1 — правило молчит
 /** правила, прочитанные из файлов: всё, на что они ссылаются, уже здесь */
 export type Rules = { json: Map<string, any>, noises: string[], parts: string[] };
 
@@ -66,7 +67,7 @@ export class Surface {
     if (!bx) return SILENT; const X = c.cx * 16 + ax * 4, Y = c.min + ay * 8, Z = c.cz * 16 + az * 4, W = (bx - ax) * 4, H = (by - ay) * 8, D = (bz - az) * 4, box = volume(W, H, D, X, Y, Z), part = (p: string) => this.d.sample(p, box), d = part(o.density);
     let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT;
     const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, Y, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
-    const q: Rule = () => { const x = this.x - X, y = this.y - Y, z = this.z - Z; if (y < 0 || y >= H || x < 0 || x >= W || z < 0 || z >= D) return -1; const i = (z * W + x) * H + y; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + Y; q.hi = hi + Y; return q;
+    const q: Rule = () => { const x = this.x - X, y = this.y - Y, z = this.z - Z; if (y < 0 || y >= H || x < 0 || x >= W || z < 0 || z >= D) return -1; const i = (z * W + x) * H + y; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + Y; q.hi = hi + Y; q.box = [X, X + W, q.lo, q.hi, Z, Z + D]; return q;
   }
   /** число шума в клетке или столбике — одно на все условия чанка: полосы серных пещер спрашивали одно и то же три раза */ private points = new Map<string, () => number>();
   private test(o: any): Test {
@@ -101,6 +102,7 @@ export class Surface {
 
   /** весь чанк. Возвращает «какой верх в этой клетке» — туннелям: под срезанной травой земля снова становится травой (topMaterial). Звать до следующего fill() */
   build(c: Chunk, stone: string) {
+    const fast = this.fast(c); if (fast) return fast;
     const run = this.start(c), { pal, ids, min } = c, low = this.low(run, pal), S = pal.id(stone), water = pal.id(M + 'water[level=0]'), liquid = [water, pal.id(M + 'lava[level=0]')], air = (v: number) => v < 2, X = c.cx * 16, Z = c.cz * 16; this.liquid = liquid; this.solo = false; const badlands = this.set.has('eroded_badlands'), ice = this.set.has('frozen_ocean') || this.set.has('deep_frozen_ocean');
     for (let x = X; x < X + 16; x++) for (let z = Z; z < Z + 16; z++) { // порядок столбиков важен: столб бедленда меняет высоту — и уклон у следующего
       const q = (z & 15) << 4 | x & 15, start = c.top('WORLD_SURFACE_WG', x, z), top = badlands || ice ? c.biome(x, start, z) : ''; if (top === 'eroded_badlands') this.pillar(x, z, start, S, water);
@@ -116,6 +118,53 @@ export class Surface {
       if (top === 'frozen_ocean' || top === 'deep_frozen_ocean') this.iceberg(x, z, start, this.floor, top, water);
     }
     return (x: number, y: number, z: number, under: boolean) => { this.solo = true; this.slope(x, z); this.go(x, z); this.at(y, 1, under ? y + 1 : DRY); return run(); };
+  }
+  // ─── НА RUST (surface.rs) ───
+  private ready = new Map<string, Program | null>(); private pal: Chunk['pal'] | null = null; private slots: string[] = []; private loaded: Program | null = null;
+  /** то же, что build(), но модулем; null — считать прежним кодом */
+  private fast(c: Chunk) {
+    const z = c.zones; if (!R || !z || c.height > 384 || z.names.length > 128 || SPECIAL.some(b => c.around.has(b))) return null; if (this.pal !== c.pal) { this.ready.clear(); this.pal = c.pal; this.loaded = null; }
+    this.c = c; this.set = c.around; this.floors = null; const key = [...this.set].sort().join(); let p = this.ready.get(key); if (p === undefined) this.ready.set(key, p = this.compile(z.names)); if (!p) return null;
+    const { T } = R, { min, height, pal } = c, X = c.cx * 16, Z = c.cz * 16, i32 = (t: number, n: number) => new Int32Array(T[t].buffer, T[t].byteOffset, n); if (this.loaded !== p) { T[0].set(p.code); T[1].set(p.masks); this.loaded = p; }
+    // общее на весь мир: зёрна, полосы бедленда, где лежат шумы
+    new BigInt64Array(T[2].buffer, T[2].byteOffset, 32).set(this.seeds); i32(4, 192).set(this.bands.map(b => pal.id(b))); const s = i32(3, 256); this.slots.forEach((n, k) => { const l = this.d.noise(n.replace(' 3d', '')); s[k * 4] = lay(l); s[k * 4 + 1] = l.length; s[k * 4 + 2] = -1; });
+    const floors = this.d.sample(this.level, volume(16, 1, 16, X, 0, Z)), F = i32(5, 256); for (let i = 0; i < 256; i++) F[i] = Math.floor(floors[i]);
+    const rows = height >> 2, ids = T[7]; ids.set(z.ids); const veins = p.veins.map(o => this.vein(o)); i32(6, 24).fill(0); veins.forEach((v, k) => v.box && i32(6, 24).set(v.box, k * 6));
+    ground.vein = (k, x, y, z) => { this.x = x; this.y = y; this.z = z; return veins[k](); }; ground.cold = (b, x, y, q) => { const w = this.warm[z.names[b]]; return cold(w.t, w.patches, x, y, q, this.sea); };
+    let high = c.ids.length - 1; while (high >= 0 && c.ids[high] < 2) high--; high = (high >> 8) + 1; const water = pal.id(M + 'water[level=0]'), lava = pal.id(M + 'lava[level=0]'); R.IDS.set(c.ids);
+    const n = R.surface(X, min, Z, high, water, lava, rows, z.zoom.seed, p.deep); c.land(R.IDS); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), min + (m >> 8), Z + (m >> 4 & 15)]); }
+    return (x: number, y: number, z: number, under: boolean) => { this.slope(x, z); return R!.solo(x, y, z, +under, this.gx, this.gz); };
+  }
+  private seeds: bigint[] = [];
+  /** правила — в команды для surface.rs; биомы, которых в чанке нет, выброшены. null — есть шум, который в память модуля не вошёл */
+  private compile(names: string[]): Program | null {
+    const { c, rules } = this, code: number[][] = [], masks: number[] = [], veins: any[] = [], { min, height, pal } = c, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? min + a.above_bottom : min + height - 1 - a.below_top); let asks = false;
+    const slot = (n: string) => { let k = this.slots.indexOf(n = bare(n)); if (k < 0) k = this.slots.push(n) - 1; return k; }, seed = (p: { lo: bigint, hi: bigint }) => { let k = 0; while (k < this.seeds.length && (this.seeds[k] !== p.lo || this.seeds[k + 1] !== p.hi)) k += 2; if (k === this.seeds.length) this.seeds.push(p.lo, p.hi); return k / 2; }; slot('surface'); seed(this.d.random);
+    const rule = (o: any) => typeof o === 'string' ? rules.json.get('material_rule/' + bare(o)) : o, cond = (o: any) => typeof o === 'string' ? rules.json.get('material_condition/' + bare(o)) : o;
+    /** проверка: true и false — ответ известен заранее, иначе [номер, a, b, c, u, v] и «наоборот» */
+    const test = (o: any): boolean | { q: number[], neg: boolean } => { o = cond(o); const k = o.surface_depth_multiplier ?? 0, add = +!!o.add_stone_depth, off = o.offset ?? 0, is = (...q: number[]) => ({ q, neg: false });
+      switch (bare(o.type)) {
+        case 'biome': { const l = new Set([o.biome_is].flat().map(bare)), has = [...this.set].filter(b => l.has(b)).length; if (!has || has === this.set.size) return !!has; const m = masks.length / 128; masks.push(...Array.from({ length: 128 }, (_, i) => +l.has(names[i]))); return is(1, m); }
+        case 'not': { const t = test(o.invert); return typeof t === 'boolean' ? !t : { q: t.q, neg: !t.neg }; }
+        case 'above_preliminary_surface': return is(2); case 'hole': return is(3); case 'steep': return is(4); case 'temperature': return is(5);
+        case 'stone_depth': { asks = true; const wide = o.secondary_depth_range ?? 0; return is(6, +(o.surface_type === 'ceiling') | +!!o.add_surface_depth << 1, off, wide ? slot('surface_secondary') : -1, wide); }
+        case 'water': asks = true; return is(7, add, 0, 0, off, k); case 'y_above': if (add) asks = true; return is(8, add, 0, 0, at(o.anchor), k);
+        case 'noise_threshold': return is(o.is_3d ? 10 : 9, slot(o.noise + (o.is_3d ? ' 3d' : '')), 0, 0, o.min_threshold, o.max_threshold);
+        case 'vertical_gradient': return is(11, seed(this.d.named(o.random_name).positional()), at(o.true_at_and_below), at(o.false_at_and_above));
+      }
+      throw new Error('условие материала ' + o.type); };
+    const emit = (q: number[], neg = false) => code.push([q[0], +neg, 0, q[1] ?? 0, q[2] ?? 0, q[3] ?? 0, q[4] ?? 0, q[5] ?? 0]) - 1;
+    const write = (o: any) => { o = rule(o); switch (bare(o.type)) {
+      case 'sequence': return void o.sequence.forEach(write);
+      case 'condition': { const t = test(o.if_true); if (t === false) return; if (t === true) return write(o.then_run); const i = emit(t.q, t.neg); write(o.then_run); if (code.length === i + 1) code.pop(); else code[i][2] = code.length; return; }
+      case 'block': { const s = full(o.result_state); return void emit([0, pal.id(s) | +/^minecraft:(water|lava)\b/.test(s) << 16]); }
+      case 'bandlands': return void emit([13, slot('clay_bands_offset')]);
+      case 'ore_vein': { let k = veins.indexOf(o); if (k < 0) k = veins.push(o) - 1; return void emit([12, k]); } }
+      throw new Error('правило материала ' + o.type); };
+    const flat = (o: any): any[] => { o = rule(o); if (bare(o.type) === 'sequence') return o.sequence.flatMap(flat); if (bare(o.type) === 'condition') { const t = test(o.if_true); return t === false ? [] : t === true ? flat(o.then_run) : [o]; } return [o]; };
+    write(this.root); emit([14]); const low = flat(this.root).filter(o => o.if_true === undefined || bare(cond(o.if_true).type) !== 'above_preliminary_surface'); asks = false; let deep = code.length; low.forEach(write); emit([14]); if (asks) deep = -1;
+    if (code.length > 2048 || masks.length > 128 * 128 || veins.length > 4 || this.slots.length > 64 || this.seeds.length > 32 || this.slots.some(n => lay(this.d.noise(n.replace(' 3d', ''))) < 0)) return null;
+    const b = new ArrayBuffer(code.length * 40), v = new DataView(b); code.forEach((q, i) => { for (let k = 0; k < 6; k++) v.setInt32(i * 40 + k * 4, q[k], true); v.setFloat64(i * 40 + 24, q[6], true); v.setFloat64(i * 40 + 32, q[7], true); }); return { code: new Uint8Array(b), masks: Uint8Array.from(masks), veins, deep };
   }
   /** правила толщи — ниже поверхности: at — по высоте, next — ближайшая высота ниже, где они есть, sure — блок, который будет наверняка (0 — неизвестно). null — кому-то из них нужно знать, сколько камня вокруг: идём обычным путём */
   private low(run: Rule, pal: Chunk['pal']) {
@@ -137,4 +186,6 @@ export class Surface {
       if (v < 2 && y < Math.trunc(top) && r.double() > .01 || v === water && y > Math.trunc(bottom) && y < sea && r.double() > .15) { const s = n <= deep && y > from; if (s) n++; const i = c.index(x, y, z); if (i >= 0) c.paint(i, s ? snow : ice, x, y, z); } }
   }
 }
+/** программа правил для одного набора биомов */ type Program = { code: Uint8Array, masks: Uint8Array, veins: any[], /** с какой команды — толща; −1 — идти обычным путём */ deep: number };
+/** столбы и айсберги считает прежний код */ const SPECIAL = ['eroded_badlands', 'frozen_ocean', 'deep_frozen_ocean'];
 const NEVER: Test = () => false, ALWAYS: Test = () => true, SILENT: Rule = () => -1;
