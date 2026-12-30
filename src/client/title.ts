@@ -12,7 +12,7 @@ import { G, makeDark } from './ui/dark.ts';
 import { loadFont, quickFont } from './ui/font.ts';
 import { frame } from './ui/grid.ts';
 import './ui/rotate.ts';
-import { full, grab, halt, later, work } from './offline.ts';
+import { dear, full, grab, halt, later, look as sizes, work, type Kind } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, preset } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
@@ -91,14 +91,14 @@ main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement)
 // Картинки берутся с устройства (public/sw.js); нет их там и нет сети — так и пишем, и пробуем снова
 const ready = () => { if (gone || !main.classList.contains('wait')) return; main.classList.remove('wait'); hold.remove(); draw(); first(); };
 // ─── ПЕРВЫЙ ЗАХОД ────────────────────────────────────────────────────────
-/** скачать файлы игры один раз, с полоской (просил пользователь 2026-12-29): дальше земля, мобы и постройки не ждут интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
+/** скачать всю игру один раз, вместе со звуками, одной полоской (просил пользователь 2026-12-29 и 30): дальше ничего не ждёт интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
 let hid = false;
 function first() {
-  if (full() || !navigator.onLine) return void later(150); const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
-  const show = () => { if (hid) return; const s = work.state, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
-    box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : esc(t(bad ? 'fiErr' : 'fiPrep'))}${work.why ? '<br>' + esc(work.why) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
+  const need = (['game', 'sound'] as Kind[]).filter(k => !full(k) && (k === 'game' || !dear())); if (!need.length || !navigator.onLine) return void later(150); /** уже пройдено и всего: байт, файлов */ const was = [0, 0], all = [0, 0]; const box = document.createElement('div'); box.className = 'got'; main.append(box); let bad = false;
+  const show = () => { if (hid) return; const w = work.state ?? { got: 0, have: 0 }, s = all[0] ? { got: was[0] + w.got, all: all[0], have: was[1] + w.have, files: all[1] } : null, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
+    box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : esc(t(bad ? 'fiErr' : 'fiPrep'))}${s && !bad ? ' · ' + esc(t(work.kind === 'sound' ? 'fiSound' : 'fiGame')) : ''}${work.why ? '<br>' + esc(work.why) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
   const end = () => { hid = true; box.remove(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
-  grab('game', show).catch(mc.noteErr).then(() => { if (full()) { end(); void later(150); } else { bad = true; show(); } });
+  (async () => { const l = await sizes(); for (const k of need) { all[0] += l[k].all; all[1] += l[k].files; } for (const k of need) { await grab(k, show); if (!full(k)) return; was[0] += l[k].all; was[1] += l[k].files; } })().catch(mc.noteErr).then(() => { if (need.every(full)) { end(); void later(150); } else { bad = true; show(); } });
 }
 /** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */
 const look = (p: string) => { const im = new Image(); im.src = G('sprites/' + p); return im.decode().then(() => true, () => false); };
