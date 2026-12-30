@@ -73,7 +73,15 @@ export class Walker {
   private get canGlide() { return !this.onGround && !this.flying && !this.fx.has('levitation') && this.wings(); }
   /** куда смотрит (calculateViewVector) */
   private look() { const p = Math.fround(Math.fround(this.pitch) * RAD), y = Math.fround(-Math.fround(this.yaw) * RAD), s = (r: number) => SIN[Math.trunc(r * 10430.378350470453) & 65535], c = (r: number) => SIN[Math.trunc(r * 10430.378350470453 + 16384) & 65535], cp = c(p); return [Math.fround(s(y) * cp), -s(p), Math.fround(c(y) * cp)]; }
+  /** не создана ли там земля (x, z — в блоках мира) */ gap: ((x: number, z: number) => boolean) | null = null; /** сколько тиков её ждём */ private held = 0;
+  /** впереди ещё не созданная земля. В игре она не стена: клиент летит насквозь, а сервер догружает. Нам насквозь нельзя (кусок придёт — игрок окажется в горе), поэтому замираем со своей скоростью — без удара и урона, пришла — летим дальше.
+   *  Не пришла за две секунды — скорость гаснет, и можно повернуть */
+  private awaits() {
+    const P = [this.x + .5, this.z + .5], V = [this.vx, this.vz], e = (i: number) => [P[i] + Math.min(0, V[i]) - .6, P[i] + Math.max(0, V[i]) + .6]; if (!this.gap || !e(0).some(x => e(1).some(z => this.gap!(x, z)))) { this.held = 0; return false; }
+    if (++this.held <= 40) return true; this.held = 0; this.vx = this.vz = 0; return false;
+  }
   private glide(i: Input) {
+    if (this.awaits()) return;
     const l = this.look(), lean = Math.fround(Math.fround(this.pitch) * RAD), hor = Math.sqrt(l[0] * l[0] + l[2] * l[2]), was = Math.sqrt(this.vx * this.vx + this.vz * this.vz), lift = Math.cos(lean) ** 2; // updateFallFlyingMovement
     this.vy += this.gravity * (-1 + lift * .75);
     if (this.vy < 0 && hor > 0) { const k = this.vy * -.1 * lift; this.vx += l[0] * k / hor; this.vy += k; this.vz += l[2] * k / hor; } // падение — в скорость вперёд
