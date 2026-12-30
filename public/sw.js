@@ -14,8 +14,13 @@ async function live(url, key, wait) {
 /** Картинки окон игры (кнопки, инвентарь, печи…): <img> и CSS просят их у сервера сами, мимо хранилища, куда client/offline.ts их уже скачал. Без сети, или когда сервер ответил «много запросов», пропадала половина (пользователь, 2026-12-30).
  *  Сперва — хранилище (то же, что у mc.ts), нет там — сеть, и сохраняем */
 const MC = 'https://raw.githubusercontent.com/misode/mcmeta/', wait = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(ok, ms))]);
+/** мелкие файлы игры лежат одним куском, частями (core/assets/one.ts): читаем части по одной, пока не найдётся */
+const PARTS = {}; let turn = Promise.resolve();
+const inPart = (c, ver, name) => { const p = PARTS[ver] ??= { map: new Map(), n: 0 }; return p.map.get(name) ?? (turn = turn.then(async () => {
+  while (!p.map.has(name)) { const b = await wait(c.match(`${MC}${ver}-one/${p.n}`).then(r => r?.arrayBuffer()), 5000); if (!b) return; const n = new DataView(b).getUint32(0); for (const [f, at, size] of JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)))) p.map.set(f, new Uint8Array(b, 4 + n + at, size)); p.n++; }
+  return p.map.get(name); }).catch(() => {})); };
 async function picture(url) {
-  const c = await wait(caches.open('mfb-' + url.slice(MC.length).split('-assets/')[0]).catch(() => {}), 3000), png = b => new Response(b, { headers: { 'content-type': 'image/png' } }), old = c && await wait(c.match(url).then(r => r?.arrayBuffer()).catch(() => {}), 3000); if (old) return png(old);
+  const name = url.slice(MC.length), ver = name.split('-assets/')[0], c = await wait(caches.open('mfb-' + ver).catch(() => {}), 3000), png = b => new Response(b, { headers: { 'content-type': 'image/png' } }), old = c && (await inPart(c, ver, name) ?? await wait(c.match(url).then(r => r?.arrayBuffer()).catch(() => {}), 3000)); if (old) return png(old);
   for (let n = 0; ; n++) { const r = await fetch(url); if ((r.status === 429 || r.status >= 500) && n < 4) { await new Promise(ok => setTimeout(ok, 1000 * 2 ** n)); continue; } if (!r.ok) return r; const b = await r.arrayBuffer(); c?.put(url, new Response(b.slice(0))).catch(() => {}); return png(b); }
 }
 self.addEventListener('fetch', e => {

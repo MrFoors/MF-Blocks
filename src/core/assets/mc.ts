@@ -12,6 +12,7 @@ import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
 import { packed } from './bundle.ts';
+import { Parts } from './one.ts';
 import { matches, parseRule, type Rule } from './ctm.ts';
 export { inBlocks } from './ctm.ts';
 // блоки как данные, формы и опора — без браузера (core/world); отсюда — тем, кто берёт всё из mc.ts
@@ -36,10 +37,16 @@ const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k);
 // ждём не дольше 3 с, дальше работаем без него
 export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => Promise.race([Promise.resolve(p).then(v => v ?? null, () => null), new Promise<null>(r => setTimeout(() => { late?.(); r(null); }, ms))]);
 export const cacheOpen = (n: string): Promise<Cache | null> => { try { return timed(globalThis.caches?.open(n)); } catch { return Promise.resolve(null); } }; // в приватном окне caches может бросить сразу
-let cbox: Cache | null = null, slow = 0, boxOk = false;
+let cbox: Cache | null = null, cver = '', slow = 0, boxOk = false;
 // хранилище не ответило ни разу и уже 5 раз молчит — оно зависло (бывает в Firefox): дальше без него, иначе каждый файл ждёт 3 с.
 // Хоть раз ответило — значит, живое, просто медленное под нагрузкой (Chrome): не отключаем, иначе ничего не сохраняется
 const slowBox = () => { if (!boxOk && ++slow >= 5) cbox = null; };
+/** мелкие файлы игры одним куском (one.ts). Долго молчит — как у обычного файла: идём дальше без него */
+export let parts: Parts;
+async function openBox(version: string) {
+  const c = await cacheOpen('mfb-' + version); cbox = c; if (cver === version) return; cver = version; const at = (n: number) => `${RAW}${version}-one/${n}`;
+  parts = new Parts(async n => { const r = cbox && await timed(cbox.match(at(n)).then(r => (boxOk = true, r)), 3000, slowBox); return r ? timed(r.arrayBuffer(), 10000, slowBox) : null; }, async (n, b) => { const c = cbox ?? await cacheOpen('mfb-' + version); if (!c) throw Error('хранилище не открылось'); await c.put(at(n), new Response(b)); });
+}
 // счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
 export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
@@ -62,7 +69,8 @@ export async function cfetch(u) {
 }
 let hush = 0; // источник просил подождать (429) — ждут все
 /** один файл: из хранилища на устройстве или из сети. Сервер занят или сеть моргнула — ещё четыре раза */
-async function one(u) {
+async function one(u) { u = u.replace('/./', '/'); // «./» — мимо ресурспака (soundIndex)
+  const own = cbox && u.startsWith(RAW) && !u.includes('/sounds/') && await parts.find(u.slice(RAW.length)); if (own) return new Response(own);
   if (cbox) { // тело читаем тоже с ожиданием не дольше 3 с; не дождались — этот файл из сети. Хранилище НЕ выключаем: под нагрузкой
     // (сотни файлов разом) оно отвечает медленно, и раньше после первого же такого раза отключалось до конца — ничего не сохранялось
     // (иконки, файлы игры), и каждый запуск грузил и рисовал всё заново
@@ -135,11 +143,11 @@ async function loadPacks() {
   packId = PACKS.map(p => p.id).join('+') + ([...PACK.keys()].some(k => /^models\/[^/]+:/.test(k)) ? '~' : '') + (Object.keys(picks).length ? '#' + [...JSON.stringify(picks)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) : ''); // иконки — свои на каждый набор
 }
 /** главному меню: ресурспаки, картинки кнопок и слова игры — без блоков, предметов и биомов */
-export async function loadLight(version: string, lang: string) { BASE = `${RAW}${version}-assets/assets/minecraft/`; await loadPacks().catch(noteErr); cbox = await cacheOpen('mfb-' + version); await loadNames(lang).catch(noteErr); }
+export async function loadLight(version: string, lang: string) { BASE = `${RAW}${version}-assets/assets/minecraft/`; await loadPacks().catch(noteErr); await openBox(version); await loadNames(lang).catch(noteErr); }
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
   await loadPacks().catch(e => console.error(e));
-  cbox = await cacheOpen('mfb-' + version);
+  await openBox(version);
   const [blocks, items, ver] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
     json(`${RAW}${version}-registries/item/data.min.json`),
