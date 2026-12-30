@@ -7,7 +7,7 @@ import { Built, ahead, cross, inside, loose, type Dir, type Piece } from './piec
 import { CAVE, opaque, state, type Box, type Land, type Site } from './site.ts';
 
 const LOOT = 'chests/abandoned_mineshaft', REACH = 80, DEEP = 8;
-const f32 = Math.fround, id = (s: string | undefined) => s ? s.replace(/\[.*/, '') : '', LIQUID = /^minecraft:(water|lava|bubble_column)\b/;
+const f32 = Math.fround, NAMES = new Map<string, string>(), id = (s: string | undefined) => { if (!s) return ''; let n = NAMES.get(s); if (n === undefined) NAMES.set(s, n = s.replace(/\[.*/, '')); return n; }, LIQUID = /^minecraft:(water|lava|bubble_column)\b/;
 const OUT: [Dir, [number, number, number]][] = [['north', [0, 0, -1]], ['south', [0, 0, 1]], ['west', [-1, 0, 0]], ['east', [1, 0, 0]]], ALL: [string, [number, number, number]][] = [['down', [0, -1, 0]], ['up', [0, 1, 0]], ...OUT];
 const BACK: Record<string, string> = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' };
 const firm = (s: string | undefined, side: string, how: 'full' | 'center' = 'full') => { const i = s && info(s); return !!i && sturdy(i, side, how); };
@@ -17,18 +17,22 @@ type Dig = { list: Shaft[], rnd: GameRandom, wood: string };
 /** следующая часть от входа (generateAndAddPiece): 70 % коридор, 10 % лестница, 20 % перекрёсток */
 function dig(g: Dig, x: number, y: number, z: number, d: Dir, depth: number): Shaft | null {
   const from = g.list[0].box; if (depth > DEEP || Math.abs(x - from[0]) > REACH || Math.abs(z - from[2]) > REACH) return null;
-  const { rnd } = g, kind = rnd.int(100), free = (b: Box) => !g.list.some(p => cross(p.box, b)); let made: Shaft | undefined;
+  const { rnd } = g, kind = rnd.int(100), free = (b: Box) => { for (let i = 0; i < g.list.length; i++) if (cross(g.list[i].box, b)) return false; return true; }; let made: Shaft | undefined;
   if (kind >= 80) { const b = ahead(x, y, z, d, -1, 3, 0, rnd.int(4) === 0 ? 6 : 2, 5); if (free(b)) made = new Crossing(b, d, depth + 1, g.wood); }
   else if (kind >= 70) { const b = ahead(x, y, z, d, 0, 2, -5, 2, 9); if (free(b)) made = new Stairs(b, d, depth + 1, g.wood); }
   else for (let n = rnd.int(3) + 2; n > 0 && !made; n--) { const b = ahead(x, y, z, d, 0, 2, 0, 2, n * 5); if (free(b)) made = new Corridor(b, d, depth + 1, g.wood, rnd, n); }
   if (!made) return null; g.list.push(made); made.grow(g); return made;
 }
 
+/** доски, столб, забор и что из этого не трогаем — одни на все части из этого дерева */
+const KITS = new Map<string, { planks: string, log: string, fence: string, own: Set<string> }>();
+function kit(wood: string) { let k = KITS.get(wood); if (!k) { const [planks, log, fence] = ['planks', 'log', 'fence'].map(n => state(wood + '_' + n)); KITS.set(wood, k = { planks, log, fence, own: new Set([planks, log, fence, 'minecraft:iron_chain'].map(id)) }); } return k; }
+
 abstract class Shaft extends Built {
   protected depth: number; protected wood: string; protected planks: string; protected log: string; protected fence: string; private own: Set<string>;
   constructor(b: Box, d: Dir | null, depth: number, wood: string) {
     super(0, 0, 0, 1, 1, 1, d); this.box = b; this.depth = depth; this.wood = wood;
-    [this.planks, this.log, this.fence] = ['planks', 'log', 'fence'].map(n => state(wood + '_' + n)); this.own = new Set([this.planks, this.log, this.fence, 'minecraft:iron_chain'].map(id));
+    const k = kit(wood); this.planks = k.planks; this.log = k.log; this.fence = k.fence; this.own = k.own;
   }
   abstract grow(g: Dig): void;
   abstract carve(w: Site, rnd: GameRandom, c: Box): void;
@@ -51,7 +55,7 @@ abstract class Shaft extends Built {
 }
 
 class Corridor extends Shaft {
-  private n: number; private rails: boolean; private spiders: boolean; private nest = false;
+  private n: number; private rails: boolean; private spiders: boolean; /** где уже стоит рассадник: части — одни на все чанки, а чанки друг о друге не знают */ private nest: Site | null = null;
   constructor(b: Box, d: Dir, depth: number, wood: string, rnd: GameRandom, n: number) { super(b, d, depth, wood); this.n = n; this.rails = rnd.int(3) === 0; this.spiders = !this.rails && rnd.int(23) === 0; }
   grow(g: Dig) {
     const { rnd } = g, [x0, y0, z0, x1, , z1] = this.box, d = this.dir!, end = rnd.int(4), alongZ = d === 'north' || d === 'south', y = y0 - 1 + rnd.int(3);
@@ -70,7 +74,7 @@ class Corridor extends Shaft {
       const z = 2 + i * 5; this.support(w, rnd, c, z);
       for (const [far, p] of [[1, .1], [2, .05]]) for (const s of [-1, 1]) for (const x of [0, 2]) if (this.covered(w, c, x, 2, z + s * far) && chance(p) && this.walled(w, c, x, 2, z + s * far)) this.put(w, c, web, x, 2, z + s * far);
       if (rnd.int(100) === 0) this.cart(w, rnd, c, 2, z - 1); if (rnd.int(100) === 0) this.cart(w, rnd, c, 0, z + 1);
-      if (this.spiders && !this.nest) { const at = z - 1 + rnd.int(3), p = this.at(1, 0, at); if (inside(c, ...p) && this.covered(w, c, 1, 0, at)) { this.nest = true; w.set(...p, state('spawner')); w.data.set(p.join(), { id: 'minecraft:mob_spawner', spawn: 'cave_spider' }); } }
+      if (this.spiders && this.nest !== w) { const at = z - 1 + rnd.int(3), p = this.at(1, 0, at); if (inside(c, ...p) && this.covered(w, c, 1, 0, at)) { this.nest = w; w.set(...p, state('spawner')); w.data.set(p.join(), { id: 'minecraft:mob_spawner', spawn: 'cave_spider' }); } }
     }
     for (let x = 0; x <= 2; x++) for (let z = 0; z <= len; z++) this.board(w, c, x, -1, z);
     for (const z of this.n > 1 ? [2, len - 2] : [2]) for (const x of [0, 2]) if (id(this.look(w, c, x, -1, z)) === id(this.planks)) this.hold(w, c, x, -1, z);

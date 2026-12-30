@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { Carvers } from '../src/core/worldgen/carver.ts';
-import { CarveRandom } from '../src/core/worldgen/random.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { gameFile } from './worldgenData.ts';
 
 const D = new URL('../data/game/26.3/worldgen/', import.meta.url), S = new URL('./worldgen/', import.meta.url), read = (u: URL) => JSON.parse(readFileSync(u, 'utf8'));
 
-test('быстрое случайное туннелей — те же числа, что у GameRandom', () => {
-  for (const seed of [0n, 1n, -1n, 20261225n, -8817263541234567n]) { const a = new CarveRandom(seed), b = new GameRandom(seed); for (let i = 0; i < 500; i++) { const n = [16, 3, 4, 56, 385][i % 5]; assert.deepEqual([a.int(n), a.float(), a.long(), a.double(), a.bool()], [b.int(n), b.float(), b.long(), b.double(), b.bool()]); } }
+/** java.util.Random как написано: 48 бит одним большим числом */
+class Plain extends GameRandom { private s = 0n; override seed(v: bigint) { super.seed(v); this.s = (v ^ 25214903917n) & (1n << 48n) - 1n; } protected override next(bits: number) { this.s = this.s * 25214903917n + 11n & (1n << 48n) - 1n; return Number(this.s >> BigInt(48 - bits)); } }
+test('случайное двумя половинами — те же числа, что одним большим', () => {
+  for (const seed of [0n, 1n, -1n, 20261225n, -8817263541234567n, 1n << 63n, (1n << 64n) - 5n]) { const a = new GameRandom(0n), b = new Plain(0n); a.seed(seed); b.seed(seed); for (let i = 0; i < 2000; i++) { const n = [16, 3, 4, 56, 385, 1, 1 << 30, 2147483647][i % 8]; assert.deepEqual([a.int(n), a.float(), a.long(), a.double(), a.bool(), a.int32(), a.gauss()], [b.int(n), b.float(), b.long(), b.double(), b.bool(), b.int32(), b.gauss()]); } }
 });
 for (const file of readdirSync(S).filter(f => f.startsWith('carve-')).sort()) test('как в игре: ' + file.replace('.json', ''), async t => {
   const list: string[] = read(new URL(file, S)).biomes.map((b: string) => b.replace('minecraft:', '')), g = read(new URL(file, D)), seed = BigInt(g.seed), at = (x: number, z: number) => list[((x + z) % list.length + list.length) % list.length];
