@@ -4,7 +4,7 @@
 import { GameRandom } from '../../random.ts';
 import { f32, type Ent } from '../base.ts';
 import type { Mob } from '../mob.ts';
-import { state, type Brain } from './brain.ts';
+import type { Brain } from './brain.ts';
 import type { Path } from './path.ts';
 
 /** куда смотреть или идти (PositionTracker): точка, клетка, видно ли; who — если это кто-то */
@@ -42,19 +42,23 @@ const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 
 /** поведение (BehaviorControl) */
-export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) => void, stop: (t: number) => void, /** сработать разом, без «начато» (Trigger) */ fire?: (t: number) => boolean };
+export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) => void, stop: (t: number) => void, /** сработать разом, без «начато» (Trigger) */ fire?: (t: number) => boolean, /** без этого go точно ответит «нет» и ничего не сделает (codes) */ need?: number[] };
 /** условие: память есть; «!» — нет */
 export type Need = Key | `!${Key}`;
-/** условия, разобранные один раз: что и должно ли быть */ const NEEDS = new WeakMap<Need[], [Key, boolean][]>();
+/** номера памяти: есть ли она, поведения спрашивают десятки раз за тик — таблицей это втрое дешевле, чем по имени */ const IDS = new Map<string, number>(), ROOM = 256;
+const idOf = (k: string) => { let i = IDS.get(k); if (i === undefined) { i = IDS.size; if (i >= ROOM) throw new Error('видов памяти больше ' + ROOM); IDS.set(k, i); } return i; };
+/** условия числами: номер — память должна быть, ~номер — её быть не должно */ const codes = (need: Need[]) => need.map(n => n[0] === '!' ? ~idOf(n.slice(1)) : idOf(n));
+const NEEDS = new WeakMap<Need[], number[]>();
 export type Sensor = { rate: number, run: () => void };
 export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][], /** вместо расписания: первое, чьи условия выполнены (setActiveActivityToFirstValid) */ first?: [Activity, Need[]][] };
 
-const minds = state(() => ({ mind: null as Mind | null }));
 /** ум моба; после смены профессии — уже новый, поэтому поведения спрашивают его каждый раз */
-export const mindOf = (b: Brain) => minds(b).mind!;
+export const mindOf = (b: Brain) => b.mind!;
 
 export class Mind {
-  private b: Brain; private mem = new Map<Key, unknown>(); private plan: Plan; private left: number[]; private order: [number, Activity, Act[]][] = [];
+  private b: Brain; private mem = new Map<Key, unknown>(); private plan: Plan; private left: number[]; private order: [number, Activity, Act[]][] = []; /** какая память есть — по номерам */ private on = new Uint8Array(ROOM); private acts: Act[] = [];
+  /** условия всех поведений подряд (codes) и где чьи начинаются; какие, может быть, идут. Поведений у жителя под сотню, начинается из них почти никакое, а сами они разбросаны по памяти */
+  private codes: Int16Array; private from: Uint16Array; private live: Uint8Array;
   /** сколько тиков ещё помнит (setMemoryWithExpiry) */ private ttl = new Map<Key, number>();
   private active = new Set<Activity>(['core', 'idle']); private checked = -1e9; /** чем занят, если больше нечем (setDefaultActivity) */ base: Activity = 'idle';
   /** случайное мира (level.random); перемешивание списков — своё у каждого списка */ lvl: GameRandom;
@@ -63,15 +67,15 @@ export class Mind {
     this.b = b; this.lvl = lvl; this.plan = make(); this.left = this.plan.sensors.map(s => b.rnd.int(s.rate)); // randomlyDelayStart
     for (const [a, list] of this.plan.acts) for (const [prio, act] of list) { let l = this.order.find(o => o[0] === prio && o[1] === a); if (!l) this.order.push(l = [prio, a, []]); l[2].push(act); }
     this.order.sort((p, q) => p[0] - q[0] || slot(p[1]) - slot(q[1]));
-    for (const [k, v] of Object.entries(b.e.mem ?? {})) this.mem.set(k as Key, v);
-    minds(b).mind = this; this.schedule(time);
+    for (const [k, v] of Object.entries(b.e.mem ?? {})) { this.mem.set(k as Key, v); this.on[idOf(k)] = 1; } this.acts = this.order.flatMap(o => o[2]); this.codes = Int16Array.from(this.acts.flatMap(a => a.need ?? [])); this.live = new Uint8Array(this.acts.length); this.from = new Uint16Array(this.acts.length + 1); this.acts.forEach((a, i) => { this.from[i + 1] = this.from[i] + (a.need?.length ?? 0); });
+    b.mind = this; this.schedule(time);
   }
 
   // ─── память ───
   has(k: Key) { return this.mem.has(k); }
   get<K extends Key>(k: K) { return this.mem.get(k) as Memory[K] | undefined; }
   set<K extends Key>(k: K, v: Memory[K] | null | undefined) {
-    if (v === null || v === undefined || Array.isArray(v) && !v.length) this.mem.delete(k); else this.mem.set(k, v);
+    if (v === null || v === undefined || Array.isArray(v) && !v.length) { if (this.mem.delete(k)) this.on[idOf(k)] = 0; } else { this.mem.set(k, v); this.on[idOf(k)] = 1; }
     this.ttl.delete(k); if (k === 'target') this.b.foe = (v as Ent | null)?.id ?? null;
     if (KEEP.has(k)) { const m = this.b.e.mem ??= {}; if (this.mem.has(k)) m[k] = v; else delete m[k]; }
   }
@@ -80,7 +84,9 @@ export class Mind {
   /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
   lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
-  met(need: Need[]) { let l = NEEDS.get(need); if (!l) NEEDS.set(need, l = need.map(n => n[0] === '!' ? [n.slice(1) as Key, false] : [n as Key, true])); for (const q of l) if (this.mem.has(q[0]) !== q[1]) return false; return true; }
+  met(need: Need[]) { let l = NEEDS.get(need); if (!l) NEEDS.set(need, l = codes(need)); return this.fits(l); }
+  /** выполнены ли условия (codes) */
+  fits(l: number[]) { const { on } = this; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c < 0 ? on[~c] : !on[c]) return false; } return true; }
 
   // ─── занятия ───
   busy(a: Activity) { return this.active.has(a); }
@@ -103,10 +109,12 @@ export class Mind {
   tick() {
     const t = this.b.env.time(); for (const [k, n] of this.ttl) if (n <= 0) this.forget(k); else this.ttl.set(k, n - 1);
     const { sensors } = this.plan; for (let i = 0; i < sensors.length; i++) if (--this.left[i] <= 0) { this.left[i] = sensors[i].rate; sensors[i].run(); }
-    for (const [, a, list] of this.order) if (this.active.has(a)) for (const act of list) if (!act.on) act.go(t);
+    const { acts, codes, from, live, on } = this; let i = 0;
+    for (const o of this.order) { const end = i + o[2].length; if (!this.active.has(o[1])) { i = end; continue; }
+      next: for (; i < end; i++) { for (let j = from[i], e = from[i + 1]; j < e; j++) { const c = codes[j]; if (c < 0 ? on[~c] : !on[c]) continue next; } const act = acts[i]; if (!act.on) { act.go(t); if (act.on) live[i] = 1; } } }
     for (const act of this.running()) act.tick(t);
   }
-  private running() { const l: Act[] = []; for (const o of this.order) for (const a of o[2]) if (a.on) l.push(a); return l; }
+  private running() { const l: Act[] = [], { live, acts } = this; for (let i = 0; i < live.length; i++) if (live[i]) { if (acts[i].on) l.push(acts[i]); else live[i] = 0; } return l; }
   stopAll() { const t = this.b.env.time(); for (const a of this.running()) a.stop(t); }
 }
 
@@ -141,10 +149,10 @@ export const steps = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.
 // ─── из чего собраны поведения ───
 /** Behavior: длится от min до max тиков, пока keep */
 export function lasting(b: Brain, need: Need[], o: { min?: number, max?: number, /** без срока */ endless?: boolean, can?: (t: number) => boolean, start?: (t: number) => void, keep?: (t: number) => boolean, tick?: (t: number) => void, stop?: (t: number, /** вышел срок (timedOut) */ late: boolean) => void }): Act {
-  const min = o.min ?? 60, max = o.max ?? min; let end = 0;
+  const min = o.min ?? 60, max = o.max ?? min, l = codes(need); let end = 0;
   const act: Act = {
-    on: false,
-    go: t => { const m = mindOf(b); if (!m.met(need) || o.can && !o.can(t)) return false; act.on = true; end = t + min + m.lvl.int(max + 1 - min); o.start?.(t); return true; },
+    on: false, need: l,
+    go: t => { const m = mindOf(b); if (!m.fits(l) || o.can && !o.can(t)) return false; act.on = true; end = t + min + m.lvl.int(max + 1 - min); o.start?.(t); return true; },
     tick: t => { if ((o.endless || t <= end) && o.keep?.(t)) o.tick?.(t); else act.stop(t); },
     stop: t => { act.on = false; o.stop?.(t, t > end); },
   };
@@ -152,11 +160,11 @@ export function lasting(b: Brain, need: Need[], o: { min?: number, max?: number,
 }
 /** OneShot (BehaviorBuilder): срабатывает разом */
 export function once(b: Brain, need: Need[], run: (t: number, m: Mind) => boolean): Act {
-  const fire = (t: number) => { const m = mindOf(b); return m.met(need) && run(t, m); };
-  const act: Act = { on: false, fire, go: t => act.on = fire(t), tick: () => { act.on = false; }, stop: () => { act.on = false; } }; return act;
+  const l = codes(need), fire = (t: number) => { const m = mindOf(b); return m.fits(l) && run(t, m); };
+  const act: Act = { on: false, need: l, fire, go: t => act.on = fire(t), tick: () => { act.on = false; }, stop: () => { act.on = false; } }; return act;
 }
 /** BehaviorBuilder.triggerIf: только если ok */
-export const when = <A extends Pick<Act, 'go'>>(ok: () => boolean, a: A): A => { const go = a.go; a.go = t => ok() && go(t); return a; };
+export const when = <A extends Pick<Act, 'go' | 'need'>>(ok: () => boolean, a: A): A => { const go = a.go; a.need = undefined; /* ok спрашивают всегда */ a.go = t => ok() && go(t); return a; };
 /** DoNothing */
 export function nothing(b: Brain, min: number, max: number): Act {
   let end = 0; const act: Act = { on: false, go: t => { act.on = true; end = t + min + mindOf(b).lvl.int(max + 1 - min); return true; }, tick: t => { if (t > end) act.on = false; }, stop: () => { act.on = false; } }; return act;
@@ -166,14 +174,14 @@ export const never: () => Act = () => ({ on: false, go: () => false, fire: () =>
 
 /** ShufflingList: порядок — случайный, чем больше вес, тем чаще раньше; перемешивает прошлый порядок */
 function shuffler(b: Brain, list: [Act, number][]) {
-  const r = new GameRandom(b.env.taped() ? 0n : BigInt(Math.floor(b.env.random() * 2 ** 48))); let l = list.map(([act, w]) => ({ act, w, k: 0 }));
-  return { all: () => l.map(e => e.act), mix: () => { for (const e of l) e.k = -Math.pow(r.float(), f32(1 / e.w)); l.sort((p, q) => p.k - q.k); } };
+  const r = new GameRandom(b.env.taped() ? 0n : BigInt(Math.floor(b.env.random() * 2 ** 48))); const l = list.map(([act, w]) => ({ act, w, k: 0 })); let acts = list.map(e => e[0]);
+  return { all: () => acts, mix: () => { for (const e of l) e.k = -Math.pow(r.float(), f32(1 / e.w)); l.sort((p, q) => p.k - q.k); acts = l.map(e => e.act); } };
 }
 /** GateBehavior, RunOne: одно из списка — первое, что смогло начаться (all — все, что смогли: TRY_ALL); shuffled — вразнобой; drop — что забыть в конце */
 export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = [], all = false): Act {
-  const l = shuffler(b, list);
+  const l = shuffler(b, list), q = codes(need);
   const act: Act = {
-    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().filter(a => !a.on).find(a => a.go(t) && !all); return true; },
+    on: false, need: q, go: t => { if (!mindOf(b).fits(q)) return false; act.on = true; if (shuffled) l.mix(); l.all().filter(a => !a.on).find(a => a.go(t) && !all); return true; },
     tick: t => { for (const a of l.all()) if (a.on) a.tick(t); if (!l.all().some(a => a.on)) act.stop(t); },
     stop: t => { act.on = false; for (const a of l.all()) if (a.on) a.stop(t); mindOf(b).forget(...drop); },
   };
