@@ -47,3 +47,6 @@ test('смерть игрока: волк прощает и жемчуг про�
     me(c, true); assert.equal(isAngry(c.mobs.brain(w)), !on); assert.equal(pearl(), !on);
   }
 });
+test('разоритель топчет посевы, пока мобам можно ломать мир', () => {
+  for (const on of [true, false]) { const { c } = world({ mob_griefing: on }, [['0,9,0', 'minecraft:farmland[moisture=0]'], ['0,10,0', 'minecraft:wheat[age=3]']]), e = c.mobs.spawn('ravager', .5, 10, .5, 0); void e; c.tick(1); c.tick(1); c.stop(); assert.equal(!!c.world.get('0,10,0'), !on); }
+});
