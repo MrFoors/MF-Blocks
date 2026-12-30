@@ -62,7 +62,7 @@ function memory() {
 
 /** обычная игра len мс: кадры и из чего они; move — что делает игрок в долю пути k */
 const footer = (at: number[]) => { const heap = (performance as any).memory?.usedJSHeapSize;
-  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · светящихся рядом ${lit.litN.value} · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
+  return ['', `${gpuName()} · ядер ${navigator.hardwareConcurrency} · память ${(navigator as any).deviceMemory ?? '?'} ГБ · экран ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · страница ${heap ? Math.round(heap / 1048576) + ' МБ' : '?'}`, `мобов ${mobs.size} · светящихся рядом ${lit.litN.value} · время ${Math.round(dayTime() % 24000)} (0 — утро, 6000 — полдень, 18000 — полночь) · дальность ${dist()} · тени ${gfx.shadow} · листва ${gfx.leaves} · трава ${gfx.deco} · место ${at.slice(0, 3).map(Math.round)}`, memory()]; };
 async function measure(out: string[], name: string, len: number, move?: (k: number) => void, /** над чем сейчас игрок — разложить кадры по местам */ where?: () => string) {
   const sent = meter(), g0 = { ...ground }; try {
   await corePerf(true); /* что ядро накопило до этого — не считать */ prof.clear(); sums.on = new Map(); const made0 = made.n, by0 = { ...made.by }, away0 = jobStats.away, pair0 = pair.ms, read0 = made.read, t0 = performance.now(); let n = 0, ticks = 0, last = await frame(), worst = 0, seen = shown.n; const full0 = shown.full, lag0 = shown.lag, lags0 = shown.lags; const start = last, gaps: number[] = [];
@@ -120,7 +120,7 @@ let stop = false;
 /** ПОЛЁТ, ГДЕ ПО ОЧЕРЕДИ ВЫКЛЮЧЕНО ПО ОДНОМУ. «Полная» разбирает стоящий кадр, а в полёте FPS ниже: убрали две трети отправок — не вырос (Redmi, 2026-12-29). Телефон летает туда и обратно над одним местом, взгляд прежний; обычный полёт повторяется между остальными — видно, сколько прибавил нагрев */
 async function runFlight(/** не полёт, а стоящий кадр: без чего видеокарте легче */ still1 = false) {
   const w = me.w; if (bench.on || roaming || !w) return; bench.on = true; stop = false; const box = $('bench'), out: string[] = [], tail: string[] = [], pr = renderer.getPixelRatio();
-  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 21 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
+  document.body.classList.add('benching'); box.classList.remove('deep'); box.hidden = false; box.onclick = () => { stop = true; }; let step = 0; const TOTAL = still1 ? 20 : 18, HEAD = still1 ? 'Кадр' : 'Полёт';
   const at = [w.x, w.y, w.z, w.yaw, w.pitch], fly = w.flying, a = at[3] * Math.PI / 180, dir = [-Math.sin(a), Math.cos(a)], go = (d: number, turn = 0) => { w.flying = true; w.place(at[0] + dir[0] * d, at[1], at[2] + dir[1] * d); w.yaw = at[3] + turn; w.pitch = at[4]; }, V = 19;
   const say = async (what: string) => { if (stop) throw 0; box.textContent = `${HEAD}: ${Math.min(99, Math.round(step++ / TOTAL * 100))}%\n▶ ${what}\nНе трогай экран, управление отключено. Тап сюда — остановить`; await frame(); await frame(); };
   /** один заход: секунду разогнаться, потом мерить */
@@ -158,7 +158,7 @@ async function weigh(out: string[], leg: (name: string, set?: () => void, off?: 
   await leg('без неба и облаков', ...hide(o => o.name === 'sky' || o.name === 'clouds'));
   await leg('без мобов и частиц', ...hide(o => o.name === 'мобы' || o.name === 'particles')); await all();
   const look = (name: string, off: string) => leg(name, () => relook(off), () => relook());
-  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await look('ещё и без солнца и неба: картинка и перевод цвета', 'hmk'); await look('место точки передают вершины (как до этого)', 'n'); await all();
+  await look('земля: только картинка, без света, дымки и перевода цвета', 'p'); await look('земля: без дымки', 'h'); await look('земля: без света клеток', 'm'); await look('земля: без дымки и света клеток', 'hm'); await look('место точки передают вершины (как до этого)', 'n'); await all();
   await look('растения: без света и дымки', 'w'); await look('растения: без вырезов', 'd'); await all();
   await leg('чёткость вдвое меньше', () => sharp(.5), () => sharp(1));
   await leg('без воды и стекла', ...hide(o => !!land.get(o)?.transparent));
