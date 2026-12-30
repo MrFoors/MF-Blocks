@@ -493,10 +493,10 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const p = g.p.slice(base * 3), dn = dirOf([n.x, n.y, n.z]), D = DIR[dn], ax = D.findIndex(q => q !== 0);
         const edge = liquid || [0, 1, 2, 3].every(i => Math.abs(p[i * 3 + ax] - D[ax] * .5) < 1e-3);
         const u = g.u.slice(base * 2);
-        // gx/gz — как меняется текстура вдоль x/z (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
+        // gx/gy/gz — как меняется текстура вдоль оси (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
         const grad = (ax: number) => { for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ([0, 1, 2].every(k => k === ax ? Math.abs(p[b * 3 + k] - p[a * 3 + k]) > .99 : Math.abs(p[b * 3 + k] - p[a * 3 + k]) < 1e-4)) {
           const d = p[b * 3 + ax] - p[a * 3 + ax], du = (u[b * 2] - u[a * 2]) / d, dv = (u[b * 2 + 1] - u[a * 2 + 1]) / d; return Math.abs(Math.abs(du) + Math.abs(dv) - 1) < 1e-4 ? [du, dv] : null; } return null; };
-        quads.push({ tex: rid(tp), ov, mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2), d: dn, ctm });
+        quads.push({ tex: rid(tp), ov, mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gy: edge && grad(1), gz: edge && grad(2), d: dn, ctm });
       }
     }
   }
