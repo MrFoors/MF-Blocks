@@ -11,6 +11,7 @@ import { JungleTemple } from './jungleTemple.ts';
 import { DesertPyramid, finishPyramid } from './desertPyramid.ts';
 import { mineshaft } from './mineshaft.ts';
 import { stronghold } from './stronghold.ts';
+import { fortress } from './netherFortress.ts';
 import { MANSION, footing, mansion } from './mansion.ts';
 import { monument } from './monument.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
@@ -92,6 +93,8 @@ export const KINDS: Record<string, Kind> = {
   trial_chambers: { step: 3, index: 4, crawl: 'trial_chambers/chamber/end', alias: 'structure/trial_chambers', loot: [...['corridor', 'entrance', 'intersection', 'intersection_barrel', 'reward', 'supply'].map(n => 'chests/trial_chambers/' + n), 'dispensers/trial_chambers/chamber', 'dispensers/trial_chambers/corridor', 'pots/trial_chambers/corridor'],
     build: jigsaw({ start: 'trial_chambers/chamber/end', depth: 20, reach: 116, deep: [-40, -20], pad: 10, dry: true, alias: 'structure/trial_chambers' }), main: p => p[0], zone: 'piece' },
   trail_ruins: { step: 3, index: 3, crawl: 'trail_ruins/tower', loot: ['archaeology/trail_ruins_common', 'archaeology/trail_ruins_rare'], build: jigsaw({ start: 'trail_ruins/tower', depth: 7, reach: 80, drop: -15 }), main: p => p[0] },
+  // мосты на опорах: до моря лавы или до земли, сколько бы ни было
+  fortress: { step: 7, index: 1, loot: ['chests/nether_bridge'], build: fortress, main: p => p[0], zone: 'piece' },
   // жилой, конюшня хоглинов, сокровищница или мост — какой выпадет
   bastion_remnant: { step: 4, index: 18, crawl: 'bastion/starts', loot: ['bridge', 'hoglin_stable', 'other', 'treasure'].map(n => 'chests/bastion_' + n), build: jigsaw({ start: 'bastion/starts', depth: 6, reach: 80, nether: 33 }), main: p => p[0] },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
