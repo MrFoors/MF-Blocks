@@ -303,7 +303,7 @@ export class Core {
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId });
     const near = (e: Mob) => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); };
     const peek = Object.assign((x: number, y: number, z: number) => w.at(x, y, z), { w });
-    this.mobs = new Mobs({ raids: this.raids, world: w,
+    this.mobs = new Mobs({ cram: () => +this.rule('max_entity_cramming'), raids: this.raids, world: w,
       get: peek, get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
       light: (x, y, z) => { const l = this.light.at(x, y, z); return Math.max((l >> 4) - darken(this.day.t, this.sky()), l & 15); }, // ночью небо светит слабее, до 11 (skyDarken)
       fades: () => !!w.endless || this.fading, lit: day, sky: (x, y, z) => this.light.at(x, y, z) >> 4 >= 15, night: () => dark(this.day.t, this.sky()), day: () => hour(this.day.t), rain: () => !!this.sky(), rainAt: (x, y, z) => this.rainsAt(x, y, z), biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),

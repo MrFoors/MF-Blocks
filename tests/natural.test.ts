@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { GROUPS, herd, lodged, roam, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
+import { GROUPS, herd, lodged, may, roam, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
 import { BORN } from '../src/core/entity/spawnRules.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { KIN } from '../src/core/world/gen/items.ts';
@@ -77,4 +77,10 @@ test('замершие за дальностью симуляции — тоже
   const tries = (still: number) => { let n = 0; const env = { dice: new GameRandom(1n), min: 0, live: () => true, folk: () => undefined, get: () => undefined, wall: () => false, far: () => null, top: () => { n++; return 60; } } as unknown as Wild;
     roam(env, { x: 0, z: 0 }, 1, false, full, 5, Array.from({ length: still }, () => ({ type: 'squid' }))); return n; };
   assert.ok(tries(0) > 0); assert.ok(tries(4) > 0); assert.equal(tries(5), 0);
+});
+
+test('подводная крепость: стражи рождаются в воде сами, а дно им не нужно', () => {
+  const w = new World(); for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) { for (let y = 40; y < 60; y++) w.set(`${x},${y},${z}`, 'minecraft:water[level=0]'); w.set(`${x},60,${z}`, 'minecraft:prismarine'); }
+  const env = { get: (x: number, y: number, z: number) => w.at(x, y, z), sea: 63, spot: ([x, y, z]: number[]) => ({ at: (a: number, b: number, c: number) => w.at(x + a, y + b, z + c), y, top: 60, diff: 2, block: 0, sky: 0, raw: 0, biome: 'deep_ocean' }) } as any, d = new GameRandom(1n);
+  assert.ok(may('guardian', env, 8, 50, 8, d)); assert.ok(!may('zombie', env, 8, 50, 8, d), 'зомби на воде не встанет');
 });
