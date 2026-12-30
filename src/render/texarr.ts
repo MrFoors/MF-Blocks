@@ -129,6 +129,10 @@ const patch = (a: Arr) => (s: any) => {
 #endif
   diffuseColor *= tc;`);
 };
+/** бок дёрна: земля и трава одной картинкой, цвет биома — только траве; где красить — прозрачность (mc.ts, overlaid). У остальных сплошных картинок она полная — красится всё, как раньше */
+function bothTints(s: any) {
+  s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor, diffuseColor.a);').replace('diffuseColor.rgb * vColor', 'diffuseColor.rgb * mix(vec3(1.), vColor, diffuseColor.a)');
+}
 /** ДВЕ ГРАНИ СПИНА К СПИНЕ — одной (chunks.ts, stampOf): у травы, папоротника, лианы в игре у каждой плоскости по грани с обеих сторон, и видеокарта считала вершины обеих, а рисовала одну. Смотрим сзади — нормаль и картинка поворачиваются
  *  к глазу, точь-в-точь как у второй грани; 16 в координате картинки — «сзади зеркально». Знак один у всех четырёх вершин: грань плоская */
 function bothSides(s: any) {
@@ -153,7 +157,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: two ? THREE.DoubleSide : src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
+    m.onBeforeCompile = (s, r) => { patch(a)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') { thinDeco(s); if (two) bothSides(s); } litPatch(s, r, kind !== 'deco'); litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush', src.transparent); if (!alpha) bothTints(s); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.live = a.live; m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');

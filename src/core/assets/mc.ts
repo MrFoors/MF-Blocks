@@ -340,6 +340,20 @@ function material(t, tint, two = true, kind: Tint | null = null) { // kind — �
   }), { userData: { kind } }));
   return mats.get(k);
 }
+/** НАКЛАДКА В САМОЙ ГРАНИ. Бок дёрна в игре — две грани в одном месте: земля и крашеная трава поверх. Собираем их картинки в одну, а в прозрачность кладём, где красить цветом биома: 255 — трава, 0 — земля (texarr.ts, bothTints).
+ *  В густом бамбуке накладки были 7–9 % всех граней кадра (замер 2026-12-30). Только для сборки земли: у самой модели (parts) остаются две */
+const laid = new Map<string, any>();
+function overlaid(a: any, b: any) {
+  const k = a.uuid + b.uuid; let m = laid.get(k); if (m) return m; const A = a.map.image, B = b.map.image, data = new Uint8Array(A.data);
+  for (let i = 0; i < data.length; i += 4) { const on = B.data[i + 3] > 127; if (on) for (let c = 0; c < 3; c++) data[i + c] = B.data[i + c]; data[i + 3] = on ? 255 : 0; }
+  const t = new THREE.DataTexture(data, A.width, A.height); t.userData = { ...a.map.userData, alpha: 0 };
+  laid.set(k, m = Object.assign(new THREE.MeshLambertMaterial({ map: t, color: b.color }), { userData: { kind: b.userData.kind } })); return m;
+}
+function lay(quads: any[]): any[] {
+  const out: any[] = [], same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
+  for (const q of quads) { const m = q.mat, im = m?.map?.image, i = q.di < 0 || q.ctm || q.ov || !(m?.alphaTest > 0) || !im?.data || m.map.userData.anim ? -1 : out.findIndex(o => { const n = o.mat, jm = n?.map?.image; return o.di === q.di && !o.ctm && !o.ov && !n.alphaTest && !n.transparent && !n.userData.kind && n.color.getHex() === 0xffffff && !n.map.userData.anim && jm?.data && jm.width === im.width && jm.height === im.height && im.width === im.height && same(o.p, q.p) && same(o.u, q.u); });
+    if (i < 0) out.push(q); else out[i] = { ...out[i], mat: overlaid(out[i].mat, m) }; } return out;
+}
 // цвета красителей игры (DyeColor) — для полотна флага
 const DYE = { white: 0xf9fffe, orange: 0xf9801d, magenta: 0xc74ebd, light_blue: 0x3ab3da, yellow: 0xfed83d, lime: 0x80c71f, pink: 0xf38baa, gray: 0x474f52, light_gray: 0x9d9d97, cyan: 0x169c9c, purple: 0x8932b8, blue: 0x3c44aa, brown: 0x835432, green: 0x5e7c16, red: 0xb02e26, black: 0x1d1d21 };
 function tint(n, props?: Record<string, string>) {
@@ -515,7 +529,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
   // Глухой — у каждой стороны есть сплошная грань; что нарисовано поверх неё, не важно. Раньше дырявая картинка на любой грани делала блок сквозным, и дёрн (у него на боках — трава поверх земли) не закрывал землю под собой:
   // каждая десятая грань кадра была спрятана внутри земли (замер 2026-12-30)
   const wall = (d: number) => quads.some(q => q.di === d && !q.mat.transparent && !q.mat.alphaTest && whole(q));
-  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && [0, 1, 2, 3, 4, 5].every(wall) };
+  return { particle, ptint, parts, full, boxes, quads: cube ? lay(quads) : quads, cube, liquid, opaque: full && [0, 1, 2, 3, 4, 5].every(wall) };
 }
 
 function test(when, props) {
