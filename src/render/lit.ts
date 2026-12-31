@@ -30,7 +30,7 @@ const RING = 32, fade = new Uint8Array(RING * RING * 4).fill(255), fades = lit.l
 export function appear(x: number, z: number) { const i = (z & RING - 1) * RING + (x & RING - 1); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
 /** за сколько проступает */ export const pace = { ms: 1800 };
 function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / pace.ms); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
-/** что успеть в картинку света до этого же кадра (lightGrid.ts) */ export const early: (() => void)[] = [];
+/** что сделать перед самым кадром, когда камера уже на месте: свет сломанного блока (lightGrid.ts), небо (sky.ts) */ export const early: (() => void)[] = [];
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { for (const f of early) f(); fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
 /** свет таблицей для того, что красит процессор (частицы): небо и блоки 0…15 → множитель цвета в линейном */
