@@ -60,8 +60,8 @@ const free = () => lines.reduce<Line | null>((b, l) => l.dead || l.jobs.size > 1
 /** есть ли кому отдать прямо сейчас */ export const idle = () => !!free();
 export const canSend = (k: number) => !pageOnly.on && !own.has(k) && lines.some(l => !l.dead);
 /** отдать клетки куска потоку; false — все заняты, спросить в другом кадре */
-export function send(w: World, k: number, cells: number[], s: Src, cutY: number, bare: Job['bare'], solid: number) {
-  const l = free(); if (!l) return false; const t0 = performance.now(); learn(s); const job = snap(w, k, cells, cutY, bare, solid); l.jobs.set(job.id, k); flying.set(k, { id: job.id, left: new Set(cells), line: l, t: t0 }); l.port.postMessage({ more: more(l, s), job }, [job.buf.buffer as ArrayBuffer]);
+export function send(w: World, k: number, all: number[], s: Src, cutY: number, bare: Job['bare'], solid: number, /** эти — без граней (chunks.ts, deepOf) */ deep: Set<number> | null = null) {
+  const l = free(); if (!l) return false; const t0 = performance.now(); learn(s); const cells = deep ? all.filter(q => !deep.has(q)) : all, job = snap(w, k, all, cutY, bare, solid); if (deep) { job.cells = cells; job.deep = [...deep]; } l.jobs.set(job.id, k); flying.set(k, { id: job.id, left: new Set(all), line: l, t: t0 }); l.port.postMessage({ more: more(l, s), job }, [job.buf.buffer as ArrayBuffer]);
   wait ??= setInterval(() => { const t = performance.now(); for (const f of flying.values()) if (t - f.t > 15000) { fail(f.line, 'сборка: поток молчит'); break; } if (!flying.size) { clearInterval(wait); wait = undefined; } }, 5000);
   jobStats.ms += performance.now() - t0; return true;
 }

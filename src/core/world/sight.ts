@@ -43,6 +43,8 @@ export class Sight {
   private at(x: number, y: number, z: number) { return ((y - this.y0) * this.nz + z - this.z0) * this.nx + x - this.x0; }
   set(x: number, y: number, z: number, links: number) { const i = this.at(x, y, z); if (this.m[i] !== links) { this.m[i] = links; this.eye = -1; } }
   sees(x: number, y: number, z: number) { return this.from[this.at(x, y, z)] !== 0; }
+  /** видна она или хоть одна из шести рядом (клетка не у края сетки) */
+  nears(x: number, y: number, z: number) { const { from, nx } = this, L = nx * this.nz, i = this.at(x, y, z); return (from[i] | from[i - 1] | from[i + 1] | from[i - nx] | from[i + nx] | from[i - L] | from[i + L]) !== 0; }
   /** видна ли хоть одна клетка коробки (числа — клетками, включительно); за краем сетки пусто — видно */
   seesBox(a: number[], b: number[]) {
     const { x0, y0, z0, nx, ny, nz } = this;

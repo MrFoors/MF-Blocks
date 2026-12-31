@@ -1,7 +1,7 @@
 // Сборка куска в потоке (render/meshPort.ts) даёт те же вершины, что на странице: снимок с краем соседей, числа вместо материалов, склейка и обратно в клетки
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mesher, U0, U1, type Env, type Info } from '../src/render/mesh.ts';
+import { mesher, seeOf, U0, U1, type Env, type Info } from '../src/render/mesh.ts';
 import { onDone, openLines, send, closeLines, cancel } from '../src/render/meshJobs.ts';
 import { serveMesh } from '../src/render/meshPort.ts';
 import { World, ck } from '../src/core/world/world.ts';
@@ -22,10 +22,12 @@ test('поток собирает то же, что страница', async t =
   const tabs = { T, O: b(0, 1, 1, 0, 0, 0), Hd: b(0, 1, 1, 0, 0, 0), C: b(0, 1, 1, 1, 0, 0), Lv: b(0, 0, 0, 0, 0, 1), Oc: b(0, 1, 1, 0, 0, 0), Ft: b(0, 0, 0, 1, 0, 1) /* 5 — ещё и листва в воде */, Fa: b(0, 0, 0, 8, 0, 8), Lq: b(0, 0, 0, 1, 0, 0), Sd: b(0, 1, 1, 0, 0, 1), Ov: b(0, 0, 0, 0, 0, 0), By: b(0, 1, 1, 0, 1, 1), Lk: [0, 1, 2, 3, 4, 5], Bk: b(0, 0, 0, 0, 0, 0) };
   const env: Env = { ...tabs, idAt: (x, y, z) => w.idAt(x, y, z), min: w.min, cutY: 999, leaves: 'off', rgb: (k, x, y, z) => { const v = blendColor(k, (a, c, d) => w.biomeAt(a, c, d), x, y, z); return [0, 0, 0, v >> 16, v >> 8 & 255, v & 255]; }, info, stamp, lushOf: () => null, water: T[3], fall: () => false, bare: (x, y, z) => x === 5 && y === 0 && z === 5 ? 1e6 : 0 };
   port = openLines(1)[0]; serveMesh(port); const cells: number[] = []; for (let c = -2; c < 2; c++) for (let q = 0; q < 16; q++) cells.push(c * 16 + q);
-  const ask = () => { const p = new Promise<Map<number, any> | null>(ok => onDone((_, c, _left, s) => { stale = s; ok(c); })); assert.ok(send(w, ck(0, 0), cells, { ...tabs, fall: b(0, 0, 0, 0, 0, 0), water: 3, leaves: 'off', info, stamp, lush: m => m }, 999, [[5, 0, 5, 1e6]], stone)); return p; };
+  const ask = (deep: Set<number> | null = null) => { const p = new Promise<Map<number, any> | null>(ok => onDone((_, c, _left, s) => { stale = s; ok(c); })); assert.ok(send(w, ck(0, 0), cells, { ...tabs, fall: b(0, 0, 0, 0, 0, 0), water: 3, leaves: 'off', info, stamp, lush: m => m }, 999, [[5, 0, 5, 1e6]], stone, deep)); return p; };
   const make = mesher(env), same = (got: Map<number, any>) => { let v = 0; for (const q of got.keys()) { const a = make({ ...w.chunks.get(ck(0, 0))!, x: 0, z: 0 }, q)!, s = got.get(q); assert.equal(s.see, a.see); assert.deepEqual([...s.inst], [...a.inst]);
     for (const [x, y] of [[a.groups, s.groups], [a.deco, s.deco]]) { assert.equal(x.size, y.size); for (const [m, g] of x) { v += g.v; for (const f of ['p', 'u', 'c', 'n', 'd']) assert.ok(Buffer.compare(bytes(y.get(m)[f]), bytes((g as any)[f])) === 0, `${q} ${m.n} ${f}`); } } } return v; };
   const first = (await ask())!; assert.equal(first.size, cells.length); assert.ok(same(first) > 10000);
+  // глубокие клетки: граней нет, а сквозь что видно — то же, что у собранной
+  const deep = new Set(cells.filter(q => q < 0)), part = (await ask(deep))!; assert.equal(part.size, cells.length); for (const [q, s] of part) { assert.equal(!!s.deep, deep.has(q)); assert.equal(s.see, first.get(q).see, 'клетка ' + q); assert.equal(s.see, seeOf(w.chunks.get(ck(0, 0))!.layers, q, tabs.Hd)); if (s.deep) assert.equal(s.groups.size + s.deco.size + s.inst.size, 0); }
   // клетку изменили, пока поток считал, — её ответ не берём; второй снимок лежит в вернувшейся памяти
   w.setId(3, 3, 3, w.idAt(3, 3, 3) ? 0 : 1); const wait = ask(); cancel(ck(0, 0), false, [0]); const next = (await wait)!; assert.deepEqual(stale, [0]); next.delete(0); assert.equal(next.size, cells.length - 1); same(next);
   // восточного соседа и угла ещё нет: край считается закрытым (стен до дна нет), цвет у края — как у своего ближнего блока

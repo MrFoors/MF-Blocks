@@ -102,20 +102,23 @@ const V = new THREE.Vector3();
 
 /** клетки куска — на карту; clear — остальные в его столбцах пустые. Каждая пишется один раз, сразу верной: тогда видно, что карта прежняя, и искать видимое заново не нужно (Sight.look) */
 let col = new Uint16Array(0);
-function column(x: number, z: number, cells: number[], cache: { get(c: number): { see: number } | undefined } | undefined, clear: boolean) {
-  const X = x * 4, Z = z * 4, y0 = a![1], n = (b[1] - y0 + 1) * 16; if (clear) { if (col.length < n) col = new Uint16Array(n); col.fill(OPEN, 0, n); }
+function column(x: number, z: number, cells: number[], cache: { get(c: number): { see: number } | undefined } | undefined, clear: boolean, /** ниже этой высоты (в клетках) — глухо */ shut = -Infinity) {
+  const X = x * 4, Z = z * 4, y0 = a![1], n = (b[1] - y0 + 1) * 16; if (clear) { if (col.length < n) col = new Uint16Array(n); col.fill(OPEN, 0, n); if (shut > y0) col.fill(0, 0, Math.min(n, (shut - y0) * 16)); }
   for (const c of cells) { const see = cache?.get(c)?.see ?? OPEN; if (clear) col[c - y0 * 16] = see; else sight.set(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3), see); }
   if (clear) for (let i = 0; i < n; i++) sight.set(X + (i & 3), y0 + (i >> 4), Z + (i >> 2 & 3), col[i]);
 }
 /** карта клеток: новые и ушедшие куски; вышли за границы — вся заново. false — мир слишком велик */
 function fill() {
-  const put = (k: number, clear: boolean) => { column(...ckXZ(k) as [number, number], views.get(k)?.cells ?? [], slabCache.get(k), clear); };
+  const put = (k: number, clear: boolean) => { if (views.has(k)) column(...ckXZ(k) as [number, number], views.get(k)!.cells, slabCache.get(k), clear); else hollow(k); };
+  /** НЕТ КУСКА — НЕТ И ОКНА В ПЕЩЕРЫ. На карте пустое место было прозрачным до самого дна, и сквозь него «виднелись» все пещеры, что выходят к его краю: их и собирали, и рисовали, пока не приходила земля (догадка пользователя 2026-12-31). Ниже самого низкого места у соседей считаем его глухим */
+  const hollow = (k: number) => { const [x, z] = ckXZ(k); let t = Infinity; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (views.has(ck(x + dx, z + dz))) for (let i = 4; i < 64; i += 14) t = Math.min(t, world.top((x + dx) * 64 + (dx ? dx > 0 ? 0 : 63 : i), (z + dz) * 64 + (dz ? dz > 0 ? 0 : 63 : i))); if (t < Infinity) column(x, z, [], undefined, true, Math.floor(t / SLAB) - 1); };
+  const around = (k: number) => { const [x, z] = ckXZ(k); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = ck(x + dx, z + dz); if (!views.has(n) && fits(n)) hollow(n); } };
   const fits = (k: number) => { const [x, z] = ckXZ(k), v = views.get(k); return x * 4 > a![0] && x * 4 + 3 < b[0] && z * 4 > a![2] && z * 4 + 3 < b[2] && (!v || !v.cells.length || Math.floor(v.cells[0] / 16) > a![1] && Math.floor(v.cells[v.cells.length - 1] / 16) < b[1]); };
-  if (a && [...fresh].every(k => !views.has(k) || fits(k))) { for (const k of fresh) if (fits(k)) put(k, true); fresh.clear(); return true; }
+  if (a && [...fresh].every(k => !views.has(k) || fits(k))) { for (const k of fresh) if (fits(k)) put(k, true); for (const k of fresh) around(k); fresh.clear(); return true; }
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const v of views.values()) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); if (v.cells.length) { y0 = Math.min(y0, Math.floor(v.cells[0] / 16)); y1 = Math.max(y1, Math.floor(v.cells[v.cells.length - 1] / 16)); } }
   if (x0 > x1 || y0 > y1) { a = null; return false; } a = [x0 * 4 - 5, y0 - 1, z0 * 4 - 5]; b = [x1 * 4 + 8, y1 + 2, z1 * 4 + 8]; if (!sight.size(a, b)) { a = null; return false; }
-  for (const k of views.keys()) put(k, false); fresh.clear(); return true;
+  for (const k of views.keys()) put(k, false); for (const k of views.keys()) around(k); fresh.clear(); return true;
 }
 /** в этой сетке видно то же, что и было: порядок граней прежний, отправлять нечего */
 function same(m: THREE.Mesh, on: Uint8Array | null) { const p = m.userData.part as Part, was = p.on; if (m.userData.raw || !on !== !was) return false; if (on) for (const c of p.s) if (on[c] !== was![c]) return false; p.on = on; return true; }
@@ -169,6 +172,8 @@ export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 let blind = true; // что видно — неизвестно: рисуем всё
 /** ни одной из этих клеток куска не видно */
 export function unseen(k: number, cells: Iterable<number>) { if (blind || cullOff.on) return false; const [x, z] = ckXZ(k); for (const q of cells) { const c = [x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)]; if (sight.seesBox(c, c)) return false; } return true; }
+/** какие из этих клеток куска видны или нужны и так (keep); нет таких или куска на карте ещё нет — null */
+export function showing(k: number, cells: Iterable<number>, keep: (q: number) => boolean, /** и те, что рядом с видимыми: покажутся первыми */ wide = false): Set<number> | null { if (!blind && !views.has(k)) return null; const [x, z] = ckXZ(k); let out: Set<number> | null = null; for (const q of cells) if (blind || cullOff.on || sight[wide ? 'nears' : 'sees'](x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)) || keep(q)) (out ??= new Set()).add(q); return out; }
 const boxSeen = (x: number, y: number, z: number, r: number, h: number) => sight.seesBox([Math.floor((x - r) / 16), Math.floor((y - .5) / SLAB), Math.floor((z - r) / 16)], [Math.floor((x + r) / 16), Math.floor((y + h + .5) / SLAB), Math.floor((z + r) / 16)]);
 const MB = new THREE.Box3(), MV = new THREE.Vector3(), sunOn = () => sun.castShadow;
 const ONES = Uint8Array.from({ length: 128 }, (_, i) => { let n = 0; for (; i; i &= i - 1) n++; return n; });
