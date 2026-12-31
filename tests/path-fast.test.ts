@@ -7,7 +7,7 @@ let seed = 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647,
 const line = (p: any) => JSON.stringify([p.ok, p.target, p.nodes.map((n: any) => [n.x, n.y, n.z, n.type, n.malus, n.g, n.walked, n.f])]);
 test('поиск пути на Rust — тот же путь', () => {
   let n = 0, ok = 0, took = 0; const far: Record<string, number> = {}; for (let q = 0; q < 12; q++) {
-    const w = new World(), R = 26, spots = [[0, 0, 0], [128, 0, 0], [0, 0, -128], [-1024, 0, 1024]].map(p => [p[0], int(3) * 8 - 8, p[2]]); w.min = q % 3 ? -64 : -8; const put = (p: number[], x: number, y: number, z: number, s: string) => w.setId(p[0] + x, p[1] + y, p[2] + z, w.id(s));
+    const w = new World().keep(), R = 26, spots = [[0, 0, 0], [128, 0, 0], [0, 0, -128], [-1024, 0, 1024]].map(p => [p[0], int(3) * 8 - 8, p[2]]); w.min = q % 3 ? -64 : -8; const put = (p: number[], x: number, y: number, z: number, s: string) => w.setId(p[0] + x, p[1] + y, p[2] + z, w.id(s));
     for (const p of spots) { const fill = rnd() < .4 ? .02 : .03 + rnd() * .2, flat = rnd() < .4, pond = rnd() < .3; for (let x = -R; x < R; x++) for (let z = -R; z < R; z++) { const top = flat ? 2 : int(3); for (let y = 0; y <= top; y++) put(p, x, y, z, BLOCKS[int(flat ? 4 : 5)]); for (let y = top + 1; y < 8; y++) if (rnd() < fill) put(p, x, y, z, BLOCKS[int(BLOCKS.length)]); else if (pond && y < 7) put(p, x, y, z, BLOCKS[4]); } }
     const get = Object.assign((x: number, y: number, z: number) => w.at(x, y, z), { w });
     for (let i = 0; i < 160; i++) { const p = spots[int(4)]; if (i % 5 === 0) for (let k = 0; k < 5; k++) put(p, int(20) - 10, 1 + int(6), int(20) - 10, rnd() < .4 ? '' : BLOCKS[int(BLOCKS.length)]);
@@ -20,7 +20,7 @@ test('поиск пути на Rust — тот же путь', () => {
   assert.ok(ok > n / 20, `дошёл ${ok} из ${n}`); for (const k of ['walk', 'amphi', 'fly', 'swim']) assert.ok(far[k] > 100, `${k}: путей ${far[k]}`); assert.ok(took > n / 3, `модуль взялся ${took} раз из ${n}`);
 });
 test('видит ли моб цель на Rust — тот же ответ', () => {
-  let yes = 0, n = 0; usePath(true); for (let q = 0; q < 8; q++) { const w = new World(), fill = [.004, .02, .06, .15][q % 4]; w.min = q % 2 ? -4 : -64;
+  let yes = 0, n = 0; usePath(true); for (let q = 0; q < 8; q++) { const w = new World().keep(), fill = [.004, .02, .06, .15][q % 4]; w.min = q % 2 ? -4 : -64;
     for (const X of [0, 128]) for (let x = -20; x < 20; x++) for (let z = -20; z < 20; z++) for (let y = -4; y < 12; y++) if (rnd() < (y < 0 ? .7 : fill)) w.setId(X + x, y, z, w.id(BLOCKS[int(BLOCKS.length)]));
     const get = Object.assign((x: number, y: number, z: number) => w.at(x, y, z), { w }); // концы бывают ровно на гранях, а луч — вдоль оси
     for (let i = 0; i < 4000; i++) { const X = int(2) * 128, c = () => rnd() < .2 ? int(30) - 15 : rnd() < .2 ? int(30) - 14.5 : rnd() * 38 - 19, a = [X + c(), rnd() * 14 - 3, c()], b = rnd() < .1 ? [a[0], a[1] - rnd() * 9, a[2]] : [X + c(), rnd() < .2 ? a[1] : rnd() * 14 - 3, rnd() < .1 ? a[2] : c()]; if (i % 9 === 0) w.setId(X + int(30) - 15, int(8), int(30) - 15, rnd() < .5 ? 0 : w.id(BLOCKS[int(BLOCKS.length)]));

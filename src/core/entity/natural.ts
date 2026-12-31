@@ -7,6 +7,7 @@ import { FLAG, info } from '../world/game.ts';
 import { KIN, SOIL } from '../world/gen/items.ts';
 import { burns, sour } from '../world/bed.ts';
 import { GameRandom } from '../random.ts';
+import { fastRoam, type Ground } from './spawnFast.ts';
 import { HOSTILE, SWIMS, allowed, bright, canopy, dark, likes, type Dice, type Spot } from './spawnRules.ts';
 
 /** кто живёт в биоме: группа → [вид, вес, от, до]; chance — часто ли у нового чанка стада; cost — в Незере: насколько тесно [заряд, предел] */
@@ -28,7 +29,7 @@ export type Pack = { n: number, first?: unknown, gang?: { baby?: boolean, camel?
 export type Wild = {
   get: Get, /** то же номером состояния: правила опоры считаются по одному разу на вид и состояние */ ids?: { at: (x: number, y: number, z: number) => number, pal: string[] }, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
   /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,
-  /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice };
+  /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice, /** память мира — перебор мест считает модуль на Rust (far — расстояние до того же hero, dice — тот же lot) */ ground?: Ground };
 
 const nm = (s: string | null | undefined) => (s ?? 'air').replace(/^minecraft:/, '').replace(/\[.*/, ''), flags = (s: string | null | undefined) => s ? info(s)?.flags ?? 0 : 0;
 const wet = (s: string | null | undefined) => fluidOf(s ?? undefined)?.t === 'water', pure = (s: string | null | undefined) => nm(s) === 'water';
@@ -95,19 +96,26 @@ const pick = (l: Entry[] | undefined, r: Dice): Entry | null => { if (!l?.length
 const count = (e: Entry, r: Dice) => e[2] === e[3] ? e[2] : e[2] + r.int(e[3] - e[2] + 1);
 
 /** spawnCategoryForPosition: от клетки start — до трёх стай рядом; test — не тесно ли (Незер), done — появился */
+/** место для моба стаи: кого и можно ли здесь. g: 2 — новое место, 1 — новая стая. Ответ: 1 — стаю бросить, 2 — место бросить, иначе размер стаи << 2 (0 — прежний). Перебор мест — spread и spawn.rs */
+function prober(group: string, w: Wild, test?: (type: string, x: number, y: number, z: number) => boolean, done?: (type: string, x: number, y: number, z: number) => void) {
+  const r = w.dice; let all = 0, who: Entry | null = null, /** чей список: в том же биоме искать вид незачем */ from: Entry[] | undefined, pack: Pack = { n: 0 };
+  return (g: number, x: number, y: number, z: number, far: number): number => {
+    const here = w.folk(x, y, z)?.by[group]; let max = 0; if (g & 2) all = 0;
+    if (g & 1) { pack = { n: 0 }; if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) return 1; who = pick(here, r); from = here; if (!who) return 1; max = count(who, r) << 2; }
+    const type = who![0], lim = reachOf(type) ** 2, at = [x + .5, y, z + .5]; if (far > lim && !/^(pillager|shulker)$/.test(type) || here !== from && !here?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) return max; // тот же вид бывает и здесь
+    if (!rests(type, w, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) return max;
+    const yaw = f32(r.float() * 360); if (far > lim && !stays(type) || !likes(type, w.spot([x, y, z])) || obstructed(type, w, at)) return max;
+    const lone = w.make(type, at, yaw, pack); pack.n++; all++; done?.(type, x, y, z); return all >= crowdMax(type) ? 2 : lone ? 1 : max;
+  };
+}
 export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (type: string, x: number, y: number, z: number) => boolean, done?: (type: string, x: number, y: number, z: number) => void) {
-  const r = w.dice; if (w.wall ? w.wall(sx, y, sz) : flags(w.get(sx, y, sz)) & FLAG.conductor) return; let all = 0;
+  const r = w.dice; if (w.wall ? w.wall(sx, y, sz) : flags(w.get(sx, y, sz)) & FLAG.conductor) return; const probe = prober(group, w, test, done); let fresh = 3;
   for (let g = 0; g < 3; g++) {
-    let x = sx, z = sz, who: Entry | null = null, /** чей список: в том же биоме искать вид незачем */ from: Entry[] | undefined, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
+    let x = sx, z = sz, max = Math.ceil(f32(r.float() * 4)); fresh |= 1;
     for (let i = 0; i < max; i++) {
       x += r.int(6) - r.int(6); z += r.int(6) - r.int(6); const far = w.far(x + .5, y, z + .5); if (far === null || far <= 576) continue;
       if (w.home && (w.home[0] - x) ** 2 + (w.home[1] + .5 - y) ** 2 + (w.home[2] - z) ** 2 < 576 || (x >> 4 !== sx >> 4 || z >> 4 !== sz >> 4) && !w.live(x >> 4, z >> 4)) continue;
-      const here = w.folk(x, y, z)?.by[group];
-      if (!who) { if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) break; who = pick(here, r); from = here; if (!who) break; max = count(who, r); }
-      const type = who[0], lim = reachOf(type) ** 2, at = [x + .5, y, z + .5]; if (far > lim && !/^(pillager|shulker)$/.test(type) || here !== from && !here?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
-      if (!rests(type, w, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) continue;
-      const yaw = f32(r.float() * 360); if (far > lim && !stays(type) || !likes(type, w.spot([x, y, z])) || obstructed(type, w, at)) continue;
-      const lone = w.make(type, at, yaw, pack); pack.n++; all++; done?.(type, x, y, z); if (all >= crowdMax(type)) return; if (lone) break;
+      const q = probe(fresh, x, y, z, far); fresh = 0; if (q === 2) return; if (q === 1) break; if (q) max = q >> 2;
     }
   }
 }
@@ -142,14 +150,15 @@ let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (б
 /** виды, которым где-нибудь (в Незере) бывает тесно по цене: остальных о биоме не спрашиваем */ let pricey = new Set<string>(), pricedAt = -1; const dear = () => { if (pricedAt !== BIOMES.size) { pricedAt = BIOMES.size; pricey = new Set([...BIOMES.values()].flatMap(b => Object.keys(b.mobs?.cost ?? {}))); } return pricey; };
 /** чанки вокруг игрока, парами */ const LIST = new Int32Array(2 * 17 * 17);
 /** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
-export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8, /** кто замер за дальностью симуляции: в счёт идут и они (createState), но по полному пределу — иначе за краем копились бы без конца */ still: { type: string }[] = []) {
+export function roam(w: Wild, hero: { x: number, y: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8, /** кто замер за дальностью симуляции: в счёт идут и они (createState), но по полному пределу — иначе за краем копились бы без конца */ still: { type: string }[] = []) {
   const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
   const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = dear().has(type) && w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
   for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
   const share = Math.min(1, ((range * 2 + 1) / 17) ** 2), caps = GROUPS.map(([g, max, d]): [string, number, number] => [g, Math.ceil(max * share), d]), now = caps.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max && (!still.length || (all[g] ?? 0) + still.filter(e => KIN[e.type] === g).length < GROUPS.find(q => q[0] === g)![1])); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
+  const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
+  if (w.ground) { const probes = now.map(([g]) => prober(g, w, test, add)); if (fastRoam(w.ground, hero, range, w.min, w.home, w.live, w.top, now.length, i => now[i][1] - (near[now[i][0]] ?? 0), (k, x, y, z, far) => probes[k >> 2](k & 3, x, y, z, far))) return; } // модуль spawn.rs; не взялся — дальше прежний код
   const hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; let len = 0; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) { LIST[len++] = cx; LIST[len++] = cz; } len >>= 1;
   for (let i = len; i > 1; i--) { const a = i * 2 - 2, b = r.int(i) * 2, x = LIST[a], z = LIST[a + 1]; LIST[a] = LIST[b]; LIST[a + 1] = LIST[b + 1]; LIST[b] = x; LIST[b + 1] = z; } // Util.shuffle
-  const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
   for (let i = 0; i < len; i++) for (const [g, max] of now) {
     if (near[g]! >= max) continue; const x = LIST[i * 2] * 16 + r.int(16), z = LIST[i * 2 + 1] * 16 + r.int(16), y = w.min + r.int(w.top(x, z) + 1 - w.min + 1); if (y >= w.min + 1 && !(w.wall?.(x, y, z))) spread(g, w, [x, y, z], test, add); // в стене — сразу мимо: таких почти все
   }
