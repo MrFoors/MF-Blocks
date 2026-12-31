@@ -38,8 +38,8 @@ const fresh = (size: number, cap: number): Arr => { const data = new Uint8Array(
  *  Номер слоя с ANIM и дальше — слой в нём */
 const ANIM = 3584, /** мест под анимации в одном массиве: их номера слоёв — в uniform вершинного шейдера */ SEATS = 128; const all = () => [...arrs.values()].flatMap(a => [a, a.an!]);
 function arrOf(size: number) {
-  let a = arrs.get(size); if (!a) { a = fresh(size, Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0))); a.an = fresh(size, Math.max(4, Math.min(512, (1 << 19) / (size * size * 4) | 0))); arrs.set(size, a); } // с запасом: расти дорого (born)
-  return a;
+  /** запас — и картинкам, и кадрам анимаций: в пути через пять биомов набралось 298 и 315 штук 16×16; крупнее — меньше, но не меньше восьми */ const cap = Math.max(8, Math.min(512, (1 << 19) / (size * size * 4) | 0));
+  let a = arrs.get(size); if (!a) { a = fresh(size, cap); a.an = fresh(size, cap); arrs.set(size, a); } return a;
 }
 /** картинка крупнее в k раз, точка в точку */
 function enlarge(d: Uint8Array, w: number, k: number) { const W = w * k, s = new Uint32Array(d.buffer, d.byteOffset, w * w), o = new Uint32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) o[y * W + x] = s[(y / k | 0) * w + (x / k | 0)]; return new Uint8Array(o.buffer); }
