@@ -13,7 +13,7 @@ export const lit = {
   /** картинка света, единица на её размер в клетках (в каждой точке делить незачем), середина окна и сколько от неё верно */
   litT: { value: none as THREE.Data3DTexture }, litInv: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
-  /** за окном: столбцы мира 512×512 по кругу — где кончается открытое небо, какой свет под навесом и до какой глубины, сколько воды над дном (litCols.ts); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
+  /** за окном: столбцы мира 512×512 (дальность больше 12 чанков — 1024×1024) по кругу — где кончается открытое небо, какой свет под навесом и до какой глубины, сколько воды над дном (litCols.ts); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** как из места на экране получить луч взгляда: x · [0] + y · [1] + [2] (eyes) */ litRay: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
   /** ЗЕМЛЯ (litCheap). litTile — готовый цвет света: восемь плиток 16×16, по одной на сторону блока; litSide — на каждую сторону: от камеры до клетки, куда смотрит грань, в долях картинки света, w — где её плитка; litRel — середина окна света от камеры; litAo — как затеняются углы: a + b·x + c·x² */
@@ -25,9 +25,9 @@ export const lit = {
 /** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
 export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 };
 const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataTexture(map, 16, 16); colors.minFilter = colors.magFilter = THREE.LinearFilter; let was = '';
-/** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
-const fade = new Uint8Array(256).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, 8, 8), born = new Map<number, number>(); fades.needsUpdate = true;
-export function appear(x: number, z: number) { const i = (z & 7) * 8 + (x & 7); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
+/** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 32×32 по кругу. Было 8×8, и при дальности больше 12 чанков у двух кусков оказывалась одна точка: приходил дальний — мигал давно готовый (заметил пользователь 2026-12-31) */
+const RING = 32, fade = new Uint8Array(RING * RING * 4).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, RING, RING), born = new Map<number, number>(); fades.needsUpdate = true;
+export function appear(x: number, z: number) { const i = (z & RING - 1) * RING + (x & RING - 1); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
 /** за сколько проступает */ export const pace = { ms: 1800 };
 function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / pace.ms); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** что успеть в картинку света до этого же кадра (lightGrid.ts) */ export const early: (() => void)[] = [];
@@ -66,7 +66,7 @@ function sides(s: THREE.Object3D) {
 }
 const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew, litSoft;\n`;
 /** свет неба по столбцу в клетке lq: lw */
-const COLUMN = (at: string) => `ivec3 lq = ${at}; uvec4 lh = texelFetch(litCol, lq.xz & 511, 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);`;
+const COLUMN = (at: string) => `ivec3 lq = ${at}; uvec4 lh = texelFetch(litCol, lq.xz & (textureSize(litCol, 0).x - 1), 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
  *  Они первыми: пока считается цикл, в запасе держим мало чисел. Если их много, видеокарта Mali ведёт вдвое меньше точек сразу (больше 32 регистров) — так и было до 2026-12-30 */
 const LIGHT = (corners: boolean, src = true) => `
@@ -81,7 +81,7 @@ const LIGHT = (corners: boolean, src = true) => `
 const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)', from = 'vLit.xyz - cameraPosition', when = 'litOn > 0. && vLitH < .5') => `
   vec4 haze = vec4(fogColor, ${thick});
   if (${when}) { highp vec3 fd = ${from}; if (fd.y > 0.) { float fh = length(fd.xz); if (fd.y * 32. > fh) haze.rgb = mix(litSky, fogColor, min((16. + 15.504 * fh / fd.y) / litEnd, 1.)); } /* ниже горизонта — просто дымка */
-    if (litNew > 0.) { highp vec2 fp = ${at}; float ft = texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r;
+    if (litNew > 0.) { highp vec2 fp = ${at}; float ft = texelFetch(litFade, (ivec2(fp) >> 6) & ${RING - 1}, 0).r;
     if (ft < 1.) { float far = distance(floor(fp / 16.) * 16. + 8., cameraPosition.xz) - distance(floor(fp / 64.) * 64. + 32., cameraPosition.xz); // −34…34: ближний участок — первым
       float fk = clamp((ft * 1.8 - clamp(far / 68. + .5, 0., 1.) * 1.05) / .75, 0., 1.); haze.a = 1. - (1. - haze.a) * fk * fk * fk * (fk * (fk * 6. - 15.) + 10.); } } }`;
 /** вписать свет в шейдер. Своя onBeforeCompile у материала — вызвать в ней; corners — затенять углы (кубы) */
