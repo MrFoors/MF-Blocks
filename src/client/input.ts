@@ -20,6 +20,7 @@ import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSmithing } from './ui/smith.ts';
 import '../render/conduit.ts';
+import '../render/shades.ts';
 import '../render/tomes.ts';
 import { charmsOf } from '../core/player/charms.ts';
 import { openEnchanting } from './ui/enchanting.ts';
