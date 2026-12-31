@@ -35,7 +35,7 @@ import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { SOLO, soloPatch, store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
-import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
+import { act, cast, aimHook, hooks, potUse, thruFluid, ray, canvasBox } from './input.ts';
 import { signUse } from './ui/sign.ts';
 import { bedUse, getUp, goHome, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
 import { lying } from '../render/player.ts';
@@ -398,7 +398,7 @@ own.drop = (it, random) => {
   const w = walker; if (!w) return; const D = Math.PI / 180, r = Math.random, a = r() * Math.PI * 2, p = r() * .5, q = .02 * r(), sx = Math.sin(w.pitch * D), cx = Math.cos(w.pitch * D), sy = Math.sin(w.yaw * D), cy = Math.cos(w.yaw * D);
   sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
 };
-const center = () => { const r = canvas.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
+const center = () => { const r = canvasBox(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
 /** докуда достаёт (block_interaction_range, entity_interaction_range): в творческом — 5 и 5, в выживании — 4.5 и 3 */
 const arm = () => walker?.life ? { block: 4.5, mob: 3 } : { block: 5, mob: 5 };
 const seen = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= arm().block ? h : null; };

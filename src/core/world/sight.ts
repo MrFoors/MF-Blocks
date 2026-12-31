@@ -43,8 +43,11 @@ export class Sight {
   private at(x: number, y: number, z: number) { return ((y - this.y0) * this.nz + z - this.z0) * this.nx + x - this.x0; }
   set(x: number, y: number, z: number, links: number) { const i = this.at(x, y, z); if (this.m[i] !== links) { this.m[i] = links; this.eye = -1; } }
   sees(x: number, y: number, z: number) { return this.from[this.at(x, y, z)] !== 0; }
-  /** видна она или хоть одна из шести рядом (клетка не у края сетки) */
-  nears(x: number, y: number, z: number) { const { from, nx } = this, L = nx * this.nz, i = this.at(x, y, z); return (from[i] | from[i - 1] | from[i + 1] | from[i - nx] | from[i + nx] | from[i - L] | from[i + L]) !== 0; }
+  /** какие из клеток куска видны сами или рядом с видимой (по шести сторонам; клетки — не у края сетки): номер — y · 16 + z · 4 + x, X и Z — угол куска. keep — нужны и так. Одним циклом: спящих клеток десятки тысяч, и смотрим их при каждом обходе */
+  around(X: number, Z: number, cells: Iterable<number>, keep: ((q: number) => boolean) | null): number[] {
+    const { from, nx } = this, L = nx * this.nz, at = this.at(X, 0, Z), out: number[] = [];
+    for (const q of cells) { const i = at + (q >> 4) * L + (q >> 2 & 3) * nx + (q & 3); if (from[i] | from[i - 1] | from[i + 1] | from[i - nx] | from[i + nx] | from[i - L] | from[i + L] || keep?.(q)) out.push(q); } return out;
+  }
   /** видна ли хоть одна клетка коробки (числа — клетками, включительно); за краем сетки пусто — видно */
   seesBox(a: number[], b: number[]) {
     const { x0, y0, z0, nx, ny, nz } = this;
