@@ -18,7 +18,7 @@ import { SOLO, store } from './state.ts';
 import { dGet, dKeys, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
-import { FAST, cost as price, near as nearTo } from './ahead.ts';
+import { FAST, cost as price, first2, near as nearTo } from './ahead.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
@@ -71,6 +71,7 @@ function lanes(at: number[], /** летит быстро — одного пот
   if (DESK.matches || made.lines < 2) return; let d = Infinity; const R = dist() + CH; for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (!world.chunks.has(k)) d = Math.min(d, near(k, at[0], at[1])); }
   const want = !waiting && !fast && d > (one ? dist() : dist() + CH / 2), t = performance.now(); if (!one && twoAt) pair.ms += t - twoAt; twoAt = t; if (want !== one) worker!.postMessage({ slow: one = want });
 }
+/** о каких кусках поток уже предупреждён (Endless.soon) */ let hinted = '';
 /** сколько кусков сейчас создаётся */ export const making = () => busy;
 /** недостающие куски; какой раньше — ahead.ts */
 function pump() {
@@ -78,10 +79,10 @@ function pump() {
   lanes(at, Math.hypot(v[0], v[1]) >= FAST); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96), have = gone.length ? inside() : null;
   for (const k of gone) { if (world.unsaved.has(k) || JSON.stringify(have!.get(k) ?? {}) !== wrote.get(k)) { jot(k, have!); world.unsaved.delete(k); saveWorld(); } leave(k); } // не записанное ждёт в late, а не держит в памяти весь кусок: запись — раз в 5 минут, за полёт их набрались бы сотни
   if (ring && drawn() === 9) { ring = false; worker.postMessage({ map: false }); /* карта загрузки больше не нужна */ } const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
-  while (reading < 8) { const old = busy >= ahead; /* потоки заняты новой землёй — готовую с устройства берём всё равно: раньше она ждала вместе с новой */ let best = -1, cost = Infinity;
-    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || (old || bench.fed) && !kept.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
-      const c = price(x, z, at, look, v); if (c < cost) { cost = c; best = k; } }
-    if (best < 0) return; asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
+  while (reading < 8) { const old = busy >= ahead; /* потоки заняты новой землёй — готовую с устройства берём всё равно: раньше она ждала вместе с новой */ let best = -1, cost = Infinity; const later: [number, number][] = [];
+    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
+      const c = price(x, z, at, look, v); if (old && !kept.has(k)) { later.push([k, c]); continue; } if (c < cost) { cost = c; best = k; } }
+    if (best < 0) { const l = first2(later), s = l.join(); if (s && s !== hinted) { hinted = s; worker.postMessage({ soon: l.map(ckXZ) }); } return; } asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
 }
 /** всё вокруг игрока на месте — ядро считает только куски с восемью соседями */
 const wanted = () => { const R = dist() + CH * 1.5; let n = 0; for (let x = Math.floor((home[0] - R) / CH); x <= Math.floor((home[0] + R) / CH); x++) for (let z = Math.floor((home[1] - R) / CH); z <= Math.floor((home[1] + R) / CH); z++) if (near(ck(x, z), home[0], home[1]) <= R) n++; return n; };
