@@ -206,3 +206,50 @@ fn sink(h: &mut [u16], mut i: usize) { let n = h[i]; let f = nd(n as usize).f; l
   let mut pick = (usize::MAX, 0.0, 0usize); for (q, t) in goals.iter().enumerate() { if t.best == 0 { continue; } let d = if ok { 0.0 } else { far(t.best, t) }; let mut l = 0; let mut i = t.best; while i != 0 { l += 1; i = nd(i).from as usize; } if pick.0 == usize::MAX || d < pick.1 || d == pick.1 && l < pick.2 { pick = (q, d, l); } }
   if pick.0 == usize::MAX || pick.2 > PATH { return -1; } out[0] = ok as i32 as f64; out[1] = pick.0 as f64; out[2] = count; let mut i = goals[pick.0].best; let mut p = 8;
   while i != 0 { let n = nd(i); out[p..p + 8].copy_from_slice(&[n.x as f64, n.y as f64, n.z as f64, n.kind as f64, n.malus, n.g, n.walked, n.f]); p += 8; i = n.from as usize; } pick.2 as i32 }
+// ─── ШАГ (move в base.ts): столкновения, подъём на ступеньку, опора — одним вызовом, до бита как там. Правишь там — правь и здесь: разницу покажет tests/stride.test.ts ───
+const PILE: usize = 2048; static mut PILES: [[f64; 6]; PILE] = [[0.0; 6]; PILE]; static mut WENT: [f64; 6] = [0.0; 6]; const SNOWY: u16 = 8192;
+/** сдвиг и клетка опоры */ #[no_mangle] pub extern "C" fn went() -> *const f64 { &raw const WENT as *const f64 }
+/// коробки клеток, что могут задеть коробку z, по порядку x, y, z; f(клетка, коробки от её середины). Клетка вплотную за краем — только если её форма торчит наружу (забор, рука поршня: OUTER).
+/// false — рыхлый снег или слишком высоко: считает прежний код
+const OUTER: u16 = 16384; const TALL: usize = 24;
+#[inline(always)] fn cells(z: &[f64; 6], min: i32, mut f: impl FnMut([f64; 3], &[[f64; 6]])) -> bool { let g = |v: f64| v.floor() as i32; const E: f64 = 1e-6; let full = [[-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]];
+  let (x0, x1, y0, y1, z0, z1) = (g(z[0] - E), g(z[3] + E), g(z[1] - E), g(z[4] + E), g(z[2] - E), g(z[5] + E)); let low = y0 - 1; let n = (y1 - y0 + 3) as usize; if n > TALL { return false; }
+  let mut lay = [[0u32; TALL]; 2]; let mut cx = i32::MIN; let (ca, cb) = ((z0 - 1) >> 6, (z1 + 1) >> 6);
+  for x in x0 - 1..=x1 + 1 { if x >> 6 != cx { cx = x >> 6; let (ta, tb) = (toc(cx, ca), if cb != ca { toc(cx, cb) } else { 0 }); for i in 0..n { lay[0][i] = layer(ta, low + i as i32); lay[1][i] = if cb != ca { layer(tb, low + i as i32) } else { 0 }; } } let xe = x < x0 || x > x1;
+    for i in 0..n { let y = low + i as i32; let edge = xe || y < y0 || y > y1; if y < min { if !edge { for w in z0..=z1 { f([x as f64, y as f64, w as f64], &full); } } continue; }
+      let l = [lay[0][i], lay[1][i]]; if l[0] | l[1] == 0 { continue; }
+      for w in z0 - 1..=z1 + 1 { let l = l[(w >> 6 != ca) as usize]; if l == 0 { continue; } let id = unsafe { *((l + (((w & 63) << 6 | x & 63) as u32) * 2) as *const u16) }; if id == 0 { continue; }
+        let k = kind(id); if k & (OUTER | SNOWY) != OUTER { if edge || w < z0 || w > z1 { continue; } if k & SNOWY != 0 { return false; } } let l = boxes_of(id); if !l.is_empty() { f([x as f64, y as f64, w as f64], l); } } } } true }
+#[inline(always)] fn put(c: &[f64; 3], o: &[f64; 6]) -> [f64; 6] { [c[0] + 0.5 + o[0], c[1] + 0.5 + o[1], c[2] + 0.5 + o[2], c[0] + 0.5 + o[3], c[1] + 0.5 + o[4], c[2] + 0.5 + o[5]] }
+/// Shapes.collide по одной оси
+fn clip(l: &[[f64; 6]], a: &[f64; 6], ax: usize, mut d: f64) -> f64 { if d.abs() < 1e-7 { return 0.0; } let (p, q) = ((ax + 1) % 3, (ax + 2) % 3);
+  for b in l { if b[p + 3] <= a[p] + 1e-7 || b[p] >= a[p + 3] - 1e-7 || b[q + 3] <= a[q] + 1e-7 || b[q] >= a[q + 3] - 1e-7 { continue; }
+    if d > 0.0 && b[ax] >= a[ax + 3] - 1e-7 { d = d.min(b[ax] - a[ax + 3]); } else if d < 0.0 && b[ax + 3] <= a[ax] + 1e-7 { d = d.max(b[ax + 3] - a[ax]); } } d }
+/// вертикаль, потом бока: сперва тот, где сдвиг больше
+#[inline(always)] fn slide(l: &[[f64; 6]], a: &mut [f64; 6], m: &[f64; 3], order: &[f64; 3]) -> [f64; 3] { let mut r = [0.0; 3]; let mut go = |i: usize| { r[i] = clip(l, a, i, m[i]); a[i] += r[i]; a[i + 3] += r[i]; };
+  go(1); if order[0].abs() < order[2].abs() { go(2); go(0); } else { go(0); go(2); } r }
+/// findSupportingBlock: блок под коробкой, ближайший центром к e
+fn under(q: &[f64; 6], e: &[f64; 3], min: i32) -> Option<[f64; 3]> { let t = [q[0], q[1] - 1e-6, q[2], q[3], q[1], q[5]]; let mut best: Option<[f64; 3]> = None; let mut far = f64::INFINITY;
+  cells(&t, min, |c, l| for o in l { let b = put(&c, o); if !(b[0] < t[3] && b[3] > t[0] && b[1] < t[4] && b[4] > t[1] && b[2] < t[5] && b[5] > t[2]) { continue; }
+    let (dx, dy, dz) = (c[0] + 0.5 - e[0], c[1] + 0.5 - e[1], c[2] + 0.5 - e[2]); let d = dx * dx + dy * dy + dz * dz;
+    if d < far || d == far && best.is_some_and(|k| c[1] < k[1] || c[1] == k[1] && (c[0] < k[0] || c[0] == k[0] && c[2] < k[2])) { far = d; best = Some(c); } }); best }
+/// flags: 1 — может подняться (step > 0 и не толчок), 2 — стоял на земле, 4 — уже сходил с края. Ответ: 1 — есть опора; −1 — считать прежним кодом. Сдвиг и опора — в WENT
+#[no_mangle] pub extern "C" fn stride(x: f64, y: f64, z: f64, hw: f64, ht: f64, mx: f64, my: f64, mz: f64, step: f64, flags: u32, min: i32) -> i32 {
+  let pile = unsafe { &mut *(&raw mut PILES) }; let out = unsafe { &mut *(&raw mut WENT) }; let m = [mx, my, mz]; let a = [x - hw, y, z - hw, x + hw, y + ht, z + hw]; let mut n = 0; let mut hit = false;
+  let s = [a[0] + mx.min(0.0), a[1] + my.min(0.0), a[2] + mz.min(0.0), a[3] + mx.max(0.0), a[4] + my.max(0.0), a[5] + mz.max(0.0)]; const E: f64 = 1e-6;
+  if !cells(&s, min, |c, l| for o in l { let b = put(&c, o); // дальше растянутой коробки — ни на что не влияет
+    if b[0] < s[3] + E && b[3] > s[0] - E && b[1] < s[4] + E && b[4] > s[1] - E && b[2] < s[5] + E && b[5] > s[2] - E { hit |= b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2]; if n < PILE { pile[n] = b; } n += 1; } }) || n > PILE { return -1; }
+  let mut r = m; if hit { let mut c = a; r = slide(&pile[..n], &mut c, &m, &m); }
+  if flags & 1 != 0 && (r[1] != my && my < 0.0 || flags & 2 != 0) && (r[0] != mx || r[2] != mz) { match climb(&a, &m, &r, step, min) { Some(u) => if let Some(u) = u { r = u; }, None => return -1 } }
+  let len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2]; let dl = mx * mx + my * my + mz * mz; let mut e = [x, y, z]; if len > 1e-7 || dl - len < 1e-7 { for i in 0..3 { e[i] += r[i]; } }
+  out[..3].copy_from_slice(&r); if !(my != r[1] && my < 0.0) { return 0; }
+  let q = [e[0] - hw, e[1], e[2] - hw, e[0] + hw, e[1] + ht, e[2] + hw]; let mut k = under(&q, &e, min); if k.is_none() && flags & 4 == 0 { k = under(&[q[0] - r[0], q[1], q[2] - r[2], q[3] - r[0], q[4], q[5] - r[2]], &e, min); }
+  match k { Some(k) => { out[3..].copy_from_slice(&k); 1 } None => 0 } }
+/// Entity.collide, ступенька — stepUp в base.ts. None — считать прежним кодом
+fn climb(a: &[f64; 6], m: &[f64; 3], r: &[f64; 3], step: f64, min: i32) -> Option<Option<[f64; 3]>> {
+  let pile = unsafe { &mut *(&raw mut PILES) }; let land = r[1] != m[1] && m[1] < 0.0; let mut g = *a; if land { g[1] += r[1]; g[4] += r[1]; } let st = f32r(step); let mut n = 0; let mut hs = [0.0f64; 64]; let mut k = 0;
+  let z = [g[0] + m[0].min(0.0), g[1] - if land { 0.0 } else { f32r(1e-5) }, g[2] + m[2].min(0.0), g[3] + m[0].max(0.0), g[4] + st, g[5] + m[2].max(0.0)]; let own = f32r(r[1]);
+  if !cells(&z, min, |c, l| { let near = |b: &[f64; 6]| b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7; if !l.iter().any(|o| near(&put(&c, o))) { return; }
+    for o in l { let b = put(&c, o); if n < PILE { pile[n] = b; } n += 1; for v in [b[1], b[4]] { let h = f32r(v - g[1]); if h >= 0.0 && h != own && h <= st && !hs[..k.min(64)].contains(&h) { if k < 64 { hs[k] = h; } k += 1; } } } }) || n > PILE || k > 64 { return None; }
+  let hs = &mut hs[..k]; for i in 1..hs.len() { let mut j = i; while j > 0 && hs[j - 1] > hs[j] { hs.swap(j - 1, j); j -= 1; } }
+  for &h in hs.iter() { let mut c = g; let o = slide(&pile[..n], &mut c, &[m[0], h, m[2]], m); if o[0] * o[0] + o[2] * o[2] > r[0] * r[0] + r[2] * r[2] { return Some(Some([o[0], o[1] - (a[1] - g[1]), o[2]])); } } Some(None) }

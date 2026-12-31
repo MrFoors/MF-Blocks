@@ -2,6 +2,7 @@
 // (Entity.move: коробки блоков из игры, сначала Y, потом бо́льшая из X/Z; отскок по данным игры — слизь, кровать), опорный блок
 // (трение, замедление — на нём), блоки, через которые прошла сущность (паутина, рыхлый снег, воронка).
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
+import { fastStride } from './ai/pathFast.ts';
 import { CROWD, bodyFast } from './bodyFast.ts';
 import { info, sturdy } from '../world/game.ts';
 import { fluidOf, type Fl } from '../world/fluid.ts';
@@ -220,20 +221,23 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
   const hulls = MOVING.hulls?.(e) ?? [], fixed = e.kind === 'mob' && !push && !MOVING.solids && !hulls.length && m[0] === 0 && m[2] === 0, home = fixed ? aroundOf(e, get, minY) : null, was = home?.stood;
   if (was && was.x === e.x && was.y === e.y && was.z === e.z && was.m === m[1] && was.bounce === e.bounce && was.drag === e.drag) { e.went = 0; e.hcol = false; e.onGround = true; e.support = was.support; e.ledge = false; e.vy = was.vy; return; } // стоит, и вокруг ничего не поменялось — всё как тик назад
-  const a = box(e), r = [0, 0, 0]; let boxes = boxesAt(e, get, minY, a, m); if (MOVING.solids || hulls.length) boxes = [...boxes, ...MOVING.solids ?? [], ...hulls];
-  const near = aroundOf(e, get, minY), snow = near && near.has & HAS.snow ? snowBoxes(e, get, near) : []; if (snow.length) boxes = [...boxes, ...snow];
-  const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
-  const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
-  if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
-  else { go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); } }
-  if (e.step && !push && (r[1] !== m[1] && m[1] < 0 || e.onGround) && (r[0] !== m[0] || r[2] !== m[2])) { const u = stepUp(e, get, minY, m, r, hulls); if (u) { r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; } }
+  const r = [0, 0, 0], fast = e.hull || MOVING.solids || hulls.length ? null : fastStride(get, minY, e, m, !!push); let boxes: number[][], snow: number[][] = [];
+  if (fast) { const w = fast.went; r[0] = w[0]; r[1] = w[1]; r[2] = w[2]; } else { // path.rs, stride — то же самое
+    const a = box(e); boxes = boxesAt(e, get, minY, a, m); if (MOVING.solids || hulls.length) boxes = [...boxes, ...MOVING.solids ?? [], ...hulls];
+    const near = aroundOf(e, get, minY); snow = near && near.has & HAS.snow ? snowBoxes(e, get, near) : []; if (snow.length) boxes = [...boxes, ...snow];
+    const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
+    const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
+    if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
+    else { go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); } }
+    if (e.step && !push && (r[1] !== m[1] && m[1] < 0 || e.onGround) && (r[0] !== m[0] || r[2] !== m[2])) { const u = stepUp(e, get, minY, m, r, hulls); if (u) { r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; } }
+  }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.went = Math.sqrt(r[0] * r[0] + r[2] * r[2]); e.hcol = xc || zc; e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
   if (below) { // checkSupportingBlock: сошёл с края — первый тик опорой ещё прежний блок
     const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(snow.length ? [...boxesAt(e, get, minY, q, [0, -1e-6, 0]), ...snow] : boxesAt(e, get, minY, q, [0, -1e-6, 0]), q, e); };
-    e.support = find(0, 0) ?? (e.ledge ? null : find(r[0], r[2])); e.ledge = !e.support;
+    e.support = fast ? fast.held ? [fast.went[3], fast.went[4], fast.went[5]] : null : find(0, 0) ?? (e.ledge ? null : find(r[0], r[2])); e.ledge = !e.support;
   } else { e.support = null; e.ledge = false; }
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
   if (vert && Math.abs(m[1]) > 0 || xc || zc) { // restituteMovementAfterCollisions
