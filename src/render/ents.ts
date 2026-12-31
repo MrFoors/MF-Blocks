@@ -159,6 +159,7 @@ function shine(m: THREE.MeshLambertMaterial) {
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'foil'; return m;
 }
 frameHooks.push(now => { foil.glintO.value.set(-(now % 27500) / 27500, (now % 7500) / 7500); return false; });
+/** образец — чтобы программа была готова заранее (warm.ts) */ export const foiled = (map: THREE.Texture) => shine(new THREE.MeshLambertMaterial({ map, alphaTest: .5, side: THREE.DoubleSide }));
 /** плоские предметы: картинка, форма и материал — одни на все такие предметы (название, вид, ресурспак). Раньше каждый упавший рисовал и отправлял видеокарте свои: холст у iconSource всякий раз новый */
 const flats = new Map<string, [THREE.BufferGeometry, THREE.Material]>();
 function flatOf(k: string, cv: HTMLCanvasElement, foiled: boolean) { let f = flats.get(k); if (!f) { const t = mc.flatTexture(cv), m = new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }); flats.set(k, f = [extrude(t), foiled ? shine(m) : m]); if (flats.size > 400) flats.delete(flats.keys().next().value!); } return f; }
