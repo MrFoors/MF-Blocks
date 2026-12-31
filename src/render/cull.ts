@@ -69,6 +69,8 @@ function catchUp() { let sentOne = false;
 }
 /** новый кусок: видимое — видеокарте понемногу, покажется, когда уйдёт всё. false — ещё не всё */
 function staged(k: number, on: Uint8Array | null) { for (const m of chunkMeshes.get(k) ?? []) if (m.userData.home && !m.userData.slot && shows(m, on)) { if (laden()) return false; lay(m, ...m.userData.home as [number, number]); } return true; }
+/** сверка (audit.ts): видно, а не рисуется — показать. Сколько таких сеток */
+export function unhide(k: number) { const v = views.get(k); let n = 0; if (v && !v.raw && !must.has(k)) for (const m of lands.get(k) ?? []) { const u = m.userData; if (u.deco || u.twig || u.tc || debt.has(m) || !shows(m, v.on) || u.slot && !u.raw && u.part.run.length) continue; order(m, v.on); n++; } return n; }
 /** клетки (номера в куске) перестроены отдельно — погасить их здесь. Их отрезки больше не рисуются; false — гасить больше нечего, сетка пуста */
 export function fade(m: THREE.Mesh, gone: Set<number>): boolean {
   const p = m.userData.part as Part; let hit = false, left = false; for (let j = 0; j < p.s.length; j++) if (p.d[j]) if (gone.has(p.s[j])) hit = true; else left = true;

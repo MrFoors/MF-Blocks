@@ -119,24 +119,42 @@ function rims() {
 const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cellDist(k, q) < NEAR_EDIT) return true; return false; };
 // поток собрал клетки: в память и показать в ближайшем кадре; без клеток — собрать заново (на странице или другим потоком)
 /** собраны целиком, но ещё не показаны */ const show = new Set<number>();
-jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
+jobs.onDone((k, cells, left, stale) => { if (k >= 0 && checks.delete(k) && !differ(k, cells, stale)) return dirty(); if (k >= 0) { if (cells) {
   // кусок ещё ни разу не показан — показываем как есть, а клетки, что успели измениться, пересоберём следом. Раньше ответ ждал тишины, а в свежей земле её нет: трава под постройкой, листва, лава — дыра стояла минутами (нашёл пятый, 2026-12-26)
   if (chunkMeshes.has(k) || cells.size < 17) for (const q of stale) cells.delete(q); else { show.add(k); if (stale.length) addPending(k, new Set(stale)); }
   let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); let z = asleep.get(k); for (const [q, s] of cells) { c.set(q, s); if (s.deep) { if (!z) asleep.set(k, z = new Set()); z.add(q); } else z?.delete(q); } const j = joined.get(k); if (!j || j.redo || cells.size * 2 > j.keys.length) { if (j) j.redo = true; made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
+// ─── СВЕРКА (audit.ts) ───
+/** кусок отдан потоку только для сверки */ const checks = new Set<number>(); /** что нашла сверка: клетки, которых не было в кадре, и клетки, собранные неверно */ export const amiss = { lost: 0, wrong: 0 };
+/** сколько в собранной клетке вершин и копий моделей */ const sumOf = (s: Slab) => { let n = 0; for (const l of [s.groups, ...s.twigs, s.deco]) for (const g of l.values()) n += g.v; for (const a of s.inst.values()) n += a.length; return n; };
+/** поток собрал кусок заново: оставить только клетки, что вышли другими, чем в памяти. false — всё сошлось */
+function differ(k: number, cells: Map<number, Slab> | null, stale: number[]) { const c = slabCache.get(k); if (!cells || !c || !chunkMeshes.has(k)) return false; const old = new Set(stale); for (const [q, s] of cells) { const h = c.get(q); if (!h || h.deep || old.has(q) || sumOf(h) === sumOf(s)) cells.delete(q); } amiss.wrong += cells.size; return cells.size > 0; }
+/** в покое ли кусок: ничего не ждёт и не считается */ const still = (k: number) => !!chunkMeshes.get(k) && !pending.has(k) && !made.has(k) && !show.has(k) && !half.has(k) && !jobs.inWork(k) && !world.touched.has(k) && !joined.get(k)?.redo && edged(k);
+/** сверить кусок: всё ли собранное лежит в сетках кадра (нет — дорисовать), а всё ли собрано верно, скажет поток. false — кусок занят, спросить позже */
+export function recheck(k: number): boolean {
+  const c = slabCache.get(k), keys = joined.get(k)?.keys; if (!still(k) || !c || !keys || !jobs.canSend(k) || !jobs.idle()) return false; tables(); if (!still(k)) return false;
+  const have = new Uint32Array(keys.length), lost = new Set<number>(); for (const m of chunkMeshes.get(k)!) { const { s, d, q } = m.userData.part, n = inst1(m) ? 0 : 4; for (let j = 0; j < s.length; j++) if (d[j]) have[s[j]] += (q[j + 1] - q[j]) * n; }
+  keys.forEach((q, i) => { const s = c.get(q); let n = 0; if (s) for (const l of [s.groups, ...s.twigs, s.deco]) for (const g of l.values()) n += g.v; if (n !== have[i]) lost.add(q); });
+  if (lost.size) { amiss.lost += lost.size; made.set(k, lost); addPending(k, new Set()); dirty(); return false; }
+  const need = keys.filter(q => !c.get(q)?.deep); if (!need.length) return true; checks.add(k); if (give(k, need, null)) return true; checks.delete(k); return false;
+}
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 // спрашивают на каждый ждущий кусок в каждом кадре, а меняется он, только когда появился или исчез слой: список — из памяти, пока высоты те же
 /** на этот кадр хватит: видеокарте уже много, или ждёт то, что открылось взгляду, — оно важнее новой земли */ const full = () => laden() || owing();
 const cellsMem = new WeakMap<object, { sign: string, have: Set<number> }>();
 const cellsOf = (c: { layers: Map<number, Uint16Array> }): ReadonlySet<number> => { const slabs: number[] = []; let was = NaN; for (const y of c.layers.keys()) { if (y > st.cutY) continue; const s = Math.floor(y / SLAB); if (s !== was && !slabs.includes(was = s)) slabs.push(s); }
   const sign = slabs.join(), old = cellsMem.get(c); if (old?.sign === sign) return old.have; const have = new Set<number>(); for (const s of slabs) for (let q = 0; q < 16; q++) have.add(cellId(s, q & 3, q >> 2)); const list = new Set([...have].sort((a, b) => a - b)); cellsMem.set(c, { sign, have: list }); return list; }; // по порядку: снизу вверх
+/** отдать клетки куска потоку; deep — у каких только узнать, сквозь что в них видно */
+function give(k: number, need: number[], deep: Set<number> | null) {
+  const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), deep);
+}
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
   const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k);
   if (!jobs.inWork(k) && (!ys || !cache) && !jobs.idle()) return 'busy'; // потоки заняты — и считать, что отдать, незачем: спросят в следующем кадре
   const all = [...cellsOf(c)]; if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return !alone && close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)); if (!need.length || !alone && need.length < 17 && close(k, need)) return false;
-  const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), !ys || !cache ? deepOf(k, need) : null) || 'busy';
+  return give(k, need, !ys || !cache ? deepOf(k, need) : null) || 'busy';
 }
 /** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */

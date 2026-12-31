@@ -35,7 +35,7 @@ const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k);
 // всё скачанное кладётся в хранилище браузера (Cache API): второй заход — без сети
 // хранилище браузера может зависнуть, а не ответить ошибкой (Firefox на части телефонов — загрузка вставала навсегда):
 // ждём не дольше 3 с, дальше работаем без него
-export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => Promise.race([Promise.resolve(p).then(v => v ?? null, () => null), new Promise<null>(r => setTimeout(() => { late?.(); r(null); }, ms))]);
+export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => new Promise(r => { const t = setTimeout(() => { late?.(); r(null); }, ms); Promise.resolve(p).then(v => { clearTimeout(t); r(v ?? null); }, () => { clearTimeout(t); r(null); }); }); // будильник снимаем: раньше он звенел и после ответа, и в ошибках всегда было «warm, preload, warm-up», хотя всё успело
 export const cacheOpen = (n: string, ms = 3000): Promise<Cache | null> => { try { return timed(globalThis.caches?.open(n), ms); } catch { return Promise.resolve(null); } }; // в приватном окне caches может бросить сразу
 let cbox: Cache | null = null, cver = '', slow = 0, boxOk = false;
 // хранилище не ответило ни разу и уже 5 раз молчит — оно зависло (бывает в Firefox): дальше без него, иначе каждый файл ждёт 3 с.
