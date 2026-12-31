@@ -13,6 +13,7 @@ import { climateTable } from './climateTable.ts';
 import { MIN_Y, HEIGHT } from './chunk.ts';
 import { REACH, type Beard } from './beard.ts';
 import type { Files } from './density.ts';
+import { SITES, spend, timed } from '../tally.ts';
 import { Part } from '../structure/jigsaw.ts';
 import type { Warm } from './surface.ts';
 import { Terrain } from './terrain.ts';
@@ -22,8 +23,8 @@ export type AnyFile = (path: string) => Promise<any>;
 type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, /** не ближе стольких чанков к местам другого набора */ away?: { at: Spread, chunks: number }, /** не сеткой, а кольцами вокруг начала мира */ rings?: Ring[] };
 /** место на кольце: чанк до поиска биома, число для поиска, к каким биомам тянется; spot — чанк, когда найден */
 type Ring = { x: number, z: number, seed: bigint, near: Set<string>, spot?: [number, number] };
-type Group = { at: Spread, list: { kind: string, weight: number }[] };
-export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** земля засыпает её со всех сторон (крепость, руины троп) */ bury: boolean, /** собрана пазлом: часть чанка ставится, когда он украшается */ fit: boolean, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
+type Group = { /** место в списке: в таком порядке отвечает at */ nth: number, /** подгоняет под себя землю: собрана пазлом или крепость. Без таких толщу не начать, остальные ищем, пока её считают */ bends: boolean, at: Spread, list: { kind: string, weight: number }[] };
+export type Start = { /** Group.nth */ nth: number, kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** земля засыпает её со всех сторон (крепость, руины троп) */ bury: boolean, /** собрана пазлом: часть чанка ставится, когда он украшается */ fit: boolean, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
 
 /** какая земля вокруг частей, если не насыпь */ const HOW: Record<string, 'cave' | 'wrap'> = { ancient_city: 'cave', trial_chambers: 'wrap' };
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
@@ -63,9 +64,9 @@ export class Places {
   static async load(seed: bigint, get: AnyFile, gen = Infinity) {
     const tags = new Map<string, Promise<string[]>>(), tag = (n: string): Promise<string[]> => { let p = tags.get(n); if (!p) tags.set(n, p = get(`tags/worldgen/biome/${n}.json`).then(async j => (await Promise.all((j.values as string[]).map(v => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); return p; };
     const allowed = new Map<string, Set<string>>(), spread = async (p: any): Promise<Spread> => ({ salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default', ...p.count && { rings: rings(p, seed, new Set(await tag(bare(p.preferred_biomes.slice(1))))) }, ...p.exclusion_zone && { away: { chunks: p.exclusion_zone.chunk_count, at: await spread((await get(`worldgen/structure_set/${bare(p.exclusion_zone.other_set)}.json`)).placement) } } });
-    const groups = await Promise.all(SETS(gen).map(async (n): Promise<Group> => { const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
-      await Promise.all(list.map(async ({ kind }) => { const b = (await get(`worldgen/structure/${kind}.json`)).biomes; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
-      return { list, at: await spread(p) }; }));
+    const groups = await Promise.all(SETS(gen).map(async (n, nth): Promise<Group> => { let bends = false; const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
+      await Promise.all(list.map(async ({ kind }) => { const j = await get(`worldgen/structure/${kind}.json`), b = j.biomes; if (/jigsaw|stronghold/.test(j.type)) bends = true; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
+      return { nth, bends, list, at: await spread(p) }; }));
     const files: Files = p => get('worldgen/' + p), warm = Object.fromEntries(await Promise.all(climateTable().biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
     return new Places(seed, groups, allowed, await Terrain.load(seed, files, Climate.parts as unknown as any[]), warm, get);
   }
@@ -106,33 +107,41 @@ export class Places {
     const q = [x, SEA, z].map(v => [v - 29 >> 2, (v + 29 >> 2) - (v - 29 >> 2) + 1]), l = this.climate.volume(this.t.density, q[0][1], q[1][1], q[2][1], q[0][0], q[1][0], q[2][0], true); this.t.density.reset(); return l.every(b => WATERY.test(this.climate.biomes[b]));
   }
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
+    let t = performance.now(); const stop = () => spend(SITES, performance.now() - t), wait = async <T>(p: Promise<T>) => { stop(); try { return await p; } finally { t = performance.now(); } }; // пока ждём файлы, поток занят другим — в счёт не идёт
+    try { return await this.begin(kind, cx, cz, wait); } finally { stop(); }
+  }
+  private async begin(kind: string, cx: number, cz: number, wait: <T>(p: Promise<T>) => Promise<T>): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
     if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; if (kind === 'monument' && !this.deep(X + 9, Z + 9)) return null; }
     if (kind === 'mansion') { const y = mansionFloor(startRandom(this.seed, cx, cz).int(4), X, Z, this.land); if (y < 60 || !ok(X + 7, y, Z + 7)) return null; } // место ясно до сборки: 72 шаблона не читаем
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
-    if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
-    const f = await load(false), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
+    if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await wait(load(true)), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
+    const f = await wait(load(false)), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
     if (own && kind !== 'mansion' && !(fit ? middle(pieces[0] as Part) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = fit || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
-    return { kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
+    return { nth: 0, kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }
   /** постройки, которые начинаются в этом чанке */
   at(cx: number, cz: number): Promise<Start[]> {
-    const k = cx + ',' + cz; let p = this.known.get(k); if (p) return p; const hit = this.groups.filter(g => this.here(g.at, cx, cz));
-    p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz), can = list[0].kind.startsWith('abandoned_camp') ? this.woods(cx * 16, cz * 16) : null;
-      while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = can && ![...can].some(b => this.allowed.get(list[i].kind)!.has(b)) ? null : await this.start(list[i].kind, cx, cz); if (s) { out.push(s); break; } list.splice(i, 1); } } return out; })();
-    p.catch(() => this.known.delete(k)); if (this.known.size > 20000) this.known.clear(); this.known.set(k, p); return p;
+    const a = this.half(cx, cz, true), b = this.half(cx, cz, false); return a === NOTHING ? b : b === NOTHING ? a : Promise.all([a, b]).then(l => l.flat().sort((p, q) => p.nth - q.nth));
+  }
+  /** только те, что подгоняют землю, или только прочие */
+  private half(cx: number, cz: number, bends: boolean): Promise<Start[]> {
+    const k = (bends ? '~' : '') + cx + ',' + cz; let p = this.known.get(k); if (p) return p; const hit = timed(SITES, () => this.groups.filter(g => g.bends === bends && this.here(g.at, cx, cz)));
+    p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz), can = list[0].kind.startsWith('abandoned_camp') ? timed(SITES, () => this.woods(cx * 16, cz * 16)) : null;
+      while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = can && ![...can].some(b => this.allowed.get(list[i].kind)!.has(b)) ? null : await this.start(list[i].kind, cx, cz); if (s) { s.nth = g.nth; out.push(s); break; } list.splice(i, 1); } } return out; })();
+    p.catch(() => this.known.delete(k)); if (this.known.size > 40000) this.known.clear(); this.known.set(k, p); return p;
   }
   /** постройки, что задевают чанки от x0, z0 до x1, z1: начало — не дальше 8 чанков, как в игре */
-  async over(x0: number, z0: number, x1: number, z1: number) {
-    const l: Promise<Start[]>[] = []; for (let z = z0 - 8; z <= z1 + 8; z++) for (let x = x0 - 8; x <= x1 + 8; x++) { const p = this.at(x, z); if (p !== NOTHING) l.push(p); }
+  async over(x0: number, z0: number, x1: number, z1: number, /** только те, что подгоняют землю */ bends = false) {
+    const l: Promise<Start[]>[] = []; for (let z = z0 - 8; z <= z1 + 8; z++) for (let x = x0 - 8; x <= x1 + 8; x++) { const p = bends ? this.half(x, z, true) : this.at(x, z); if (p !== NOTHING) l.push(p); }
     return (await Promise.all(l)).flat().filter(({ area: a }) => a[2] >= x0 && a[0] <= x1 && a[3] >= z0 && a[1] <= z1);
   }
   /** под что подстроить землю чанка (Beardifier.forStructuresInChunk) */
   async beard(cx: number, cz: number): Promise<Beard | undefined> {
     const X = cx * 16, Z = cz * 16, out: Beard = { boxes: [], joints: [] }, far = (x: number, z: number) => x <= X - REACH || z <= Z - REACH || x >= X + 15 + REACH || z >= Z + 15 + REACH;
-    for (const s of await this.over(cx, cz, cx, cz)) for (const p of s.pieces) { const b = p.box; if (!(s.bury || p instanceof Part) || b[3] < X - REACH || b[0] > X + 15 + REACH || b[5] < Z - REACH || b[2] > Z + 15 + REACH) continue;
+    for (const s of await this.over(cx, cz, cx, cz, true)) for (const p of s.pieces) { const b = p.box; if (!(s.bury || p instanceof Part) || b[3] < X - REACH || b[0] > X + 15 + REACH || b[5] < Z - REACH || b[2] > Z + 15 + REACH) continue;
       if (!(p instanceof Part)) { out.boxes.push([b, 0, 'bury']); continue; } if (p.e.rigid) out.boxes.push([b, p.floor, s.bury ? 'bury' : HOW[s.kind]]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
     return out.boxes.length || out.joints.length ? out : undefined;
   }

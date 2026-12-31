@@ -61,11 +61,12 @@ const forget = () => { front?.t.dispose(); back?.t.dispose(); front = back = tex
 const inside = (bx: number, by: number, bz: number, c = mid) => !!c && bx >= c[0] - W / 2 / B && bx < c[0] + W / 2 / B && by >= c[1] - H / 2 / B && by < c[1] + H / 2 / B && bz >= c[2] - W / 2 / B && bz < c[2] + W / 2 / B;
 const want = (x: number, y: number, z: number) => { const a = x >> 4, b = y >> 4, c = z >> 4; if (inside(a, b, c)) flag(cell(a, b, c)); };
 /** НА КАКОЙ ВЫСОТЕ ОКНО СВЕТА. Точный свет — на 47 блоков вверх и вниз от его середины, дальше — догадка по столбцу: под кронами и на дне оврагов она чёрная. Летишь высоко — вся земля оказывалась ниже окна, и лес был в чёрных пятнах (заметил пользователь 2026-12-29).
- *  Поэтому чем выше камера над самым высоким местом рядом, тем ниже под неё уходит окно: выше земли света считать незачем, там открытое небо */
+ *  Поэтому окно стоит не выше, чем на 24 блока под самым высоким местом рядом: до верхушек его хватает, а над ними открытое небо, там догадка точна. Под землёй — вокруг камеры.
+ *  Раньше у земли оно ехало за камерой, а выше — навстречу ей, в полтора раза быстрее: поднялся и опустился на 20 блоков — весь свет окна отправлен заново, и в полёте FPS падал до 30 (заметил пользователь 2026-12-31) */
 let roofAt = '', roofT = 0, roof = 0;
 function low(eye: THREE.Vector3) {
   const x = Math.round(eye.x / 16), z = Math.round(eye.z / 16), k = x + ',' + z; if (k !== roofAt || last - roofT > 2000) { roofAt = k; roofT = last; roof = -Infinity; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) roof = Math.max(roof, world.top((x + i) * 16, (z + j) * 16)); }
-  const over = eye.y - roof - 4; return over > 0 && roof > -Infinity ? Math.max(roof - 24, roof + 4 - over * 1.5) : eye.y;
+  return roof > -Infinity ? Math.min(eye.y, roof - 24) : eye.y;
 }
 function window(c: number[], from: number[] | null) { // все коробки окна, которых в прежнем не было
   mid = c; const r = W / 2 / B, h = H / 2 / B; // не вошедшие в новое окно коробки забывать не надо: на их местах теперь новые, и они помечены
@@ -73,8 +74,11 @@ function window(c: number[], from: number[] | null) { // все коробки �
   lit.litMid.value.set(c[0] * B - .5, c[1] * B - .5, c[2] * B - .5); lit.litHalf.value.set(W / 2 - B - 1, H / 2 - B - 1, W / 2 - B - 1);
 }
 // ─── СТОЛБЦЫ — свет за окном (lit.ts: litCol). Раньше там было открытое небо, и дно моря дальше 47 блоков вниз светлело пятнами (заметил пользователь 2026-12-25) ───
-const CW = 512, cols = new Uint8Array(CW * CW * 4), colTex = lit.litCol.value = Object.assign(new THREE.DataTexture(cols, CW, CW, THREE.RGBAIntegerFormat, THREE.UnsignedByteType), { internalFormat: 'RGBA8UI' }) as THREE.DataTexture, /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>(); colTex.needsUpdate = true;
-const slot = (x: number, z: number) => (x & 7) << 3 | z & 7; let colAt = '', colT = 0;
+/** сторона круга в кусках: 8 хватает на 192 блока вокруг. Дальность больше — 16, иначе два видимых куска делят одно место, и дальний темнеет и светлеет от ближнего (заметил пользователь 2026-12-31) */
+let CN = 0, CW = 0, cols = new Uint8Array(0), colTex: THREE.DataTexture, colAt = ''; const /** участки 64×64, что изменились с прошлой записи */ colPut = new Set<number>(), colTodo = new Set<number>(), owner = new Map<number, number>();
+const slot = (x: number, z: number) => (x & CN - 1) * CN + (z & CN - 1);
+function ring(n: number) { if (n === CN) return; CN = n; CW = n * 64; cols = new Uint8Array(CW * CW * 4); colTex?.dispose(); colTex = lit.litCol.value = Object.assign(new THREE.DataTexture(cols, CW, CW, THREE.RGBAIntegerFormat, THREE.UnsignedByteType), { internalFormat: 'RGBA8UI' }) as THREE.DataTexture; colTex.needsUpdate = true; colPut.clear(); owner.clear(); colAt = ''; }
+ring(8);
 const one = new Uint8Array(4096 * 4), few = new Uint8Array(4096 * 4);
 /** столбцы куска who (места в слое) — в out подряд */
 function look(k: number, who: ArrayLike<number>, out: Uint8Array) {
@@ -83,42 +87,43 @@ function look(k: number, who: ArrayLike<number>, out: Uint8Array) {
 }
 /** готовые столбцы — в картинку */
 function lay(k: number, who: ArrayLike<number>, from: Uint8Array) {
-  const [cx, cz] = ckXZ(k), p = new Uint32Array(cols.buffer), q = new Uint32Array(from.buffer), at = (cz & 7) * 64 * CW + (cx & 7) * 64; for (let i = 0; i < who.length; i++) p[at + (who[i] >> 6) * CW + (who[i] & 63)] = q[i]; colPut.add(slot(cx, cz));
+  const [cx, cz] = ckXZ(k), p = new Uint32Array(cols.buffer), q = new Uint32Array(from.buffer), at = (cz & CN - 1) * 64 * CW + (cx & CN - 1) * 64; for (let i = 0; i < who.length; i++) p[at + (who[i] >> 6) * CW + (who[i] & 63)] = q[i]; colPut.add(slot(cx, cz));
 }
 /** весь кусок — по клеткам 16×16: тогда его считают частями, а клетка кончается там, где кончился её свет, а не весь кусок */
 const EVERY = Uint16Array.from(cellsOf(65535));
 /** какой кусок считается сейчас: по клетке, пока не вышло время кадра; в картинку — весь разом, когда готов. Раньше кусок-два считались за кадр целиком — до 48 мс на телефоне (Redmi, 2026-12-30) */ let job: { k: number, who: Uint16Array, i: number } | null = null;
 /** в этих кусках сменился свет: тень под навесами — заново, когда свет уляжется (0,6 с тишины, но не дольше 3 с): новой земле он приходит в несколько приёмов. Кусок → когда, крайний срок, какие клетки 16×16 (маска): считаем только их */ const colLate = new Map<number, [number, number, number]>();
 /** кусок ушёл — на его месте открытое небо */
-function bare(k: number) { const [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), -1); for (let z = 0; z < 64; z++) cols.fill(0, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64) * 4, (((cz & 7) * 64 + z) * CW + (cx & 7) * 64 + 64) * 4); colPut.add(slot(cx, cz)); }
+function bare(k: number) { const [cx, cz] = ckXZ(k); owner.set(slot(cx, cz), -1); const at = (cz & CN - 1) * 64 * CW + (cx & CN - 1) * 64; for (let z = 0; z < 64; z++) cols.fill(0, (at + z * CW) * 4, (at + z * CW + 64) * 4); colPut.add(slot(cx, cz)); }
 /** поменялись блоки — пересчитать их столбцы, а не 4096 */
 const colOne = new Map<number, Set<number>>(), hot = new Map<number, number[]>(), mine = (k: number) => { const [x, z] = ckXZ(k); return world.chunks.has(k) && owner.get(slot(x, z)) === k; };
 early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const [i, [x, y, z]] of hot) if ((todo[i] || fresh.has(i)) && inside(x, y, z)) { if (todo[i]) { todo[i] = 0; left--; } putNow(x, y, z); } hot.clear(); }); // сломал — свет в том же кадре; много сразу — как обычно, понемногу
 /** записать участок картинки столбцов; вся (1 МБ) — только в первый раз */
 function colSend(s: number) {
-  const gl = renderer.getContext() as WebGL2RenderingContext, x = (s >> 3) * 64, z = (s & 7) * 64; renderer.state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(colTex) as any).__webglTexture);
+  const gl = renderer.getContext() as WebGL2RenderingContext, x = Math.floor(s / CN) * 64, z = s % CN * 64; renderer.state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(colTex) as any).__webglTexture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, CW); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, z);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, 64, 64, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, cols); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
 }
 function colStep(now: number) { // понемногу за кадр; за экраном загрузки — сколько успеет
-  const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
-  if (at !== colAt) { colAt = at; for (let x = cx - 4; x < cx + 4; x++) for (let z = cz - 4; z < cz + 4; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
+  ring((dist() || 256) > 192 ? 16 : 8); const h = CN / 2, cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
+  if (at !== colAt) { colAt = at; for (let x = cx - h; x < cx + h; x++) for (let z = cz - h; z < cz + h; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
   for (const [k, s] of colOne) { if (k === job?.k) continue; /* досчитается — тогда и правки */ colOne.delete(k); if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k) && mine(k)) { const who = [...s]; look(k, who, few); lay(k, who, few); } }
   const t0 = performance.now(), stop = t0 + (veiled.on ? 12 : colTodo.size > 8 ? 4 : 1.5); // много сразу — вошёл в мир или перенёсся
   do {
     if (!job) {
-      for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - 4 || x >= cx + 4 || z < cz - 4 || z >= cz + 4) continue; if (!world.chunks.has(k)) { bare(k); continue; } const l = colLate.get(k); if (l && (now > l[0] || now > l[1])) colLate.delete(k); job = { k, who: EVERY, i: 0 }; break; }
+      for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - h || x >= cx + h || z < cz - h || z >= cz + h) continue; if (!world.chunks.has(k)) { bare(k); continue; } const l = colLate.get(k); if (l && (now > l[0] || now > l[1])) colLate.delete(k); job = { k, who: EVERY, i: 0 }; break; }
       if (!job) for (const [k, [t, end, mask]] of colLate) if (now > t || now > end) { colLate.delete(k); if (mine(k)) { job = { k, who: mask === 65535 ? EVERY : Uint16Array.from(cellsOf(mask)), i: 0 }; break; } }
       if (!job) break;
     }
     const { k, who, i } = job; if (!world.chunks.has(k)) { job = null; continue; } // ушёл, пока считали: на его место позовёт reset или at
     look(k, who.subarray(i, i + 256), one.subarray(i * 4)); if ((job.i += 256) >= who.length) { job = null; const [x, z] = ckXZ(k); owner.set(slot(x, z), k); lay(k, who, one); }
   } while (performance.now() < stop);
-  if (!colPut.size) return; if (colPut.size > 16 || !(renderer.properties.get(colTex) as any).__webglTexture || (renderer.properties.get(colTex) as any).__version !== colTex.version) { if (now - colT > 200) { colT = now; colTex.needsUpdate = true; colPut.clear(); } } else { for (const s of colPut) colSend(s); colPut.clear(); }
+  if (!colPut.size) return; const P = renderer.properties.get(colTex) as any; if (!P.__webglTexture || P.__version !== colTex.version) { renderer.initTexture(colTex); colPut.clear(); return; } // вся (1 или 4 МБ) — один раз
+  let left = 6; for (const s of colPut) { colPut.delete(s); colSend(s); if (!--left) break; }
 }
 function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 / B; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let y = mid[1] - h; y < mid[1] + h; y++) want(x * 64 + i * B, y * B, z * 64 + j * B); }
 
-world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); if (NW) hot.set(cell(x >> 4, y >> 4, z >> 4), [x >> 4, y >> 4, z >> 4]); } else if (shades(a) !== shades(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (job && (k === undefined || k === job.k)) job = null; if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); for (let i = 0; i < 64; i++) colPut.add(i); } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
+world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); if (NW) hot.set(cell(x >> 4, y >> 4, z >> 4), [x >> 4, y >> 4, z >> 4]); } else if (shades(a) !== shades(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (job && (k === undefined || k === job.k)) job = null; if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); for (let i = 0; i < CN * CN; i++) colPut.add(i); } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
 coreHooks.light = (e: Sent) => {
   if (!on) return; copy.apply(e); got = true; const now = performance.now(); if (e.all) { owner.clear(); colAt = ''; } else for (const [cx, cz, , q] of e.list) { if (q === -2) continue; const k = ck(cx, cz), bit = q < 0 ? 65535 : 1 << q, l = colLate.get(k); if (l) { l[0] = now + 600; l[2] |= bit; } else colLate.set(k, [now + 600, now + 3000, bit]); }
   if (e.all) { if (mid) window(mid, null); return; }
@@ -145,7 +150,7 @@ frameHooks.push(Object.assign(now => {
   if (w !== W) { forget(); W = w; NW = W / B; todo = new Uint8Array(NW * NW * NH); left = 0; hot.clear(); rank(); const data = new Uint16Array(W * W * H).fill(OPEN);
     [front, back] = [0, 1].map(() => { const t = new THREE.Data3DTexture(data as any, W, W, H); t.type = THREE.UnsignedShort4444Type; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; renderer.initTexture(t); (t.image as any).data = null; return { t, blank: new Uint8Array(NW * NW * NH).fill(1) }; });
     tex = front.t; lit.litT.value = tex; lit.litInv.value.set(1 / W, 1 / H, 1 / W); mid = null; }
-  const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
+  const eye = grid.force ? controls.target : cam.position, c = [eye.x, grid.force ? eye.y : low(eye), eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ (v, i) => { const q = (v + .5) / B; return mid && Math.abs(q - mid[i]) < .75 ? mid[i] : Math.round(q); /* четверть коробки запаса: вертишься на стыке — окно не ездит туда-сюда */ }); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   // вдали новое подождёт: в полёте окно едет всё время, и 4 мс каждый кадр — это рывки
   if (left) { const t0 = performance.now(), on1 = lit.litOn.value > 0; for (let i = 0; i < order.length && left; i += 3) { const x = c[0] + order[i], y = c[1] + order[i + 1], z = c[2] + order[i + 2], k = cell(x, y, z); if (!todo[k]) continue; todo[k] = 0; left--; const was = fresh.get(k); if (was?.data) spare.push(was.data); fresh.set(k, take(x, y, z)); grid.boxes++; if (performance.now() - t0 > (!on1 ? 12 : i < 1000 ? 4 : 2)) break; } grid.ms += performance.now() - t0; }
   swap();

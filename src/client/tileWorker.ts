@@ -20,6 +20,7 @@ function pool(seed: string, gen: number, n: number, blocks: any, mesh?: MessageP
 onmessage = async ({ data: m }: MessageEvent) => {
   if (files.took(m)) return; if ('map' in m) { telling = m.map; spots.clear(); return; } if ('slow' in m) { one.on = m.slow; one.next(); return; }
   if (m.seed) { setBlocks(m.blocks, [], 0); const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, m.gen, n > 1 ? pool(m.seed, m.gen, n, m.blocks, m.mesh, m.opts) : undefined, m.opts); if (n < 2) m.mesh?.forEach(serveMesh); world.catch(() => { }); return; }
+  if (m.soon) { void world.then(w => w.soon(m.soon), () => { }); return; }
   if (m.find) { try { postMessage({ find: await (await world).locate(m.find) }); } catch (e) { postMessage({ find: null, error: String((e as Error)?.message ?? e) }); } return; }
   if (m.s) { try { const t = unpack(m.s); send({ k: m.k, t }, t); } catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); } return; }
   try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), ms = performance.now() - t0, t1 = performance.now(), s = pack(t); spend(DECOR + 'упаковка', performance.now() - t1); send({ k: m.k, t, s, ms, cost: drain() }, t); }
