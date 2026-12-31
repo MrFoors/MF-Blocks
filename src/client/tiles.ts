@@ -111,7 +111,7 @@ export async function openEndless(step: (done: number) => void) {
   if (p) { home = [p[0], p[2]]; eyeY = p[1] + 1.62; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) { placed = true; loadFocus(home[0], home[1]); pump(); }
   setInterval(pump, 200); await start;
 }
-if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, pair, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
 /** замер: чанков в секунду при таком числе потоков (первый кусок не в счёт — разгон) */
 export async function genSpeed(threads: number) {
   const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }), N = 6; let left = 0, t0 = 0;
