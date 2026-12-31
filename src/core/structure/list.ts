@@ -21,13 +21,14 @@ import { jigsaw, type Pools } from './jigsaw.ts';
 import { lootTable } from './chest.ts';
 import { template, type Template } from './template.ts';
 import { readNBT } from '../../formats/nbt.ts';
+import { SITES, timed } from '../tally.ts';
 
 /** на него ссылается набор стен древнего города, а файла в игре нет: она берёт пустой */ const GONE = 'ancient_city/walls/intact_horizontal_wall_stairs_5', EMPTY: Template = { size: [0, 0, 0], pals: [[]], mobs: [] };
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
 /** шаблон из файла игры: сжатый или нет */
-export async function readTemplate(get: (path: string) => Promise<any>, name: string): Promise<Template> { const b = await get(`structure/${name}.nbt`); return template(readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b)); }
+export async function readTemplate(get: (path: string) => Promise<any>, name: string): Promise<Template> { const b = await get(`structure/${name}.nbt`), raw = new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; return timed(SITES, () => template(readNBT(raw))); }
 /** собрать файлы постройки; get — прочитать файл данных игры по пути (json — байтами или уже разобранный); loot — нужны ли таблицы добычи */
 export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true, /** только главная часть пазла */ first = false): Promise<Files> {
   const k = KINDS[kind], json = async (p: string) => { const b = await get(p); return b instanceof ArrayBuffer || ArrayBuffer.isView(b) ? JSON.parse(new TextDecoder().decode(b)) : b; };

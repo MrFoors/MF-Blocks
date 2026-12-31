@@ -10,7 +10,7 @@ import { levels } from '../client/weather.ts';
 import { corePerf, sendPause, world } from '../editor/edit.ts';
 import { ck, ckXZ } from '../core/world/world.ts';
 import { landLeft, made, making, pair } from '../client/tiles.ts';
-import { DECOR } from '../core/tally.ts';
+import { DECOR, SITES } from '../core/tally.ts';
 import { MAXR, even, shown, turn, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf, slabCache, dirty, undone } from './chunks.ts';
 import { compose, order, span } from './cull.ts';
@@ -85,6 +85,7 @@ async function measure(out: string[], name: string, len: number, move?: (k: numb
   { const g = mid(gaps); if (g > 16 && g < 17.4 && n / sec > 57 && n / sec < 62) out.push('  кадр ровно 1/60 секунды — похоже, экран работал на 60 Гц: игра могла бы и больше'); }
   const load = (deco: boolean) => Object.entries(made.by).map(([k, v]): [string, number] => [k, v - (by0[k] ?? 0)]).filter(e => e[0].startsWith(DECOR) === deco && e[1] > 0).sort((a, b) => b[1] - a[1]), line = (what: string, l: [string, number][], lines: number) => { const s = l.reduce((a, e) => a + e[1], 0); if (s > 0) out.push(`  ${what}: заняты ${Math.min(100, Math.round(s / 10 / sec / lines))}%; ` + l.map(([k, v]) => `${k.replace(DECOR, '')} ${Math.round(v / s * 100)}%`).join(', ')); }; // участок отчитывается, когда готов: часть работы могла начаться до замера
   line(`потоки земли (${made.lines || 1}, оба работали ${Math.round((pair.ms - pair0) / 10 / sec)}% времени)`, [...load(false), ['сборка сеток', jobStats.away - away0] as [string, number]].filter(e => e[1] > 0), made.lines || 1); line('поток украшений', load(true), 1);
+  { const v = (made.by[SITES] ?? 0) - (by0[SITES] ?? 0), n = made.n - made0; if (v > 0) out.push(`  поиск и сборка построек: ${Math.round(v)} мс` + (n ? `, на новый кусок — ${ms(v / n)}` : '')); }
   const c = await corePerf(true); if (c.land.n) out.push(`  ядро: земля пришла и ушла ${c.land.n} раз по ${ms(c.land.ms / c.land.n)}, худший ${ms(c.land.max)}`); if (c.n) out.push(`  ядро занято ${Math.min(100, Math.round((c.ms + c.land.ms) / 10 / sec))}%`); if (c.n) out.push(`  ядро: тик ${ms(c.ms / c.n)}, худший ${ms(c.max)} (надо меньше 50); из них ` + Object.entries(c.by).sort((a, b) => b[1] - a[1]).filter(e => e[1] / c.n >= .3).map(([k, v]) => `${k} ${ms(v / c.n)}`).join(', '));
   const peak = Object.entries(c.worst ?? {}).filter(e => e[1] >= 1).sort((a, b) => b[1] - a[1]); if (peak.length) out.push(`  худший тик, ${ms(c.max)}: ` + peak.map(([k, v]) => `${k.startsWith('моб:') ? 'один моб — ' + ((mc.NAMES as any)['entity.minecraft.' + k.slice(4)] || k.slice(4)) : k} ${ms(v)}`).join(', '));
   const beasts = Object.entries(c.kinds ?? {}).sort((a, b) => b[1][1] - a[1][1]).slice(0, 6); if (beasts.length) out.push('  дороже всех мобы (за тик): ' + beasts.map(([k, [q, v]]) => `${(mc.NAMES as any)['entity.minecraft.' + k] || k} ×${Math.max(1, Math.round(q / c.n))} ${ms(v / c.n)}`).join(', '));
