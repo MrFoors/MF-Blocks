@@ -34,13 +34,14 @@ const straight = (a: number, b: number, c: number) => (b > a + 2 || c > a + 2 ? 
 /** сетка клеток вокруг загруженных кусков: номера клеток — x/16, y/8, z/16 */
 export class Sight {
   private x0 = 0; private y0 = 0; private z0 = 0; private nx = 0; private ny = 0; private nz = 0; private m = new Uint16Array(0); private from = new Uint8Array(0); private q = new Int32Array(0);
+  /** клетка, из которой смотрели; −1 — карта с тех пор другая */ private eye = -1;
   /** границы — клетками, включительно; ложь — слишком велика, видно всё */
   size(a: number[], b: number[]) {
     [this.x0, this.y0, this.z0] = a; this.nx = b[0] - a[0] + 1; this.ny = b[1] - a[1] + 1; this.nz = b[2] - a[2] + 1; const n = this.nx * this.ny * this.nz; if (n > 2e6) return false;
-    if (this.m.length < n) { this.m = new Uint16Array(n); this.from = new Uint8Array(n); this.q = new Int32Array(n); } this.m.fill(OPEN, 0, n); return true;
+    if (this.m.length < n) { this.m = new Uint16Array(n); this.from = new Uint8Array(n); this.q = new Int32Array(n); } this.m.fill(OPEN, 0, n); this.eye = -1; return true;
   }
   private at(x: number, y: number, z: number) { return ((y - this.y0) * this.nz + z - this.z0) * this.nx + x - this.x0; }
-  set(x: number, y: number, z: number, links: number) { this.m[this.at(x, y, z)] = links; }
+  set(x: number, y: number, z: number, links: number) { const i = this.at(x, y, z); if (this.m[i] !== links) { this.m[i] = links; this.eye = -1; } }
   sees(x: number, y: number, z: number) { return this.from[this.at(x, y, z)] !== 0; }
   /** видна ли хоть одна клетка коробки (числа — клетками, включительно); за краем сетки пусто — видно */
   seesBox(a: number[], b: number[]) {
@@ -55,16 +56,16 @@ export class Sight {
       for (; k < n - 1; k++) { x += a; y += b; z += d; if (!from[((y | 0) * nz + (z | 0)) * nx + (x | 0)]) break; } if (k >= n - 1) return true; }
     return false;
   }
-  /** камера — в клетке (x, y, z); снаружи сетки — у её края */
-  look(x: number, y: number, z: number) {
+  /** камера — в клетке (x, y, z); снаружи сетки — у её края. Ни карта, ни клетка не сменились — ответ прежний, обход не нужен */
+  look(x: number, y: number, z: number): boolean {
     const { nx, ny, nz, m, from, q } = this, n = nx * ny * nz, cl = (v: number, l: number) => Math.max(0, Math.min(l - 1, v)), cx = cl(x - this.x0, nx), cy = cl(y - this.y0, ny), cz = cl(z - this.z0, nz), L = nx * nz;
-    from.fill(0, 0, n); let h = 0, t = 0; const s = (cy * nz + cz) * nx + cx; q[t++] = s; from[s] = 128; // из своей клетки — во все стороны
+    const s = (cy * nz + cz) * nx + cx; if (s === this.eye) return false; this.eye = s; from.fill(0, 0, n); let h = 0, t = 0; q[t++] = s; from[s] = 128; // из своей клетки — во все стороны
     while (h < t) { const i = q[h++], f = from[i], Y = i / L | 0, r = i - Y * L, Z = r / nx | 0, X = r - Z * nx, k = m[i] & (straight(Math.abs(X - cx), Math.abs(Y - cy), Math.abs(Z - cz)));
       if (!this.ray(X, Y, Z, cx, cy, cz)) { from[i] = 0; continue; }
       const all = f > 127, o = (f & 63) * 8; // вошли через d — у соседа это обратная грань. Без вызовов функций: обход — при каждом переходе камеры и каждом новом куске
       if (X >= cx && X < nx - 1 && (all || k & ONTO[o])) { const j = i + 1; if (!from[j]) q[t++] = j; from[j] |= 2; } if (X <= cx && X && (all || k & ONTO[o + 1])) { const j = i - 1; if (!from[j]) q[t++] = j; from[j] |= 1; }
       if (Y >= cy && Y < ny - 1 && (all || k & ONTO[o + 2])) { const j = i + L; if (!from[j]) q[t++] = j; from[j] |= 8; } if (Y <= cy && Y && (all || k & ONTO[o + 3])) { const j = i - L; if (!from[j]) q[t++] = j; from[j] |= 4; }
       if (Z >= cz && Z < nz - 1 && (all || k & ONTO[o + 4])) { const j = i + nx; if (!from[j]) q[t++] = j; from[j] |= 32; } if (Z <= cz && Z && (all || k & ONTO[o + 5])) { const j = i - nx; if (!from[j]) q[t++] = j; from[j] |= 16; } }
-    return t;
+    return true;
   }
 }

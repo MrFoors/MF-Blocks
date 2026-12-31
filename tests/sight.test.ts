@@ -41,3 +41,12 @@ test('моб за стеной: коробка по клеткам', () => {
   const g = grid((x, y, z) => y < 34 && !(y > 4 && y < 12 && x > 4 && x < 70 && z > 4 && z < 70)); g.s.look(2, 5, 2);
   assert.ok(!g.s.seesBox([2, 0, 2], [2, 1, 2]), 'в пещере'); assert.ok(g.s.seesBox([1, 4, 1], [1, 5, 1]), 'на земле'); assert.ok(g.s.seesBox([2, 99, 2], [2, 99, 2]), 'над сеткой');
 });
+test('карта и клетка прежние — обход не повторяется, а сменились — ответ как у новой карты', () => {
+  const mk = () => { const s = new Sight(); s.size([0, 0, 0], [9, 9, 9]); return s; }, s = mk(), put = new Map<number, number>();
+  for (let n = 0; n < 60; n++) {
+    const i = rnd(1000), v = rnd(3) ? 0 : OPEN, moved = (put.get(i) ?? OPEN) !== v; put.set(i, v); s.set(i % 10, Math.floor(i / 100), Math.floor(i / 10) % 10, v); const at: [number, number, number] = [5, 5, 5];
+    assert.equal(s.look(...at), moved || !n); assert.equal(s.look(...at), false); const f = mk(); for (const [j, w] of put) f.set(j % 10, Math.floor(j / 100), Math.floor(j / 10) % 10, w); f.look(...at);
+    for (let j = 0; j < 1000; j++) assert.equal(s.sees(j % 10, Math.floor(j / 100), Math.floor(j / 10) % 10), f.sees(j % 10, Math.floor(j / 100), Math.floor(j / 10) % 10));
+  }
+  assert.equal(s.look(1, 1, 1), true); assert.equal(s.look(5, 5, 5), true);
+});
