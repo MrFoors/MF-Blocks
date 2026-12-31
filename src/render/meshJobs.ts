@@ -6,7 +6,7 @@ import { CH, SLAB, ck, ckXZ, type World } from '../core/world/world.ts';
 import type { Info, Slab, Stamp, Tables } from './mesh.ts';
 import { LAYER, unpack, type Done, type Job, type More } from './meshPort.ts';
 
-type Src = Tables & { fall: Uint8Array, water: number, leaves: string, info(m: any, leaf: boolean): Info, stamp(id: number): Stamp, lush(m: any): any };
+type Src = Tables & { fall: Uint8Array, water: number, leaves: string, blend?: number, info(m: any, leaf: boolean): Info, stamp(id: number): Stamp, lush(m: any): any };
 type Line = { port: MessagePort, ver: number, sent: number, infos: number, jobs: Map<number, number>, dead?: boolean };
 let lines: Line[] = [], ver = 1, n = 0, wait: ReturnType<typeof setInterval> | undefined;
 /** в работе: кусок → номер просьбы и клетки, что ещё годятся (правка клетку вычёркивает) */ const flying = new Map<number, { id: number, left: Set<number>, line: Line, t: number }>();
@@ -23,7 +23,7 @@ function matNo(m: any, s: Src, leaf = false) {
   let i = num.get(m); if (!i) { num.set(m, i = num.size + 1); infos.push([i * 2, flat(s.info(m, false))]); } if (leaf && !leafed.has(i)) { leafed.add(i); infos.push([i * 2 + 1, flat(s.info(m, true))]); } return i;
 }
 function learn(s: Src) {
-  if (s.leaves !== leavesNow) { if (T.length) forget(); leavesNow = s.leaves; }
+  if (s.leaves + (s.blend ?? 2) !== leavesNow) { if (T.length) forget(); leavesNow = s.leaves + (s.blend ?? 2); }
   for (let i = T.length; i < s.T.length; i++) { const t = s.T[i], q = (a: any) => ({ p: a.p, n: a.n, u: a.u, gx: a.gx, gy: a.gy, gz: a.gz, di: a.di, d: a.d, mat: a.mat && matNo(a.mat, s, !!s.Lv[i] && a.di >= 0), ...(a.ctm || a.ov) && { ctm: true } }); if (!t) { T.push(null); stamps.push(null); continue; }
     const face = s.C[i] || s.Lq[i], plant = !face && !t.boxes?.length, crown = s.Lv[i] && s.leaves === 'own' && t.quads.find((a: any) => a.di >= 0 && a.mat?.map)?.mat;
     T.push({ quads: face || s.Bk[i] ? t.quads.map(q) : [], boxes: t.boxes, overlay: t.overlay && matNo(t.overlay, s), lush: crown ? matNo(s.lush(crown), s) : 0 }); const st = plant && s.stamp(i); stamps.push(st ? { weed: st.weed, mats: st.mats.map(flat) } : null); }
@@ -31,7 +31,7 @@ function learn(s: Src) {
 const TABS = ['O', 'Hd', 'C', 'Lv', 'Oc', 'Ft', 'Fa', 'Lq', 'Sd', 'Ov', 'By', 'Bk', 'fall'] as const;
 function more(l: Line, s: Src): More | undefined {
   const from = l.ver === ver ? l.sent : 0; if (l.ver === ver && from === T.length) return; if (!from) l.infos = 0;
-  const m: More = { from, tabs: Object.fromEntries(TABS.map(k => [k, s[k].slice(from, T.length)])) as More['tabs'], T: T.slice(from), stamps: stamps.slice(from), Lk: Int32Array.from({ length: T.length - from }, (_, i) => s.Lk[from + i]), infos: infos.slice(l.infos), leaves: s.leaves, water: T[s.water], ...!from && { colors: colors() } };
+  const m: More = { from, tabs: Object.fromEntries(TABS.map(k => [k, s[k].slice(from, T.length)])) as More['tabs'], T: T.slice(from), stamps: stamps.slice(from), Lk: Int32Array.from({ length: T.length - from }, (_, i) => s.Lk[from + i]), infos: infos.slice(l.infos), leaves: s.leaves, blend: s.blend ?? 2, water: T[s.water], ...!from && { colors: colors() } };
   l.ver = ver; l.sent = T.length; l.infos = infos.length; return m;
 }
 // ─── СНИМОК КУСКА ───

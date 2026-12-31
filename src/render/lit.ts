@@ -17,7 +17,7 @@ export const lit = {
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** как из места на экране получить луч взгляда: x · [0] + y · [1] + [2] (eyes) */ litRay: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
   /** ЗЕМЛЯ (litCheap). litTile — готовый цвет света: восемь плиток 16×16, по одной на сторону блока; litSide — на каждую сторону: от камеры до клетки, куда смотрит грань, в долях картинки света, w — где её плитка; litRel — середина окна света от камеры; litAo — как затеняются углы: a + b·x + c·x² */
-  litTile: { value: null as unknown as THREE.DataTexture }, litSide: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, litRel: { value: new THREE.Vector3() }, litAo: { value: new THREE.Vector3(1, 0, 0) },
+  litTile: { value: null as unknown as THREE.DataTexture }, litSide: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, litRel: { value: new THREE.Vector3() }, litAo: { value: new THREE.Vector3(1, 0, 0) }, /** 1 — углы затеняются (мягкое освещение) */ litSoft: { value: 1 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 }, /** шар, за которым ни один из них не достаёт: середина и квадрат радиуса */ litBall: { value: new THREE.Vector4() },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
@@ -28,7 +28,8 @@ const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataText
 /** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
 const fade = new Uint8Array(256).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, 8, 8), born = new Map<number, number>(); fades.needsUpdate = true;
 export function appear(x: number, z: number) { const i = (z & 7) * 8 + (x & 7); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
-function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 1800); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
+/** за сколько проступает */ export const pace = { ms: 1800 };
+function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / pace.ms); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** что успеть в картинку света до этого же кадра (lightGrid.ts) */ export const early: (() => void)[] = [];
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { for (const f of early) f(); fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
@@ -49,10 +50,10 @@ const V = new THREE.Vector3(), LV = new THREE.Vector3(), LT = new THREE.Vector3(
 const TILE = 128, tile = new Uint8Array(TILE * 16 * 4), tiles = lit.litTile.value = new THREE.DataTexture(tile, TILE, 16); tiles.minFilter = tiles.magFilter = THREE.LinearFilter; let laid = '';
 const AO = [.2531, .7748, -.0279]; // (0,2 + 0,8·x) в свете игры, той же степени: от точного отличается меньше чем на 0,001 при x > 0,25
 function lay() {
-  const on = lit.litOn.value, key = was + '|' + on + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
+  const on = lit.litOn.value, ao = lit.litSoft.value, key = was + '|' + on + '|' + ao + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
   for (let q = 0; q < 8; q++) { const sun = SUNNY[q === 6 ? 3 : q === 7 ? 2 : q], w = TINT[q === 6 ? 2 : q === 7 ? 3 : q]; for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) { const c = map[i * 4 + k] / 255, day = map[i * 4 + 3] / 255, lum = sun[k] + ((w + (sun[k] - w) * day) * c * c * (.8 + .2 * c) - sun[k]) * on; top = Math.max(top, L[((i >> 4) * TILE + q * 16 + (i & 15)) * 3 + k] = lum ** (1 / 2.4)); } }
   for (let i = 0; i < TILE * 16; i++) { for (let k = 0; k < 3; k++) tile[i * 4 + k] = Math.round(L[i * 3 + k] / top * 255); tile[i * 4 + 3] = 255; } tiles.needsUpdate = true;
-  lit.litAo.value.set((1 - on + on * AO[0]) * top, on * AO[1] * top, on * AO[2] * top);
+  lit.litAo.value.set((1 - on * ao + on * ao * AO[0]) * top, on * ao * AO[1] * top, on * ao * AO[2] * top);
 }
 /** то же, что считает three.js для Lambert: небо (HemisphereLight) и первое солнце, для нормалей +x −x +y −y +z −z. Лампы лежат прямо в сцене */
 function sides(s: THREE.Object3D) {
@@ -63,7 +64,7 @@ function sides(s: THREE.Object3D) {
     for (let i = 0; i < 6; i++) { const n = LV.getComponent(i >> 1) * (i & 1 ? -1 : 1), v = SUNNY[i]; if (h.isHemisphereLight) { const t = n * .5 + .5, g = h.groundColor; v[0] += (g.r + (c.r - g.r) * t) * k; v[1] += (g.g + (c.g - g.g) * t) * k; v[2] += (g.b + (c.b - g.b) * t) * k; } else { const t = d.isDirectionalLight ? Math.max(0, n) * k : k; v[0] += c.r * t; v[1] += c.g * t; v[2] += c.b * t; } } }
   lay();
 }
-const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew;\n`;
+const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew, litSoft;\n`;
 /** свет неба по столбцу в клетке lq: lw */
 const COLUMN = (at: string) => `ivec3 lq = ${at}; uvec4 lh = texelFetch(litCol, lq.xz & 511, 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
@@ -75,7 +76,7 @@ const LIGHT = (corners: boolean, src = true) => `
   if (lf > -12.) { ${COLUMN('ivec3(floor(lp + .5))')}
     lt = lf < 0. ? mix(lt, lw, smoothstep(-12., 0., lf)) : lw; } // (вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
   mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);${src ? ' lv.x = max(lv.x, lsrc);' : ''}
-  mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.a)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
+  mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * mix(1., .2 + .8 * lt.a, litSoft)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
 const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)', from = 'vLit.xyz - cameraPosition', when = 'litOn > 0. && vLitH < .5') => `
   vec4 haze = vec4(fogColor, ${thick});
@@ -158,7 +159,7 @@ ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam =
   ${src ? `highp vec3 ls = lc / litInv - .5, lb = ls - litBall.xyz; if (dot(lb, lb) < litBall.w) for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - ls; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); }` : ''} }`}
   mediump vec3 glow; if (side < 6u) glow = texture(litTile, vec2(lv.x * .1171875 + tileAt, lv.y * .9375 + .03125)).rgb * (litAo.x + ${corners ? 'shade * (litAo.y + shade * litAo.z)' : 'litAo.y + litAo.z'});
   else { highp vec3 lam = ambientLightColor, en = mat3(viewMatrix) * vLitN; ${flip ? 'if (dot(vLitN, vDir) > 0.) en = -en;' : ''}${LAM}
-    lam *= RECIPROCAL_PI; mediump vec3 n2 = vLitN * vLitN; mediump vec4 lc = texture(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * shade)' : ''}; lk *= lk * (.8 + .2 * lk);
+    lam *= RECIPROCAL_PI; mediump vec3 n2 = vLitN * vLitN; mediump vec4 lc = texture(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * mix(1., .2 + .8 * shade, litSoft)' : ''}; lk *= lk * (.8 + .2 * lk);
     glow = pow(mix(lam, mix(vec3(pow(n2.x * .6 + n2.y * (3. + vLitN.y) * .25 + n2.z * .8, 2.2)), lam, lc.a) * lk, litOn), vec3(1. / 2.4)); }
   glow *= ${both ? '1. + diffuseColor.a * vColor' : 'vColor'};`;
   const pic = dry && has('o') ? 'vec3(1.)' : dry && has('p') ? 'diffuseColor.rgb' : '';

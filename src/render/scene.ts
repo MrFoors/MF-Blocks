@@ -10,9 +10,9 @@ import { world } from '../editor/edit.ts';
 import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { askew, flushArr } from './texarr.ts';
-import { gfx, type Gfx } from './gfx.ts';
+import { anisoNow, gfx, type Gfx } from './gfx.ts';
 export { gfx, type Gfx };
-import { lit, litFor, paintLight } from './lit.ts';
+import { lit, litFor, paintLight, pace } from './lit.ts';
 import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../client/walk.ts';
@@ -127,7 +127,7 @@ export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < PRMIN) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
   scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * (view.cap ? .75 : .6), dist()) : null; // край дальности — в дымку, а не обрывом
-  askew.k = gfx.aniso || (matchMedia('(pointer:coarse)').matches && gfx.res !== 1 ? 1 : 8); $('fps').hidden = !gfx.fps; applyShadows();
+  askew.k = anisoNow(); askew.mips = gfx.mips ?? 4; lit.litSoft.value = gfx.ao === false ? 0 : 1; pace.ms = Math.max(1, (gfx.fadeIn ?? 1.8) * 1000); document.documentElement.style.setProperty('--mb', (gfx.blur ?? 5) + 'px'); $('fps').hidden = !gfx.fps; applyShadows();
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }
 export const genEl = $('gen');
@@ -136,7 +136,12 @@ const loadEl = $('load'); export const fpsEl = $('fps'); export let fpsN = 0, fp
 // (телефон не греется и не садится). Любое касание, колёсико, клавиша, движение камеры или пересборка — снова полный FPS
 let active = performance.now(), idleSec = false, idleLast = 0;
 export const wake = () => { active = performance.now(); };
-for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+/** когда игрок последний раз что-то нажал */ let touched = performance.now();
+for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'mousemove']) addEventListener(e, () => { active = touched = performance.now(); }, { capture: true, passive: true });
+/** предел кадров (FramerateLimitTracker): выбранный, а минуту без дела — 30, десять минут — 10 */
+let due = 0; const limit = (now: number) => { const own = gfx.limit ?? 260, away = walker && (gfx.idle ?? 'afk') === 'afk' && !held.size ? now - touched : 0; return Math.min(own >= 260 ? Infinity : own, away > 6e5 ? 10 : away > 6e4 ? 30 : Infinity); };
+/** рано рисовать; кадры экрана идут ровно, поэтому долг копится, а не теряется: 50 на экране 60 Гц — это 50, а не 30 */
+const early = (t: number) => { const step = 1000 / limit(performance.now()); if (!step) return false; if (t < due - 1.5) return true; due = Math.max(due + step, t); return false; };
 // палец (кнопка мыши) зажат — игрок действует, даже если не двигает: кисть рисует на месте, «держать — ломать подряд». Не засыпаем
 const held = new Set<number>();
 addEventListener('pointerdown', e => held.add(e.pointerId), { capture: true, passive: true });
@@ -168,7 +173,7 @@ function pin() { const l = renderer.info.programs as unknown as { id: number, us
 function queued() { const s = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { waiting.push({ s, t: performance.now() }); gl2.flush(); } shown.n++; if (even.step) setTimeout(() => { if (!waiting.length || gl2.getSyncParameter(waiting[waiting.length - 1].s, gl2.SYNC_STATUS) === gl2.SIGNALED) even.ready(); }, even.soon); }
 /** место освободилось между тактами — рисуем сразу; не освободилось до следующего такта — он решит сам */
 function ask() { if (document.hidden) return; if (pending() < turn.most) { turn.between(); shown.full--; draw(performance.now()); } else asking = window.setTimeout(ask, 1); }
-renderer.setAnimationLoop(t => { clearTimeout(asking); if (!gfx.even) even.step = 0; /* по умолчанию выключено: иначе не видно, сколько кадров выходит на самом деле (решено пользователем 2026-12-27) */ else if (even.tick(t) && !bench.on && !bench.fed) return;
+renderer.setAnimationLoop(t => { clearTimeout(asking); if (!bench.on && !bench.fed && early(t)) return; if (!gfx.even) even.step = 0; /* по умолчанию выключено: иначе не видно, сколько кадров выходит на самом деле (решено пользователем 2026-12-27) */ else if (even.tick(t) && !bench.on && !bench.fed) return;
   const n = pending(), w = turn.tick(n); if (w === 'draw') return draw(t); shown.full++; if (n >= turn.most) even.full(); if (w === 'wait' && !even.step) asking = window.setTimeout(ask, 1); });
 function draw(t: number) { try { const n = shown.n; drawnAt = Math.max(drawnAt, frameTime(t)); frame(drawnAt); if (shown.n > n) even.draw(t); } catch (e: any) {
   console.error(e); const m = String(e?.message || e);

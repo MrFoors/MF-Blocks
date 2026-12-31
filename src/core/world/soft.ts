@@ -23,6 +23,6 @@ export function softly(area: (cx: number, cz: number) => Area | undefined, min: 
   };
   return { /** биом блока; undefined — куска нет */ at: (x: number, y: number, z: number) => { const own = node(x >> 2, y >> 2, z >> 2); return own !== undefined && mixed(x >> 2, y >> 2, z >> 2) ? blur(x, y, z, own) : own; },
     /** может ли биом меняться от блока к блоку внутри клетки 4×4×4, где этот блок */ mixed: (x: number, y: number, z: number) => mixed(x >> 2, y >> 2, z >> 2),
-    /** то же для квадрата 5×5 вокруг блока — из него складывается цвет */ near: (x: number, y: number, z: number) => { const h = y >> 2, a = x - 2 >> 2, b = x + 2 >> 2, c = z - 2 >> 2, d = z + 2 >> 2; return mixed(a, h, c) || a !== b && mixed(b, h, c) || c !== d && (mixed(a, h, d) || a !== b && mixed(b, h, d)); } };
+    /** то же для квадрата вокруг блока (r = 2 — 5×5) — из него складывается цвет */ near: (x: number, y: number, z: number, r = 2) => { const h = y >> 2, a = x - r >> 2, b = x + r >> 2, c = z - r >> 2, d = z + r >> 2; if (b - a > 1 || d - c > 1) { for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) if (mixed(i, h, j)) return true; return false; } return mixed(a, h, c) || a !== b && mixed(b, h, c) || c !== d && (mixed(a, h, d) || a !== b && mixed(b, h, d)); } };
 }
 export type Soft = ReturnType<typeof softly>;

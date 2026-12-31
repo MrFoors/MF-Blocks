@@ -538,7 +538,7 @@ export class Core {
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = blankPerf(); if (a.on) this.perf.kinds = {}; break;
-      case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 8; break;
+      case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 32; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'pause': if (this.halted === a.on) break; this.halted = a.on; if (a.on) { this.idle = !this.clock; this.stop(); } else { if (this.idle) this.idleSince = Date.now(); this.tellDay = true; this.wake(); } break; // простой до паузы уже засчитан (catchUp), сама пауза — нет
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
@@ -1322,8 +1322,8 @@ export class Core {
   }
   // ─── мобы появляются сами (core/entity/natural.ts) ───
   /** дальность симуляции (simulationDistance): дальше сущности замирают (ServerLevel.tick, inEntityTickingRange) — на телефоне две сотни мобов занимали весь тик (замер пользователя 2026-12-25: 46–51 мс) */
-  private range = 8;
-  private afar(x: number, z: number) { if (this.range >= 8 || !this.world.endless) return false; const p = this.hero(); return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
+  private range = 32;
+  private afar(x: number, z: number) { if (this.range >= 32 || !this.world.endless) return false; const p = this.hero(); return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
   private wildSeed = 0n; private wildHome: number[] | null = null; private herds: number[] = [];
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
@@ -1374,7 +1374,7 @@ export class Core {
   private roamers() {
     const w0 = this.world, h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const [k, c] of this.tops) { this.tops.delete(k); if (w0.chunks.get(k)?.n === c.n) this.tops.set(k, c); break; } /* самый старый — заново; ничего не меняли — он и так верен, просто в конец очереди */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
     const k = this.herds.shift(); if (mobs && k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
-    if (this.guard?.dead) this.odd.rest = 0; else if (mobs) strange({ ...this.strangeEnv(w), rule: id => foes && !!this.rule(id) }, this.odd, !!this.nap.bed); if (!this.guard?.dead && mobs) { const wild = this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]; roam(w, h, this.level.time, this.guard?.diff === 0 || !foes, wild.filter(e => !this.afar(e.x, e.z)), this.range, this.range < 8 ? wild.filter(e => this.afar(e.x, e.z)) : []); } if (this.sim.length !== n) this.wake();
+    if (this.guard?.dead) this.odd.rest = 0; else if (mobs) strange({ ...this.strangeEnv(w), rule: id => foes && !!this.rule(id) }, this.odd, !!this.nap.bed); if (!this.guard?.dead && mobs) { const wild = this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]; roam(w, h, this.level.time, this.guard?.diff === 0 || !foes, this.range < 8 ? wild.filter(e => !this.afar(e.x, e.z)) : wild, Math.min(8, this.range), this.range < 8 ? wild.filter(e => this.afar(e.x, e.z)) : []); } if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
   private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }

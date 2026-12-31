@@ -10,7 +10,7 @@ import { $, T, t } from '../text.ts';
 import * as off from '../offline.ts';
 import { G } from './dark.ts';
 import { frame } from './grid.ts';
-import { HINT, PRESETS, ROWS } from './rows.ts';
+import { HINT, ROWS } from './rows.ts';
 
 export type Host = {
   /** открытые страницы: [] — главная; ['packs', 'conf'] — конфликты поверх паков */ path(): string[], go(page: string): void, back(): void,
@@ -31,37 +31,61 @@ export function skinVars(el: HTMLElement) {
 // ─── ЧТО НА СТРАНИЦАХ ────────────────────────────────────────────────────
 const el = $('set'), cap = (s: string) => s && s[0].toUpperCase() + s.slice(1), dots = (s: string) => s.replace(/(\.\.\.|…)$/, '');
 /** названия строк — словами игры, где у игры есть такая же */
-const GAME: Record<string, string> = { pre: 'options.graphics.preset', dist: 'options.renderDistance', gui: 'options.guiScale', clouds: 'options.renderClouds', vol: 'soundCategory.master', diff: 'options.difficulty', mode: 'selectWorld.gameMode', aniso: 'options.maxAnisotropy', rain: 'options.weatherRadius', fov: 'options.fov' };
-const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => key === 'pre' ? N(GAME.pre, t('sPreset')) : key === 'fov' ? N(GAME.fov, 'FOV') : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
-/** ползунок по списку значений */ const STEPS = new Set(['dist', 'res', 'gui', 'aniso', 'rain']);
+const GAME: Record<string, string> = { gui: 'options.guiScale', diff: 'options.difficulty', mode: 'selectWorld.gameMode' };
+/** строки экрана «Настройки графики» и поле зрения: ключ игры и запасное название, пока слова игры не скачаны */
+const VIDEO: Record<string, [string, string]> = { fov: ['options.fov', 'FOV'], vol: ['soundCategory.master', 'Volume'], pre: ['options.graphics.preset', 'Graphics'], limit: ['options.framerateLimit', 'Max Framerate'], idle: ['options.inactivityFpsLimit', 'Reduce FPS when'], full: ['options.fullscreen', 'Fullscreen'], gamma: ['options.gamma', 'Brightness'], blend: ['options.biomeBlendRadius', 'Biome Blend'], dist: ['options.renderDistance', 'Render Distance'], sim: ['options.simulationDistance', 'Simulation Distance'], ao: ['options.ao', 'Smooth Lighting'], clouds: ['options.renderClouds', 'Clouds'], parts: ['options.particles', 'Particles'], mips: ['options.mipmapLevels', 'Mipmap Levels'], beasts: ['options.entityDistanceScaling', 'Entity Distance'], blur: ['options.accessibility.menu_background_blurriness', 'Menu Background Blur'], cloudFar: ['options.renderCloudsDistance', 'Cloud Distance'], cutout: ['options.cutoutLeaves', 'See-Through Leaves'], filter: ['options.textureFiltering', 'Texture Filtering'], anis: ['options.maxAnisotropy', 'Anisotropic Filtering'], rain: ['options.weatherRadius', 'Weather Radius'], savei: ['options.autosaveIndicator', 'Autosave Indicator'], vign: ['options.vignette', 'Vignette'], atk: ['options.attackIndicator', 'Attack Indicator'], fadeIn: ['options.chunkFade', 'Chunk Fade Time'] };
+const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => VIDEO[key] ? N(...VIDEO[key]) : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
+const fill = (k: string, d: string, v: string | number) => N(k, d).replace(/%(1\$)?s/, String(v)), chunks = (v: number) => fill('options.chunks', '%s', v), off0 = () => N('options.off', t('off')), on0 = () => N('options.on', t('on'));
+/** выбор по кругу: слова игры */
+const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], LISTS: Record<string, () => [any, string][]> = {
+  pre: () => [['fast', N('options.graphics.fast', 'Fast')], ['fancy', N('options.graphics.fancy', 'Fancy')], ['fabulous', N('options.graphics.fabulous', 'Fabulous!')], ['custom', N('options.graphics.custom', 'Custom')]],
+  idle: () => [['min', N('options.inactivityFpsLimit.minimized', 'Minimized')], ['afk', N('options.inactivityFpsLimit.afk', 'AFK')]], full: onOff, ao: onOff, cutout: onOff, savei: onOff, vign: onOff,
+  clouds: () => [[false, off0()], ['fast', N('options.clouds.fast', 'Fast')], [true, N('options.clouds.fancy', 'Fancy')]], parts: () => [['all', N('options.particles.all', 'All')], ['less', N('options.particles.decreased', 'Decreased')], ['min', N('options.particles.minimal', 'Minimal')]],
+  filter: () => [[false, N('options.textureFiltering.none', 'None')], [true, N('options.textureFiltering.anisotropic', 'Anisotropic')]], anis: () => [[2, '2x'], [4, '4x'], [8, '8x']],
+  atk: () => [['off', off0()], ['cross', N('options.attack.crosshair', 'Crosshair')], ['bar', N('options.attack.hotbar', 'Hotbar')]] };
+/** ползунок по списку значений */ const STEPS = new Set(['res', 'gui', 'pre', 'anis']);
 /** ползунок без списка: от, до, шаг, подпись */
 const FREE: Record<string, [number, number, number, (v: number) => string]> = {
+  limit: [10, 260, 10, v => v === 260 ? N('options.framerateLimit.max', '∞') : fill('options.framerate', '%s fps', v)],
+  gamma: [0, 1, .01, v => v === 0 ? N('options.gamma.min', '0') : v === .5 ? N('options.gamma.default', '50') : v === 1 ? N('options.gamma.max', '100') : String(Math.round(v * 100))],
+  blend: [0, 7, 1, v => N('options.biomeBlendRadius.' + (v * 2 + 1), `${v * 2 + 1}×${v * 2 + 1}`)],
+  dist: [32, 512, 16, v => v > 512 ? cap(t('all2')) : chunks(v / 16)], sim: [5, 32, 1, v => chunks(v)], cloudFar: [2, 128, 1, v => chunks(v)],
+  mips: [0, 4, 1, v => v ? String(v) : off0()], beasts: [.5, 5, .25, v => Math.round(v * 100) + '%'], blur: [0, 10, 1, v => v ? String(v) : off0()], rain: [3, 10, 1, v => fill('options.blocks', '%s', v)],
+  fadeIn: [0, 2, .05, v => v ? fill('options.chunkFade.seconds', '%s s', v.toFixed(2)) : N('options.chunkFade.none', '0')],
   vol: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))],
   fov: [30, 110, 1, v => v === 70 ? N('options.fov.min', '70') : v === 110 ? N('options.fov.max', '110') : String(v)],
 };
 /** по порядку от меньшего: «авто» и «всё» у нас нулём — «авто» слева, «всё» справа */
-const opts = (key: string) => key === 'skin' ? row(key)[2].filter(([v]) => v !== 'own' && v !== 'nick' || gfx.skin === v) : key === 'gui' ? choices() : key === 'res' ? [row(key)[2][0], ...row(key)[2].slice(1).reverse()] : row(key)[2];
-const say = (key: string, v: unknown) => { const l = key === 'pre' ? [] : key === 'gui' ? opts(key) : row(key)[2], o = l.find(([x]) => x === v) ?? (key === 'gui' ? l[0] : null); /* номер с большего экрана — «Авто» */ return o ? cap(T[st.lang][o[1]] ?? o[1]) : key === 'time' && H.fill ? H.fill('%h') : '—'; };
-const presetNow = () => Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
+const opts = (key: string): [any, string][] => LISTS[key] ? LISTS[key]() : key === 'skin' ? row(key)[2].filter(([v]) => v !== 'own' && v !== 'nick' || gfx.skin === v) : key === 'gui' ? choices() : key === 'res' ? [row(key)[2][0], ...row(key)[2].slice(1).reverse()] : row(key)[2];
+const say = (key: string, v: unknown) => { if (LISTS[key]) return LISTS[key]().find(([x]) => x === v)?.[1] ?? '—'; const l = key === 'gui' ? opts(key) : row(key)[2], o = l.find(([x]) => x === v) ?? (key === 'gui' ? l[0] : null); /* номер с большего экрана — «Авто» */ return o ? cap(T[st.lang][o[1]] ?? o[1]) : key === 'time' && H.fill ? H.fill('%h') : '—'; };
 let H: Host;
 const btn = (at: string, text: string, big = false, off = false, on = false) => `<button class="mcB${big ? ' big' : ''}${on ? ' sel' : ''}" ${off ? 'disabled' : at}><span>${esc(text)}</span></button>`;
 const link = (page: string, k: string, d: string) => btn(`data-go="${page}"`, N(k, d), false, !page), title = (k: string, d: string) => `<h2>${esc(N(k, d))}</h2>`;
 /** место на ползунке 0…1 и подпись */
-const spot = (key: string, k: number): [any, string] => { if (FREE[key]) { const [a, b, s, f] = FREE[key], v = Math.round((a + k * (b - a)) / s) * s; return [+v.toFixed(2), f(+v.toFixed(2))]; } const o = opts(key), v = o[Math.round(k * (o.length - 1))][0]; return [v, say(key, v)]; };
-function item(key: string, big = false) {
-  const now = H.cur(key), hint = HINT[key] ? ` data-tip="${key}"` : '';
-  if (FREE[key] || STEPS.has(key)) { const o = FREE[key] ? null : opts(key), i = o ? Math.max(0, o.findIndex(([v]) => v === now)) : 0, k = o ? i / (o.length - 1) : (+(now as number) - FREE[key][0]) / (FREE[key][1] - FREE[key][0]);
-    return `<div class="mcSl${big ? ' big' : ''}" role="slider" tabindex="0" aria-label="${esc(nameOf(key))}" data-sl="${key}" data-k="${k}"${hint}><i style="left:calc(${k} * (100% - 6px) - 1px)"></i><span>${esc(nameOf(key))}: ${esc(spot(key, k)[1])}</span></div>`; }
-  return btn(`data-key="${key}"${hint}`, `${nameOf(key)}: ${key === 'pre' ? presetNow() ? t(presetNow()!) : N('options.graphics.custom', '—') : say(key, now)}`, big);
+/** в редакторе у дальности есть конец — без предела */ const range = (key: string) => { const f = FREE[key]; return key === 'dist' && !H.solo && !H.menu ? [f[0], 528, f[2], f[3]] as typeof f : f; };
+const spot = (key: string, k: number): [any, string] => { if (FREE[key]) { const [a, b, s, f] = range(key), v = Math.round((a + k * (b - a)) / s) * s; return [+v.toFixed(2), f(+v.toFixed(2))]; } const o = opts(key), v = o[Math.round(k * (o.length - 1))][0]; return [v, say(key, v)]; };
+/** подпись; у проступания земли название — внутри значения, как в игре */ const says = (key: string, v: string) => key === 'fadeIn' && v.length > 7 ? v : `${nameOf(key)}: ${v}`;
+function item(key: string, big = false, off = false) {
+  const now = key === 'dist' && !H.solo && !H.menu && !gfx.dist ? 528 : key === 'full' ? !!document.fullscreenElement : H.cur(key), hint = HINT[key] ? ` data-tip="${key}"` : '';
+  if (FREE[key] || STEPS.has(key)) { const o = FREE[key] ? null : opts(key), i = o ? Math.max(0, o.findIndex(([v]) => v === now)) : 0, r = o ? null : range(key), k = r ? Math.max(0, Math.min(1, (+(now as number) - r[0]) / (r[1] - r[0]))) : i / (o!.length - 1), now1 = key === 'rain' && !now ? off0() : spot(key, k)[1];
+    if (off) return btn('', says(key, now1), big, true);
+    return `<div class="mcSl${big ? ' big' : ''}" role="slider" tabindex="0" aria-label="${esc(nameOf(key))}" data-sl="${key}" data-k="${k}"${hint}><i style="left:calc(${k} * (100% - 6px) - 1px)"></i><span>${esc(says(key, now1))}</span></div>`; }
+  return btn(`data-key="${key}"${hint}`, `${nameOf(key)}: ${say(key, now)}`, big);
 }
 const items = (...k: string[]) => k.map(x => item(x)).join('');
+/** чего браузер не умеет или у нас ещё нет — серым, со значением как есть */ const grey = (k: string, d: string, v?: string, big = false) => btn('', v === undefined ? N(k, d) : `${N(k, d)}: ${v}`, big, true);
 /** страница: заголовок, под ним (шапка), список */
 function page(p: string): [string, string, string] {
   switch (p) {
     case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms', 'skin3d') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
     case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + ['music', 'record', 'weather', 'block', 'hostile', 'neutral', 'player', 'ambient'].map(k => btn('', `${N('soundCategory.' + k, k)}: ${N('options.on', t('on'))}`, false, true)).join('')];
-    case 'video': return [N('options.videoTitle', t('gGfx')), '', item('pre', true) + title('options.video.display.header', t('gUi')) + items('gui', 'fps', 'even', 'dyn') + title('options.video.quality.header', t('gGfx')) + items('dist', 'res', 'shadow', 'light', 'leaves', 'deco', 'clouds', 'rain', 'glow', 'aniso')
-      + title('options.video.preferences.header', '') + items('anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>MF-Blocks · ${esc(BUILD)}</p>`];
+    // VideoSettingsScreen: те же строки в том же порядке. Своё (чёткость, счётчик кадров…) — на странице «MF-Blocks»
+    case 'video': return [N('options.videoTitle', t('gGfx')), '', title('options.video.display.header', 'Display') + grey('options.fullscreen.exclusive.mode', 'Fullscreen Resolution', N('options.fullscreen.current', '—'), true)
+      + items('limit') + grey('options.vsync', 'VSync', on0()) + items('idle', 'gui', 'full') + grey('options.exclusiveFullscreen', 'Exclusive Fullscreen', off0()) + items('gamma') + grey('options.graphicsApi', 'Graphics API', 'WebGL')
+      + title('options.video.quality.header', 'Quality') + item('pre', true) + items('blend', 'dist') + grey('options.prioritizeChunkUpdates', 'Chunk Builder', N('options.prioritizeChunkUpdates.nearby', 'Nearby')) + items('sim', 'ao', 'clouds', 'parts', 'mips') + grey('options.entityShadows', 'Entity Shadows', off0())
+      + items('beasts', 'blur', 'cloudFar', 'cutout') + grey('options.improvedTransparency', 'Improved Transparency', off0()) + items('filter') + item('anis', false, !H.cur('filter')) + items('rain')
+      + title('options.video.preferences.header', 'Preferences') + items('savei', 'vign', 'atk', 'fadeIn')];
+    case 'own': return ['MF-Blocks', '', items('res', 'shadow', 'light', 'glow', 'leaves', 'deco', 'even', 'dyn', 'fps', 'anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
     case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
     case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
@@ -70,7 +94,7 @@ function page(p: string): [string, string, string] {
     case 'net': return [t('ofTitle'), '', net()];
     default: return [N('options.title', t('set')), item('fov') + link(H.menu ? '' : 'world', 'options.worldOptions.button', t('gGen')),
       link('skin', 'options.skinCustomisation', t('sSkin')) + link('sound', 'options.sounds', t('sVol')) + link('video', 'options.video', t('gGfx')) + link('', 'options.controls', 'Controls') + link('lang', 'options.language', t('sLang')) + link('', 'options.chat', 'Chat')
-      + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits') + btn('data-go="net"', t('ofTitle') + '…', true)];
+      + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits') + btn('data-go="net"', t('ofTitle') + '…') + btn('data-go="own"', 'MF-Blocks…')];
   }
 }
 
@@ -146,19 +170,19 @@ el.addEventListener('scroll', () => showTip(''), true);
 el.onclick = async e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
   if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
-  if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
-  else if (d.key) { const key = d.key, l = key === 'pre' ? Object.keys(PRESETS) : opts(key).map(([v]) => v), i = l.indexOf(key === 'pre' ? presetNow() : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
+  if (d.key === 'full') { if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {}); else await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } else if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
+  else if (d.key) { const key = d.key, l = opts(key).map(([v]) => v), i = l.indexOf(key === 'full' ? !!document.fullscreenElement : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
   else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }
 };
 // ползунок: пока ведёшь — меняется подпись, само значение — когда отпустил (дальность и чёткость перестраивают картинку). Повёл вверх-вниз — это прокрутка списка, ползунок не при чём
 const slide = (x: number) => { const r = drag!.b.getBoundingClientRect(), w = 4 * r.width / drag!.b.offsetWidth; set(drag!.b, drag!.key, Math.max(0, Math.min(1, (x - r.left - w) / (r.width - 2 * w)))); };
-function set(b: HTMLElement, key: string, k: number) { const n = FREE[key] ? 0 : opts(key).length - 1, at = n ? Math.round(k * n) / n : k; b.dataset.k = String(at); (b.firstChild as HTMLElement).style.left = `calc(${at} * (100% - 6px) - 1px)`; b.lastElementChild!.textContent = `${nameOf(key)}: ${spot(key, at)[1]}`; }
+function set(b: HTMLElement, key: string, k: number) { const n = FREE[key] ? Math.round((range(key)[1] - range(key)[0]) / range(key)[2]) : opts(key).length - 1, at = Math.round(k * n) / n; b.dataset.k = String(at); (b.firstChild as HTMLElement).style.left = `calc(${at} * (100% - 6px) - 1px)`; b.lastElementChild!.textContent = says(key, spot(key, at)[1]); }
 el.addEventListener('pointerdown', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sl]'); if (!b || e.button) return; drag = { b, key: b.dataset.sl!, k: +b.dataset.k!, x: e.clientX, moved: false }; b.classList.add('drag'); if (e.pointerType === 'mouse') slide(e.clientX); });
 addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true; if (drag.moved) slide(e.clientX); });
 const drop = async (e: PointerEvent) => { if (!drag) return; const { b, key, k } = drag; if (e.type === 'pointerup') slide(e.clientX); b.classList.remove('drag'); drag = null; if (e.type === 'pointercancel') return set(b, key, k); await done(b, key, k); };
 const done = async (b: HTMLElement, key: string, was: number) => { if (+b.dataset.k! !== was) await H.apply(key, spot(key, +b.dataset.k!)[0]); if (!el.hidden) { drawOpts(H); showTip(HINT[key] ? key : ''); } };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
-el.addEventListener('keydown', async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sl]'), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!b || !d) return; e.preventDefault(); e.stopPropagation(); const key = b.dataset.sl!, k = +b.dataset.k!, s = FREE[key] ? FREE[key][2] / (FREE[key][1] - FREE[key][0]) : 1 / (opts(key).length - 1);
+el.addEventListener('keydown', async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sl]'), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!b || !d) return; e.preventDefault(); e.stopPropagation(); const key = b.dataset.sl!, k = +b.dataset.k!, s = FREE[key] ? range(key)[2] / (range(key)[1] - range(key)[0]) : 1 / (opts(key).length - 1);
   set(b, key, Math.max(0, Math.min(1, k + d * s))); await done(b, key, k); el.querySelector<HTMLElement>(`[data-sl="${key}"]`)?.focus(); });
 el.addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', () => { if (!el.hidden && H) drawOpts(H); });
 document.fonts?.addEventListener('loadingdone', () => { if (!el.hidden) fit(); });

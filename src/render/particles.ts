@@ -4,6 +4,7 @@
 // assets/particles/*.json игры). Вода и взрывы (шаг 3): брызги (SplashParticle), пузыри (BubbleParticle, BubbleColumnUpParticle), воронка вниз
 // (WaterCurrentDownParticle), капли с потолка (DripParticle), взвесь под водой (SuspendedParticle), дым костра (CampfireSmokeParticle), взрыв
 // (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
+import { gfx } from './gfx.ts';
 import { reeks, vent } from '../core/world/geyser.ts';
 import { strike } from './lightning.ts';
 import { setBeam } from './beams.ts';
@@ -111,9 +112,13 @@ function drawPacks(a: number, again = false) {
   for (const { m, bufs } of packs) { m.visible = m.count > 0; if (m.count) for (const [b, n] of bufs) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } } // на видеокарту — только занятая часть
 }
 for (const k of ['detect', 'detect_omen', 'link', 'hang'] as Kind[]) FULL.add(k);
+/** эти игра показывает и при «Минимум» (ParticleTypes, overrideLimiter) */
+const ALWAYS = new Set<Kind>(['damage', 'explosion', 'gust', 'sonic', 'charge_pop', 'poof', 'ink', 'sweep', 'glow_ink', 'rod', 'detect', 'detect_omen', 'link']);
+/** настройка «Частицы» (ClientLevel.calculateParticleLevel): «Меньше» — без каждой третьей. Крошки сломанного блока — всегда */
+const sparse = (k: Kind) => { const p = gfx.parts ?? 'all'; return p !== 'all' && !ALWAYS.has(k) && (p === 'min' || r() < 1 / 3); };
 /** частица вида k в точке (координаты игры) со скоростью xa, ya, za (как level.addParticle) */
 export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: number, xa = 0, ya = 0, za = 0, color?: number[]) {
-  const f = framesOf(k); if (!f) return;
+  if (sparse(k)) return; const f = framesOf(k); if (!f) return;
   let [xd, yd, zd] = baseVel(xa, ya, za), q = .1 * (r() * .5 + .5) * 2, life = Math.floor(4 / (r() * .9 + .1)), grav = 0, fric = .98, phys = true, speedUp = false, c = [1, 1, 1];
   if (k === 'link' || k === 'hang') { const h = k === 'hang', b = r() * .6 + .4; add({ k, tex: f[0], c: h ? [1, 1, 1] : [b * .9, b * .9, b].map(v => v ** 2.2), op: h ? undefined : 0, o: [x, y, z], frames: f, x: x + xa, y: y + ya, z: z + za, xd: xa, yd: ya, zd: za, life: Math.floor(r() * (h ? 5 : 10)) + (h ? 25 : 30), q: .1 * (r() * .5 + .2) * (h ? 3 + r() * 2 : 1.5), grav, fric, phys: false, speedUp }); return; } // FlyTowardsPosition, FlyStraightTowards
   if (k === 'detect' || k === 'detect_omen') { add({ k, tex: f[0], c, frames: f, x, y, z, xd: 0, yd: (yd - .1) * .9 + .1, zd: 0, life: Math.max(1, Math.floor(8 / (.5 + r() * .5) * 1.5)), q: q * .75 * 1.5, grav: -.1, fric: .96, phys, speedUp: true }); return; } // TrialSpawnerDetectionParticle

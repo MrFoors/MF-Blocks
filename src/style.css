@@ -497,7 +497,7 @@ html:not(.light) .enRow i { color: #a89a7c; } html:not(.light) .enRow.no i { col
 .bookGo { position: absolute; top: 149px; width: 35px; height: 25px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) center/23px 13px no-repeat; image-rendering: pixelated; }
 .bookGo:active { background-image: var(--h); }
 /* меню паузы (client/ui/pause.ts): поверх прогулки, настройки — ещё выше */
-#pauseW { position: fixed; inset: 0; z-index: 27; overflow: hidden; background: var(--bg) 0 0 / calc(32px * var(--s)) calc(32px * var(--s)); image-rendering: pixelated; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#pauseW { position: fixed; inset: 0; z-index: 27; overflow: hidden; background: var(--bg) 0 0 / calc(32px * var(--s)) calc(32px * var(--s)); image-rendering: pixelated; backdrop-filter: blur(var(--mb, 5px)); -webkit-backdrop-filter: blur(var(--mb, 5px)); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 #pauseW[hidden] { display: none; }
 #pauseW .ps { position: absolute; top: 0; width: 204px; transform: scale(var(--s)); transform-origin: 0 0; }
 #pauseW h1, #pauseW button { font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }
@@ -507,3 +507,7 @@ html:not(.light) .enRow i { color: #a89a7c; } html:not(.light) .enRow.no i { col
 #pauseW button:active:enabled, #pauseW button:focus-visible { border-image-source: var(--b_highlighted); outline: 0; }
 @media (hover: hover) { #pauseW button:hover:enabled { border-image-source: var(--b_highlighted); } }
 #pauseW button:disabled { border-image-source: var(--b_disabled); color: #a0a0a0; text-shadow: 1px 1px #282828; opacity: 1; }
+/* слои «Настроек графики» (client/ui/overlay.ts) */
+#vign { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; pointer-events: none; } #vign[hidden] { display: none; }
+#saveI { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); font: 16px/18px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 2px 2px #3f3f3f; opacity: 0; transition: opacity .4s; pointer-events: none; } #saveI.on { opacity: 1; } @media (pointer:coarse) { #saveI { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } } /* на телефоне внизу кнопки */
+#atkB { position: absolute; left: 188px; top: 2px; width: 18px; height: 18px; background: 0 0 / 18px 18px; image-rendering: pixelated; pointer-events: none; } #atkB[hidden] { display: none; } @media (pointer:coarse) { #atkB { left: -24px; } #hud:has(.offbg:not([hidden])) #atkB { left: -51px; } } /* справа на телефоне — кнопка инвентаря */ #atkB i { position: absolute; inset: 0; background: 0 0 / 18px 18px; image-rendering: pixelated; }

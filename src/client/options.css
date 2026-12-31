@@ -4,7 +4,7 @@
 .mcB:active:enabled, .mcB:focus-visible { border-image-source: var(--b_highlighted); outline: 0; }
 @media (hover: hover) { .mcB:hover:enabled { border-image-source: var(--b_highlighted); } }
 .mcB:disabled { border-image-source: var(--b_disabled); color: #a0a0a0; text-shadow: 1px 1px #282828; opacity: 1; }
-#set { position: fixed; inset: 0; z-index: 28; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: #101010d0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+#set { position: fixed; inset: 0; z-index: 28; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: #101010d0; backdrop-filter: blur(var(--mb, 5px)); -webkit-backdrop-filter: blur(var(--mb, 5px)); }
 #set[hidden] { display: none; }
 #main #set { z-index: 2; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 :is(#set, #sv) .op { position: absolute; left: 0; top: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) 33px; transform: scale(var(--s)); transform-origin: 0 0; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }

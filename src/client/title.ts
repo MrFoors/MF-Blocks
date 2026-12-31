@@ -14,7 +14,7 @@ import { frame } from './ui/grid.ts';
 import './ui/rotate.ts';
 import { dear, full, grab, halt, later, look as sizes, work, type Kind } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
-import { plain, preset } from './ui/rows.ts';
+import { plain, put } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
 import { going, moveTo } from './worlds.ts';
 
@@ -71,11 +71,10 @@ const saves: Saves = { path, go: p => push(p), back: () => up(), open: id => lea
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 const host: Host = { path: () => path().slice(1), go: p => push(p), back: () => up(), cur: plain, say: s => alert(s), menu: true,
   async apply(key, v) {
-    if (key === 'pre') preset(v);
-    else if (key === 'theme') { st.dark = v; store.set('mfb-theme', v ? 'dark' : 'light'); if (v) await makeDark(PICS).catch(mc.noteErr); theme(); }
+    if (key === 'theme') { st.dark = v; store.set('mfb-theme', v ? 'dark' : 'light'); if (v) await makeDark(PICS).catch(mc.noteErr); theme(); }
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(mc.noteErr); }
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
-    else gfx[key] = v;
+    else put(key, v);
     saveGfx();
   } };
 

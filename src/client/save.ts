@@ -30,7 +30,8 @@ const hide = () => { if (st.paused) return; /* записано при вход�
 export function hurry() { if (!world.endless || !loaded) return hide(); if (!saving && (st.paused || !since && !own)) return; if (flushFast(besDirty)) saveWorld(); else hide(); }
 addEventListener('beforeunload', hurry); addEventListener('pagehide', hurry); document.addEventListener('visibilitychange', () => document.hidden && hide());
 /** по одной записи за раз: следующая ждёт, пока допишется прошлая */
-export async function flushWorld() { clearTimeout(wSaveT); since = own = 0; while (saving) await saving; saving = flush().finally(() => { saving = null; }); return saving; }
+export async function flushWorld() { clearTimeout(wSaveT); const whole = !!since && !own; since = own = 0; while (saving) await saving; saving = flush().finally(() => { saving = null; }); if (whole) saveSeen.f?.(saving); return saving; }
+/** мир пишется сам, раз в 5 минут — показать (ui/overlay.ts) */ export const saveSeen: { f?: (p: Promise<unknown>) => void } = {};
 /** одиночный мир не прочитался — ничего не пишем: иначе пустой мир лёг бы поверх настоящего */
 let loaded = !SOLO;
 async function flush() {

@@ -1,4 +1,5 @@
 // Одиночный мир: вход, место игрока, выход в главное меню. Список миров — в самом меню (title.ts), мир открывается своим адресом (state.ts: SOLO)
+import { simNow } from '../../render/gfx.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { SOLO, soloList, soloSave, st, store } from '../state.ts';
 import { $, t } from '../text.ts';
@@ -59,7 +60,7 @@ export function soloStart() {
   soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, t: Date.now() } : w)); document.title = SOLO.name + ' — MF-Blocks';
   addEventListener('pointerdown', async e => { const r = $('fps').getBoundingClientRect(); if (!walker || st.paused || document.pointerLockElement || (e.target as HTMLElement).closest?.('button') /* строка FPS заходит под кнопки вверху */ || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 6 || e.clientY > r.bottom + 10 || $('fps').hidden || !el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); try { (await check()).askCheck(); } catch (err) { // файла проверки на сайте уже нет: сайт обновился, а здесь открыта прежняя версия. Раньше тап молча ничего не делал (заметил пользователь 2026-12-29)
     console.error(err); const box = $('bench'); box.onclick = null; box.textContent = t('oldGame') + '\n'; box.hidden = false; for (const [name, f] of [[t('oldGameGo'), async () => { await flushWorld(); leave.ok = true; location.reload(); }], [t('close'), () => { box.hidden = true; }]] as [string, () => void][]) { const b = document.createElement('button'); b.textContent = name; b.onclick = ev => { ev.stopPropagation(); f(); }; box.append(b); } } }, true); setTimeout(() => check().catch(() => { }), 20000); /* заранее: пока файл этой версии на месте */ // тап по счётчику FPS (над ним — слой управления) — выбор проверки скорости; пока окна закрыты
-  const p = spawnAt(); sendWild(SOLO.seed, world.endless ? [Math.round(p[0]), Math.round(p[2] ?? 63), Math.round(p[1])] : null, DESK.matches ? 8 : 5);
+  const p = spawnAt(); sendWild(SOLO.seed, world.endless ? [Math.round(p[0]), Math.round(p[2] ?? 63), Math.round(p[1])] : null, simNow());
   shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499;
   walkEnd.f = w => { place(w); toTitle(); }; addEventListener('pagehide', () => place()); document.addEventListener('visibilitychange', () => document.hidden && place()); setInterval(() => place(), 3000);
   addEventListener('keydown', e => { if (!el.hidden && !(e.target as HTMLElement).matches?.('input, textarea') && !($('set').hidden === false && e.code === 'Escape')) e.stopImmediatePropagation(); }, true); // клавиши редактора под окном не работают
