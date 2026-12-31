@@ -42,8 +42,10 @@ export async function dPut(k: string, v: string, /** сжать */ zip = false) 
 }
 /** Ждём до 20 с: хранилище бывает занято (скачались файлы игры, пишется земля). Раньше ждали 3 — и мир не открывался, хотя был цел (пользователь, 2026-12-30), а мобы могли пропасть: нет ответа считалось пустой записью */
 export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k), 20000); return r ? textOf(r) : null; };
-/** записи точно нет — или хранилище молчит? Имена записей с таким началом; null — молчит */
-export const dKeys = async (from: string): Promise<string[] | null> => { const c = await dataBox, l = c && await mc.timed(c.keys(), 20000); return l ? l.map(r => r.url).filter(u => u.startsWith(from)) : null; };
+/** записи точно нет: хранилище ответило, и ответило «нет». Молчит — false */
+export const dNone = async (k: string) => { const c = await dataBox; return !!c && await mc.timed(c.match(k).then(r => r ? 1 : 2), 20000) === 2; };
+/** имена записей с таким началом; null — хранилище молчит. ДОРОГО: браузер открывает каждую запись всех миров — на Redmi 1–3 мс на штуку (3000 — 9,3 с, 4000 — 4,4 с, замер 2026-12-31), и остальные чтения ждут. Только когда иначе не узнать */
+export const dKeys = async (from: string): Promise<string[] | null> => { const c = await dataBox, l = c && await mc.timed(c.keys(), 60000); return l ? l.map(r => r.url).filter(u => u.startsWith(from)) : null; };
 /** созданный кусок земли, уже разобранный потоком хранилища; undefined — потока нет, читать самим; null — записи нет */
 export async function dOpen(k: string): Promise<Tile | null | undefined> { const w = await dataBox ? storing() : null; if (!w) return undefined; const id = ++putN, t = await mc.timed(new Promise<Tile | null>(r => { puts.set(id, r); w.postMessage({ open: id, key: k }); }), 15000); puts.delete(id); return t; }
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };

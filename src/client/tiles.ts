@@ -15,7 +15,7 @@ import { around, chunkMeshes, dirty } from '../render/chunks.ts';
 import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, bench, cam, controls, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
-import { dGet, dKeys, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
+import { dGet, dKeys, dNone, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 import { FAST, cost as price, first2, near as nearTo } from './ahead.ts';
@@ -25,6 +25,7 @@ const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<st
 let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], /** высота глаз, если игрок здесь уже был */ eyeY = 100, /** где игрок, уже известно: в новом мире место называет поток земли, а до того кусок создавался в начале координат — впустую */ placed = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
 /** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0, /** потоков толщи */ lines: 0, /** работа в потоках земли → мс (core/tally.ts) */ by: {} as Record<string, number> };
+/** запись мира пропала, правки собраны по списку: у куска из него своей записи может и не быть */ let pieced = false;
 const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
 const tileOf = (key: string) => { const i = key.indexOf(','); return ck(+key.slice(0, i) >> 6, +key.slice(key.lastIndexOf(',') + 1) >> 6); };
 const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k); return nearTo(cx, cz, x, z); };
@@ -35,7 +36,7 @@ const trialsOf = (own: Record<string, any>) => Object.fromEntries(Object.entries
 async function arrive(k: number, t: Tile) {
   loadTile(...ckXZ(k) as [number, number], 4);
   t.pal = t.pal.map(s => { if (!s) return s; const q = parse(s); return str(q.name, q.props); }); // куски, созданные до версии 7, лежат на устройстве с неполными свойствами
-  const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
+  const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) if (pieced && await dNone(WKEY + '/d/' + k)) edits.delete(k); else throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
   for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await lootTable(file, d.LootTable), d.treasure, d.slots); if (b) own[key] = b; }
   const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await lootTable(file, loot.table), BigInt(loot.seed)) } })));
@@ -92,8 +93,9 @@ const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(hom
 /** открыть мир: step — ход работы, от 0 до 1 */
 export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'), saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}');
-  // уже сохранялся, а записи нет. Хранилище молчит — не открываем: новым миром прежний не затираем. Ответило, что её нет (закрыли раньше, чем она легла) — постройки лежат отдельно, по кускам: собираем список по их именам
-  if (!raw && store.get('mfb-made')) { const at = WKEY + '/d/', l = await dKeys(WKEY + '/'); if (!l || l.includes(WKEY + '/s')) throw Error('storage'); saved.i = l.filter(u => u.startsWith(at)).map(u => +u.slice(at.length)); } edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
+  // уже сохранялся, а записи нет. Хранилище молчит — не открываем: новым миром прежний не затираем. Ответило, что её нет (закрыли раньше, чем она легла) — постройки лежат отдельно, по кускам: какие — в списке mfb-edits, а у миров до него собираем по именам записей
+  const had = !raw && store.get('mfb-made') && store.get('mfb-edits'); if (had) { if (!await dNone(WKEY + '/s')) throw Error('storage'); saved.i = JSON.parse(had); pieced = true; }
+  else if (!raw && store.get('mfb-made')) { const at = WKEY + '/d/', l = await dKeys(WKEY + '/'); if (!l || l.includes(WKEY + '/s')) throw Error('storage'); saved.i = l.filter(u => u.startsWith(at)).map(u => +u.slice(at.length)); } edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   try { kept = new Set(JSON.parse(store.get('mfb-gen') || '[]')); } catch { kept = new Set(); } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
   const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)
@@ -140,6 +142,6 @@ export function flushFast(besDirty: boolean) { if (!directDisk()) return false; 
 /** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
 export async function flushEndless(/** готовый JSON (liveText) */ live: string, besDirty: boolean) {
   let ok = await dPut(WKEY + '/s', `{"live":${live},` + journal(besDirty)); if (ok) store.set('mfb-made', '1');
-  for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
+  store.set('mfb-edits', JSON.stringify([...edits])); for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
   if (!ok) saveWorld();
 }

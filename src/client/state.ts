@@ -14,7 +14,7 @@ export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(
 /** какой мир открыт — из адреса */ const here = (): SoloWorld | null => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; };
 /** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже). Меняется один раз: из главного меню вошли в мир (openHere) */
 export let SOLO: SoloWorld | null = here();
-const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn', 'mfb-gen']);
+const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn', 'mfb-gen', /* куски с правками: у них свои записи (tiles.ts) */ 'mfb-edits']);
 const bare = () => { if (SOLO && !SOLO.gen && !ls.get('mfb-made@' + SOLO.id)) { SOLO.gen = 1; soloSave(soloList().map(w => w.id === SOLO!.id ? SOLO! : w)); } }; bare(); // мир с краями так и не создали — будет без краёв
 /** поменять что-то у открытого мира и записать */
 export const soloPatch = (p: Partial<SoloWorld>) => { if (!SOLO) return; Object.assign(SOLO, p); soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, ...p } : w)); };
