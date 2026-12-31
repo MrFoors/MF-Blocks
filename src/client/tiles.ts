@@ -22,7 +22,7 @@ import { FAST, cost as price, near as nearTo } from './ahead.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
-let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], /** где игрок, уже известно: в новом мире место называет поток земли, а до того кусок создавался в начале координат — впустую */ placed = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
+let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], /** высота глаз, если игрок здесь уже был */ eyeY = 100, /** где игрок, уже известно: в новом мире место называет поток земли, а до того кусок создавался в начале координат — впустую */ placed = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
 /** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0, /** потоков толщи */ lines: 0, /** работа в потоках земли → мс (core/tally.ts) */ by: {} as Record<string, number> };
 const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
@@ -63,7 +63,7 @@ async function ask(k: number) {
 /** вход в мир: пока девять кусков вокруг игрока не нарисованы, дальних не берём — их распаковка и свет отнимали процессор у ближних: те были готовы на третьей секунде, а рисовались с восьмой */ let ring = true;
 /** сколько из девяти кусков вокруг игрока нарисовано */ export const drawn = () => { if (ring) for (const k of world.chunks.keys()) if (chunkMeshes.has(k)) loadTile(...ckXZ(k) as [number, number], 6); return around(home[0], home[1]); };
 /** камеру — туда, где стоит игрок: рисуется то, что рядом с ней, а в новом мире она ещё в начале координат */
-export const lookHome = () => { cam.position.set(home[0], 100, home[1]); controls.target.set(home[0], 90, home[1] - 10); };
+export const lookHome = () => { cam.position.set(home[0], eyeY, home[1]); controls.target.set(home[0], eyeY - 10, home[1] - 10); };
 /** ЗЕМЛЯ ОДНИМ ПОТОКОМ — на телефоне: быстрых ядер там два, и два потока земли отнимали их у картинки. Redmi, по очереди на одном пути: два — 27,2 FPS и 17 % кадров дольше 40 мс, один — 29,7 и 2 % (2026-12-27).
  *  Второй — пока мир открывается и когда земли нет уже в пределах видимости: игрок быстрее, чем она готовится */
 let one = false, twoAt = 0; export const pair = { /** сколько мс работали оба */ ms: 0 };
@@ -107,7 +107,7 @@ export async function openEndless(step: (done: number) => void) {
     pump();
   };
   const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, opts: SOLO!.opts, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
-  if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) { placed = true; loadFocus(home[0], home[1]); pump(); }
+  if (p) { home = [p[0], p[2]]; eyeY = p[1] + 1.62; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) { placed = true; loadFocus(home[0], home[1]); pump(); }
   setInterval(pump, 200); await start;
 }
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
