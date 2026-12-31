@@ -146,7 +146,7 @@ function bothSides(s: any) {
 /** Своя пышная листва: вдали и ребром к глазу (иначе листья вытягиваются в полоски) листики пропадают целыми точками картинки. Насколько — считаем в вершинах; свет — по грани блока, её номер в старших битах vc.w */
 function thinLush(s: any) {
   s.vertexShader = 'varying float vThin;\n' + s.vertexShader.replace('vec3 objectNormal = vn.xyz / 127.;', 'float fd = floor(vc.w / 16.); vec3 objectNormal = vec3(fd < 2. ? 1. : 0., fd > 1. && fd < 4. ? 1. : 0., fd > 3. ? 1. : 0.) * (1. - 2. * mod(fd, 2.));')
-    .replace('#include <project_vertex>', `{ vec3 to = cameraPosition - (modelMatrix * vec4(transformed, 1.)).xyz; float td = length(to); vThin = clamp((${LUSH}. - td) / 8., 0., 1.) * smoothstep(.15, .45, abs(dot(normalize(vn.xyz), to)) / td); }\n#include <project_vertex>`);
+    .replace('#include <project_vertex>', `{ vec3 to = cameraPosition - (modelMatrix * vec4(transformed, 1.)).xyz; float td = length(to); vThin = clamp((${LUSH}. - td) / 8., 0., 1.) * smoothstep(.04, .16, abs(dot(normalize(vn.xyz), to)) / td); }\n#include <project_vertex>`);
   s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `if (vThin < 1. && fract(52.9829189 * fract(dot(floor(fract(vMapUv) * vec2(textureSize(mapArr, 0).xy)), vec2(.06711056, .00583715)))) >= vThin) discard;
 #include <alphatest_fragment>`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); // свет с обеих сторон одинаковый
 }
