@@ -28,6 +28,7 @@ export class Region {
     const h = this.holes; let i = 0; while (i < h.length && h[i][0] < at) i++; h.splice(i, 0, [at, n]);
     if (i + 1 < h.length && at + n === h[i + 1][0]) { h[i][1] += h[i + 1][1]; h.splice(i + 1, 1); } if (i && h[i - 1][0] + h[i - 1][1] === at) { h[i - 1][1] += h[i][1]; h.splice(i, 1); }
   }
+  /** места вершин (KIND, vp) */ get verts() { return this.bufs[0]; }
   /** сколько граней помещается */ get size() { return this.cap; }
   /** свой порядок граней — только у полупрозрачного: его сортируют. Остальным хватает общего (pattern) */ get own() { return (this.mesh.material as THREE.Material).transparent; }
   private grow(cap: number) {
@@ -97,6 +98,14 @@ export function lay(m: THREE.Mesh, x: number, z: number) {
   hook(); const mat = m.material as THREE.Material, rx = Math.floor(x / S), rz = Math.floor(z / S), n = m.userData.part.n; let r: Region | undefined;
   for (let i = 0; ; i++) { const key = mat.uuid + rx + ',' + rz + '#' + i; r = regions.get(key); if (!r) regions.set(key, r = new Region(key, mat, rx, rz, i)); if (r.fits(n)) break; }
   const q = r.take(n); m.userData.slot = { r, q, n } as Slot; r.pieces.add(m); r.fill(m, q);
+}
+/** СВЕРКА С ВИДЕОКАРТОЙ (audit.ts): у каждой детали — первая и последняя вершины. Копируем их в маленький буфер и читаем, когда она до него дойдёт, — кадр не ждёт. Не те — отправить деталь заново; done — сколько таких */
+export function verify(l: THREE.Mesh[], done: (bad: number) => void) {
+  l = l.filter(m => m.userData.slot && m.userData.bits.length); if (!l.length) return done(0); const gl = renderer.getContext() as WebGL2RenderingContext, own = gl.createBuffer()!, at = l.map(m => m.userData.slot as Slot); flush(); gl.bindBuffer(gl.COPY_WRITE_BUFFER, own); gl.bufferData(gl.COPY_WRITE_BUFFER, l.length * 16, gl.STREAM_READ);
+  at.forEach((s, i) => { gl.bindBuffer(gl.COPY_READ_BUFFER, s.r.verts); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, s.q * 32, i * 16, 8); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, (s.q + s.n) * 32 - 8, i * 16 + 8, 8); }); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); let n = 0;
+  const look = () => { if (gl.isContextLost()) return; if (mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && ++n < 40) return void setTimeout(look, 50); if (mark) gl.deleteSync(mark); const a = new Uint16Array(l.length * 8); gl.bindBuffer(gl.COPY_READ_BUFFER, own); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, a); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.deleteBuffer(own); let bad = 0;
+    l.forEach((m, i) => { const b = m.userData.bits as Bits[], f = b[0][0], e = b[b.length - 1][0]; if (m.userData.slot !== at[i]) return; for (let k = 0; k < 4; k++) if (a[i * 8 + k] !== f[k] || a[i * 8 + 4 + k] !== e[e.length - 4 + k]) { at[i].r.fill(m, at[i].q); bad++; return; } }); done(bad); }; setTimeout(look, 50);
 }
 export function lift(m: THREE.Mesh) { const s = m.userData.slot as Slot; if (!s) return; m.userData.slot = null; s.r.give(s.q, s.n); s.r.pieces.delete(m); if (!s.r.pieces.size) { regions.delete(s.r.key); s.r.end(); } }
 export function strip(s: Strips, count: number, first: number) { // first — номер в списке номеров вершин участка

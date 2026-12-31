@@ -28,6 +28,7 @@ import { armorOf, guard, mend, mineWear } from '../core/player/gear.ts';
 import { EFFECT_COLORS, GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import { wornTick } from './item/worn.ts';
+import '../render/audit.ts'; // сверка земли
 import './ui/trade.ts';
 import './ui/stable.ts';
 import { sendPause, asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendLand, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';

@@ -11,6 +11,7 @@ import { corePerf, sendPause, world } from '../editor/edit.ts';
 import { ck, ckXZ } from '../core/world/world.ts';
 import { landLeft, made, making, pair } from '../client/tiles.ts';
 import { DECOR, SITES } from '../core/tally.ts';
+import { auditText } from './audit.ts';
 import { MAXR, even, shown, turn, bench, cam, dist, drawHand, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf, slabCache, dirty, undone } from './chunks.ts';
 import { compose, order, span } from './cull.ts';
@@ -57,7 +58,7 @@ function memory() {
   const M = (b: number) => Math.round(b / 1048576), l = [...vram()].sort((a, b) => b[1].b - a[1].b), full = [...regions.values()].reduce((s, q) => { for (const m of q.pieces) s += (m.userData.slot as Slot).n * (q.own ? 104 : 80); return s; }, 0);
   const sum = (it: Iterable<ArrayBufferView | undefined>) => { const seen = new Set<ArrayBufferLike>(); let b = 0; for (const a of it) if (a && !seen.has(a.buffer)) { seen.add(a.buffer); b += a.buffer.byteLength; } return b; };
   const cells = [...slabCache.values()].flatMap(c => [...c.values()].flatMap(s => [s.groups, ...s.twigs, s.deco].flatMap(m => [...m.values()].flatMap(g => [g.p, g.u, g.c, g.n])))), own = [...chunkMeshes.values()].flat().filter(m => m.userData.slot).flatMap(m => (m.userData.bits as ArrayBufferView[][]).flat());
-  return `память игры: видеокарта ${M(l.reduce((s, e) => s + e[1].b, 0))} МБ (${l.filter(e => e[1].b > 1048576).map(([k, o]) => `${k} ${M(o.b)}`).join(', ')}; из буферов земли занято ${M(full)}; картинок ${arrStat()}); страница: вершины ${M(sum([...cells, ...own]))} МБ, мир ${M(sum([...world.chunks.values()].flatMap(c => [...c.layers.values()])))} МБ`;
+  return `земля: ${auditText()}; память игры: видеокарта ${M(l.reduce((s, e) => s + e[1].b, 0))} МБ (${l.filter(e => e[1].b > 1048576).map(([k, o]) => `${k} ${M(o.b)}`).join(', ')}; из буферов земли занято ${M(full)}; картинок ${arrStat()}); страница: вершины ${M(sum([...cells, ...own]))} МБ, мир ${M(sum([...world.chunks.values()].flatMap(c => [...c.layers.values()])))} МБ`;
 }
 
 /** обычная игра len мс: кадры и из чего они; move — что делает игрок в долю пути k */
