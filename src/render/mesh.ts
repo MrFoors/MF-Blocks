@@ -201,7 +201,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       const crown = leaf; // листва к листве — внутри кроны граней нет
       let open = 0; for (let d = 0; d < 6; d++) if (!(O[nb[d]] || nb[d] === id || crown && Lv![nb[d]])) open |= 1 << d; const inner = !open;
       const noDeco = inner || crown && env.leaves !== 'pack', tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
-      if (crown && !inner && env.leaves === 'own') { const m = env.lushOf(t); if (m) { into = tw; leaf = false; const cq = cq0; lush(m, x, y, z, open, (d, e) => { if (d === e) return By[nb[d]] && !Lv![nb[d]]; const o = idAt(x + DIRV[d][0] + DIRV[e][0], y + DIRV[d][1] + DIRV[e][1], z + DIRV[d][2] + DIRV[e][2]); return By[o] && !O[o] && !Lv![o]; }, q => { cq0 = cq | (q.d | (q.spare ? 8 : 0)) << 4; emit(q, x, y, z, false, 1, 1); }); cq0 = cq; into = groups; leaf = true; } }
+      if (crown && !inner && env.leaves === 'own') { const m = env.lushOf(t); if (m) { into = tw; leaf = false; const cq = cq0; lush(m, x, y, z, open, d => By[nb[d]] && !Lv![nb[d]], q => { cq0 = cq | (q.d | (q.spare ? 8 : 0)) << 4; emit(q, x, y, z, false, 1, 1); }); cq0 = cq; into = groups; leaf = true; } }
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi]; if (!hook && (q.ctm || q.ov)) return null; // соединённые текстуры — на странице
         // вода на полу сцены — без низа, как на земле в игре

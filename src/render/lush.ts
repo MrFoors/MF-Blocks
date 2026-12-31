@@ -1,23 +1,26 @@
-// Своя пышная листва (просил пользователь 2026-12-26, переделана 2026-12-31): в каждом наружном блоке кроны — две стоячие плоскости крест-накрест, шире блока, с круглым рваным краем
-// (идея — как в ресурспаке Better Leaves; картинка и повороты свои). Раньше плоскости лежали на гранях, как черепица, повёрнутые как попало: листья выглядели клочьями (не понравилось пользователю).
-// Внутри кроны — ничего. Картинку делаем из той листвы, что стоит сейчас, поэтому подходит к любому дереву, биому и ресурспаку. Видны только вблизи и тают (thin.ts, LUSH). Поворот и сдвиг — от места блока: рядов нет, и после правки ничего не прыгает
+// Своя пышная листва (просил пользователь 2026-12-26; с 2026-12-31 — в духе BushyLeaves из Vanilla Tweaks, как в его сборке: «не с того ресурспака»): крона остаётся из блоков, а на каждой наружной грани —
+// короткая рваная бахрома, две полоски крест-накрест (раскладка — lushShape.ts). Картинки свои: из той листвы, что стоит сейчас, поэтому подходят к любому дереву, биому и ресурспаку.
+// Внутри кроны — ничего. Видна только вблизи и тает (thin.ts, LUSH). Какая полоска и как повёрнута — от места блока: рядов нет, и после правки ничего не прыгает
 import * as THREE from 'three';
-import { SIDE, h32 } from './lushShape.ts';
+import { HANG, STRIPS, h32 } from './lushShape.ts';
 
-
-/** картинка куста: листва на 2×2 блока, обрезанная кругом. Середина — ровно картинка блока: вблизи плоскость продолжает его грани */
-function bush(t: THREE.Texture) {
-  const im = (t as any).image as { data: Uint8Array, width: number }, S = im.width, N = Math.round(S * SIDE), out = new Uint8Array(N * N * 4), step = Math.max(1, S / 16), W = 13, wave = (i: number) => (h32(i % W, 7, 3) & 255) / 255;
-  let seen = 0; for (let i = 3; i < S * S * 4; i += 4) if (im.data[i] > 127) seen++; const dim = 1 - .2 * (1 - seen / (S * S)); // у самого блока прорези тёмные (texarr.ts, leafLayer) — куст их закрывает: чуть темнее, чтобы вблизи крона не была светлее, чем вдали
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const X = (Math.floor(x / step) + .5) * step / N * 2 - 1, Y = (Math.floor(y / step) + .5) * step / N * 2 - 1, r = Math.hypot(X, Y), a = (Math.atan2(Y, X) / Math.PI + 1) / 2 * W, i = Math.floor(a), f = a - i;
-    const edge = .84 + .1 * (wave(i) * (1 - f) + wave(i + 1) * f) + ((h32(Math.floor(x / step), 1, Math.floor(y / step)) & 255) / 255 - .5) * .1; // мягкие выступы и отдельные листики
-    const p = ((y + S / 2) % S * S + (x + S / 2) % S) * 4, q = (y * N + x) * 4; for (let k = 0; k < 3; k++) out[q + k] = im.data[p + k] * dim; out[q + 3] = r < edge && im.data[p + 3] > 127 ? 255 : 0;
+/** восемь полосок бахромы 16×8 точек. Начало полоски (у самой грани) — строка 0. Глубже 7 точек не бывает: последняя строка пустая, следующая полоска не просвечивает на краю */
+function fringe(t: THREE.Texture) {
+  const im = (t as any).image as { data: Uint8Array, width: number }, S = im.width, N = S * 2, out = new Uint8Array(N * N * 4), step = Math.max(1, S / 16), on = (x: number, y: number) => im.data[((Math.floor((y + .5) * step) % S) * S + Math.floor((x + .5) * step) % S) * 4 + 3] > 127;
+  for (let k = 0; k < STRIPS; k++) {
+    const r = (i: number) => (h32(i, k, 11) & 1023) / 1024, deep = new Array<number>(16).fill(1), keep = new Uint8Array(128), y0 = k * 5 % 16; // y0 — с какой строки листвы брать точки: полоски разные
+    for (let i = 0; i < 3; i++) { const at = (i + r(i)) * 16 / 3, tall = 2.6 + r(i + 4) * 3.2, wide = 2 + r(i + 8) * 1.8; for (let x = 0; x < 16; x++) deep[x] = Math.max(deep[x], tall * Math.sqrt(Math.max(0, 1 - ((x + .5 - at) / wide) ** 2)) + (r(x + 20) - .5) * 1.2); } // три пучка
+    if (k >= HANG) for (let i = 0; i < 2; i++) { const x = Math.floor(2 + i * 7 + r(i + 40) * 5); deep[x] = 7 - i; deep[x + 1] = Math.max(deep[x + 1], 5 - i); } // пряди
+    // только то, что держится за грань: точки по одной в воздухе не висят
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 16; x++) if (y < Math.min(7, Math.round(deep[x])) && (on(x, y + y0) || k >= HANG && y > 2) && (!y || keep[(y - 1) * 16 + x] || x && keep[(y - 1) * 16 + x - 1] || x < 15 && keep[(y - 1) * 16 + x + 1])) keep[y * 16 + x] = 1;
+    for (let y = 0; y < S / 2; y++) for (let x = 0; x < S; x++) { let p = ((y + Math.round(y0 * step)) % S * S + x) * 4; const q = (((k >> 1) * S / 2 + y) * N + (k & 1) * S + x) * 4;
+      if (im.data[p + 3] < 128) for (let i = 1; i < S; i++) { const o = ((y + Math.round(y0 * step)) % S * S + (x + i) % S) * 4; if (im.data[o + 3] > 127) { p = o; break; } } // прорезь листвы под прядью — цвет соседней точки
+      for (let c = 0; c < 3; c++) out[q + c] = im.data[p + c]; out[q + 3] = keep[Math.floor(y / step) * 16 + Math.floor(x / step)] ? 255 : 0; }
   }
   const n = new THREE.DataTexture(out, N, N); n.userData = { alpha: t.userData.alpha === 1 ? 1 : 0 }; return n;
 }
 const mats = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
 /** материал куста для материала листвы (тон и окраска по биому — его же) */
 export function lushMat(m: any) {
-  let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = bush(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.DoubleSide; /* видна с обеих сторон — одной гранью, а не двумя */ } return q;
+  let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = fringe(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.DoubleSide; /* видна с обеих сторон — одной гранью, а не двумя */ } return q;
 }
