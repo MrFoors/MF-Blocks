@@ -9,14 +9,15 @@ import { LUSH, LUSH_NEAR, thinDeco, thinTwig } from './thin.ts';
 // все текстуры одного размера — слои одной DataArrayTexture, слой — у каждой вершины. Повтор текстуры на склеенной полосе
 // работает сам (у каждого слоя свой wrap), мип-карты — свои у слоя, без кровотечения соседей, как в атласе.
 // Тон (трава, листва, вода, флаги) — цветом вершин. Итог: на кусок — по команде на класс прозрачности, а не на текстуру.
-type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, /** слои с анимацией */ live: Map<number, THREE.Texture>, /** анимации, чьи кадры лежат в видеокарте все сразу (seat) */ seats: Map<THREE.Texture, Seat>, /** какой слой сейчас показать: место → слой */ now: { value: Float32Array }, /** свои мип-карты кадров; again — массив перезалит целиком, вернуть их */ own: Map<number, Mip[]>, again: boolean, /** залит целиком: уменьшенные копии видеокарта усреднила по числам, а не по яркости света — посчитать свои */ coarse: boolean, todo: number[], anim: Map<number, { data: Uint8Array }[]>, /** картинки с анимацией — отдельным маленьким набором */ an: Arr | null };
+type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, /** слои с анимацией */ live: Map<number, THREE.Texture>, /** анимации, чьи кадры лежат в видеокарте все сразу (seat) */ seats: Map<THREE.Texture, Seat>, /** какой слой сейчас показать: место → слой */ now: { value: Float32Array }, /** уменьшенные копии всех слоёв, по уровням (вдвое, вчетверо…) */ mips: Uint8Array[], /** набор в видеокарте, где они уже есть */ sent: object | null, todo: number[], anim: Map<number, { data: Uint8Array }[]>, /** картинки с анимацией — отдельным маленьким набором */ an: Arr | null };
 type Mip = { data: Uint8Array };
 /** место анимации: с какого слоя начинается каждый шаг её расписания и на сколько ступенек он разбит */ type Seat = { n: number, at: number[], k: number[] };
 const arrs = new Map<number, Arr>();
 function make(size: number, cap: number, data: Uint8Array) {
   const t = new THREE.DataArrayTexture(data as any, size, size, cap);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = askew.k; t.needsUpdate = true; // без пометки sRGB: земля берёт картинку в цвете экрана (lit.ts, lay)
+  t.generateMipmaps = false; t.mipmaps = Array(Math.log2(size) + 1).fill(0) as any; // уменьшенные копии считаем и шлём сами (flushArr); three.js отсюда берёт только, под сколько уровней завести место
+  t.anisotropy = askew.k; t.needsUpdate = true; // без пометки sRGB: земля берёт картинку в цвете экрана (lit.ts, lay)
   return t;
 }
 // слой текстуры (пиксели — строки снизу вверх, как у texture() в mc.ts); новая — копируется в массив своего размера
@@ -25,26 +26,31 @@ function unbleach(d: Uint8Array) {
   const c = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
   if (n) for (let i = 0; i < d.length; i += 4) if (!d[i + 3] && d[i] + d[i + 1] + d[i + 2]) for (let k = 0; k < 3; k++) d[i + k] = c[k] / n;
 }
-const fresh = (size: number, cap: number): Arr => { const data = new Uint8Array(size * size * 4 * cap), tex = make(size, cap, data); return { size, n: 0, cap, data, tex, uni: { value: tex }, layers: new Map(), leaves: new Map(), live: new Map(), seats: new Map(), now: { value: new Float32Array(SEATS) }, own: new Map(), again: false, coarse: false, todo: [], anim: new Map(), an: null }; };
+/** место под уменьшенные копии cap слоёв; was — прежние остаются */
+const smaller = (size: number, cap: number, was: Uint8Array[] = []) => { const o: Uint8Array[] = []; for (let s = size >> 1; s >= 1; s >>= 1) { const d = new Uint8Array(s * s * 4 * cap); if (was[o.length]) d.set(was[o.length]); o.push(d); } return o; };
+/** копии слоя l: готовые (lv, с самой картинкой первой), а каких нет — каждая вдвое меньше прежней */
+function shrink(a: Arr, l: number, lv: { data: Uint8Array }[] = []) { let d = a.data.subarray(l * a.size * a.size * 4, (l + 1) * a.size * a.size * 4); for (let m = 1, s = a.size >> 1; s >= 1; m++, s >>= 1) { d = lv[m] ? lv[m].data.subarray(0, s * s * 4) : half(d, s); a.mips[m - 1].set(d, l * s * s * 4); } }
+const fresh = (size: number, cap: number): Arr => { const data = new Uint8Array(size * size * 4 * cap), tex = make(size, cap, data); return { size, n: 0, cap, data, tex, uni: { value: tex }, layers: new Map(), leaves: new Map(), live: new Map(), seats: new Map(), now: { value: new Float32Array(SEATS) }, mips: smaller(size, cap), sent: null, todo: [], anim: new Map(), an: null }; };
 /** АНИМАЦИИ — ОТДЕЛЬНО. Вода, лава и огонь меняют картинку на ходу, а видеокарта в это время ещё рисует прошлый кадр из того же набора: на Mali запись нескольких килобайт в общий набор стоила 10–15 мс — похоже, он копируется целиком (Redmi, 4 картинки, 2026-12-27). Теперь пишем в набор из одних анимаций, он в сотню раз меньше.
  *  Номер слоя с ANIM и дальше — слой в нём */
 const ANIM = 3584, /** мест под анимации в одном массиве: их номера слоёв — в uniform вершинного шейдера */ SEATS = 128; const all = () => [...arrs.values()].flatMap(a => [a, a.an!]);
 function arrOf(size: number) {
-  let a = arrs.get(size); if (!a) { a = fresh(size, Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0))); a.an = fresh(size, Math.max(4, Math.min(256, (1 << 19) / (size * size * 4) | 0))); arrs.set(size, a); } // с запасом: расширение — полная перезаливка
+  let a = arrs.get(size); if (!a) { a = fresh(size, Math.max(8, Math.min(2048, (4 << 20) / (size * size * 4) | 0))); a.an = fresh(size, Math.max(4, Math.min(256, (1 << 19) / (size * size * 4) | 0))); arrs.set(size, a); } // с запасом: расширение — полная перезаливка. Разных картинок 16×16 в пути по новой земле набирается больше тысячи
   return a;
 }
 /** картинка крупнее в k раз, точка в точку */
 function enlarge(d: Uint8Array, w: number, k: number) { const W = w * k, s = new Uint32Array(d.buffer, d.byteOffset, w * w), o = new Uint32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) o[y * W + x] = s[(y / k | 0) * w + (x / k | 0)]; return new Uint8Array(o.buffer); }
 const LAYERS = ANIM; // в вершине под номер слоя 12 бит, старшие 512 — анимации
+// Уменьшенные копии раньше считала видеокарта, все слои всех уровней разом, и это случалось в полёте: на 1025-й картинке Redmi замирал на 470–800 мс (замер по USB, 2026-12-31). Теперь они лежат здесь же готовые, и новый массив уходит пятью посылками
 function widen(a: Arr) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
-  if (a.n < a.cap) return; const cap = a.cap * 2, data = new Uint8Array(a.size * a.size * 4 * cap); data.set(a.data); a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(a.size, cap, data); a.uni.value = a.tex;
+  if (a.n < a.cap) return; const cap = a.cap * 2, data = new Uint8Array(a.size * a.size * 4 * cap); data.set(a.data); a.tex.dispose(); a.cap = cap; a.data = data; a.mips = smaller(a.size, cap, a.mips); a.tex = make(a.size, cap, data); a.uni.value = a.tex;
 }
 /** ВСЕ КАДРЫ — В ВИДЕОКАРТЕ. Раньше каждый новый кадр воды и огня записывался поверх прежнего, а видеокарта в это время ещё рисовала прошлый кадр из того же набора: на Mali это 8–13 мс (замеры 2026-12-29, стоя 49 → 56 FPS с замершими картинками).
  *  Теперь меняется только номер слоя. Плавные (interpolate) — ступеньками между соседними кадрами: по тикам, но не больше восьми. Очень большие картинки из ресурспаков — по-старому, записью (at пустой) */
 function seat(a: Arr, t: THREE.Texture) {
   const an = a.an!, m = t.userData.anim, seq = m.seq as { i: number, t: number }[], s: Seat = { n: a.seats.size, at: [], k: [] }, w = (t as any).image.width; a.seats.set(t, s);
   const steps = (q: number) => m.interp ? Math.max(1, Math.min(8, seq[q].t)) : 1, name = (q: number) => m.interp ? seq[q].i + '>' + seq[(q + 1) % seq.length].i + '/' + steps(q) : seq[q].i + '', have = new Map<string, number>(); let need = 0; seq.forEach((_, q) => { if (!have.has(name(q))) { have.set(name(q), -1); need += steps(q); } });
-  const add = (lv: Mip[]) => { widen(an); const l = an.n++, big = grown(an, w, lv); an.data.set(big[0].data.subarray(0, an.size * an.size * 4), l * an.size * an.size * 4); an.own.set(l, big); an.anim.set(l, big); return l; };
+  const add = (lv: Mip[]) => { widen(an); const l = an.n++, big = grown(an, w, lv); an.data.set(big[0].data.subarray(0, an.size * an.size * 4), l * an.size * an.size * 4); an.anim.set(l, big); return l; };
   if (need * a.size * a.size * 4 > 4 << 20 || an.n + need > 2048) { a.now.value[s.n] = add(m.frames.get(seq[m.at].i)); return; }
   seq.forEach((_, q) => { const k = steps(q), key = name(q); let l = have.get(key)!; if (l < 0) { const x: Mip[] = m.frames.get(seq[q].i), y: Mip[] = m.frames.get(seq[(q + 1) % seq.length].i); for (let i = 0; i < k; i++) { const v = add(i ? blend(t, x, y, i / k) : x); if (!i) have.set(key, l = v); } } s.at.push(l); s.k.push(k); });
   turn(t);
@@ -77,7 +83,7 @@ export function leafLayer(t: THREE.Texture): [Arr, number] {
 // анимированная текстура сменила кадр (render/anim.ts): её слой со всеми мип-картами — в видеокарту перед кадром
 export function animLayer(t: THREE.Texture, levels: Mip[]) {
   const w = (t as any).image.width; for (const a0 of arrs.values()) { let l = a0.layers.get(t), a = a0; if (l === undefined) continue; const s = a0.seats.get(t); if (s) { if (s.at.length) continue; l = a0.now.value[s.n]; a = a0.an!; }
-    const lv = grown(a, w, levels), px = a.size * a.size * 4; a.data.set(lv[0].data.subarray(0, px), l * px); a.anim.set(l, lv); if (s) a.own.set(l, lv); }
+    const lv = grown(a, w, levels), px = a.size * a.size * 4; a.data.set(lv[0].data.subarray(0, px), l * px); a.anim.set(l, lv); }
 }
 /** анимированные картинки — отправить те же ещё раз: сколько стоит сама отправка (deep.ts); сколько их */
 export function animAgain(r: THREE.WebGLRenderer) { let n = 0; for (const a0 of arrs.values()) for (const [t, l0] of a0.layers) if (live.has(t) && !a0.seats.get(t)?.at.length) { const s = a0.seats.get(t), a = s ? a0.an! : a0, l = s ? a0.now.value[s.n] : l0, lv: { data: Uint8Array }[] = [{ data: a.data.subarray(l * a.size * a.size * 4, (l + 1) * a.size * a.size * 4) }]; for (let s = a.size >> 1; s >= 1; s >>= 1) lv.push({ data: half(lv[lv.length - 1].data, s) }); a.anim.set(l, lv); n++; } flushArr(r); return n; }
@@ -93,25 +99,16 @@ const levels = new WeakMap<object, number>();
 export function flushArr(r: THREE.WebGLRenderer) {
   const gl = r.getContext() as WebGL2RenderingContext, { k, mips } = askew;
   for (const a of all()) {
-    { const p = (r.properties.get(a.tex) as any).__webglTexture; if (p && (levels.get(p) ?? 1000) !== (mips < 4 ? mips : 1000)) { levels.set(p, mips < 4 ? mips : 1000); r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, mips < 4 ? mips : 1000); } }
-    if (a.tex.anisotropy !== k) { a.tex.anisotropy = k; const e = r.extensions.get('EXT_texture_filter_anisotropic'), p = (r.properties.get(a.tex) as any).__webglTexture; if (e && p) { r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameterf(gl.TEXTURE_2D_ARRAY, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(k, r.capabilities.getMaxAnisotropy())); } }
-    if (!a.todo.length && !a.anim.size && !a.again && !a.coarse) continue;
-    const p: any = r.properties.get(a.tex);
-    if (!p.__webglTexture || a.tex.needsUpdate) { a.tex.needsUpdate = true; a.todo.length = 0; a.anim.clear(); a.again = a.own.size > 0; a.coarse = !!a.an; continue; } // массив зальётся целиком — с текущими кадрами
-    if (a.again) { a.again = false; for (const [l, lv] of a.own) a.anim.set(l, lv); }
-    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p.__webglTexture);
+    const now = () => (r.properties.get(a.tex) as any).__webglTexture, had = now(), whole = a.n > 0 && (!had || a.sent !== had); for (const l of a.todo) shrink(a, l); for (const [l, lv] of a.anim) shrink(a, l, lv);
+    if (whole && !had) r.initTexture(a.tex); // новый или расширенный: картинки — целиком, вместе с ещё не отправленными
+    const p = now(); if (!p) continue; r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p);
+    if ((levels.get(p) ?? 1000) !== (mips < 4 ? mips : 1000)) { levels.set(p, mips < 4 ? mips : 1000); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, mips < 4 ? mips : 1000); }
+    if (a.tex.anisotropy !== k) { a.tex.anisotropy = k; const e = r.extensions.get('EXT_texture_filter_anisotropic'); if (e) gl.texParameterf(gl.TEXTURE_2D_ARRAY, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(k, r.capabilities.getMaxAnisotropy())); }
+    if (!whole && !a.todo.length && !a.anim.size) continue;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    const px = a.size * a.size * 4;
-    if (a.coarse) { a.coarse = false; for (let l = 0; l < a.n; l++) if (!a.todo.includes(l)) { let d = a.data.subarray(l * px, (l + 1) * px); for (let m = 1, s = a.size >> 1; s >= 1; m++, s >>= 1) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, d = half(d, s)); } }
-    if (a.todo.length) {
-      // уменьшенные копии — только новым слоям и сами: generateMipmap пересчитывает весь массив, это до 1024 слоёв по 5 уровней ради одной картинки, и в пути по новой земле так было на каждый новый блок (10–16 мс кадра на компьютере, 2026-12-27)
-      for (const l of a.todo) { let d = a.data.subarray(l * px, (l + 1) * px); for (let m = 0, s = a.size; s >= 1; m++, s >>= 1) { if (m) d = half(d, s); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); } }
-      a.todo.length = 0;
-    }
-    // кадры анимации: слой и его мип-карты — только этот слой, без пересчёта всего массива
-    for (const [l, lv] of a.anim) for (let m = 0, s = a.size; m < lv.length && s >= 1; m++, s >>= 1)
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, lv[m].data.subarray(0, s * s * 4));
-    a.anim.clear();
+    /** слои from … from + n: сама картинка (m = 0) и копии */ const send = (from: number, n: number, m: number) => { for (let s = a.size >> m; s >= 1; m++, s >>= 1) { const px = s * s * 4; gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, from, s, s, n, gl.RGBA, gl.UNSIGNED_BYTE, (m ? a.mips[m - 1] : a.data).subarray(from * px, (from + n) * px)); } };
+    if (whole) { send(0, a.n, had ? 0 : 1); a.sent = p; } else for (const l of [...a.todo, ...a.anim.keys()]) send(l, 1, 0); // новые слои и сменившиеся кадры — только они, а не весь массив
+    a.todo.length = 0; a.anim.clear();
   }
 }
 // материалы: на массив × класс (непрозрачный / вырезанный / полупрозрачный × одна или две стороны) — как material() в mc.ts
