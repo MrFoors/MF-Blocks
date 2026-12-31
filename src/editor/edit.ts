@@ -35,6 +35,7 @@ import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from 
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { sparks } from '../render/mob/view.ts';
 import { setMobs } from '../render/mobs.ts';
+import type { Put } from '../render/shades.ts';
 import { setLeads } from '../render/mob/leash.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
@@ -375,6 +376,8 @@ function roll(id: number, c: { from: THREE.Vector3, to: THREE.Vector3, t: number
   loopSound('cart' + id, 'entity.minecart.riding', go ? Math.min(sp, .5) * .7 : 0, p, c.obj.position.toArray());
   loopSound('in' + id, 'entity.minecart.inside', go && ridden.id === id ? Math.min(1, sp) * .75 : 0, 1);
 }
+/** кому рисовать пятно тени: вагонетки, TNT, падающие блоки (render/shades.ts) */
+export function shadeOf(put: Put) { for (const { obj: { position: p } } of cars.values()) put(p.x, p.y - .375, p.z, .7); for (const l of lit.values()) put(l.obj.position.x, l.obj.position.y - .5, l.obj.position.z, .5); for (const f of flying.values()) if (!f.done) put(f.x, f.y - .5, f.z, .5); }
 /** в какой вагонетке сидит игрок («Прогулка») */
 export const ridden: { id: number | null } = { id: null };
 function carStep() {

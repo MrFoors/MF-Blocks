@@ -166,11 +166,13 @@ export function setPerch(l: string[]) {
     g.add(walk(json)); wake();
   }).catch(mc.noteErr); });
 }
+const feet = { hidden: false, y: 0 };
+/** где виден игрок — для пятна тени; невидим или от первого лица — null */ export const playerAt = () => root.visible && !feet.hidden && root.parent === scene ? { x: root.position.x, y: feet.y, z: root.position.z } : null;
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 /** LivingEntityRenderer.solveBodyRot: верхом тело — как у моба, а голова поворачивается от него не больше чем на 85° */
 function astride(yaw: number, steed: number) { const d = Math.max(-85, Math.min(85, wrap(yaw - steed))); return yaw - d + (d * d > 2500 ? d * .2 : 0); }
 export function placePlayer(p: { /** невидим: видно только броню и вещи */ hidden?: boolean, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** крутится за трезубцем: сколько тиков */ spin?: number, /** летит на элитрах: сколько тиков и скорость */ glide?: { t: number, v: number[] } | null, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
-  root.visible = !!p; if (!p || !parts.head) return; mat.visible = !p.hidden;
+  root.visible = !!p; if (!p || !parts.head) return; feet.hidden = !!p.hidden; feet.y = p.y; mat.visible = !p.hidden;
   const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor, S.wingO.map((v, i) => lerp(p.a, v, S.wing[i])).concat(p.crouch ? 3 : 0));
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
