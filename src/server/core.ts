@@ -89,6 +89,7 @@ import { newBolt, tickBolt, type Bolt, type BoltEnv } from '../core/entity/light
 import { measure, recount } from '../core/world/block/daylight.ts';
 import { charge as chargeRod } from '../core/world/block/lightningRod.ts';
 import { effective, harsh, placeOf } from '../core/entity/equip.ts';
+import { Lot } from '../core/entity/spawnFast.ts';
 import { herd, herdDice, hosts, lodged, roam, type Folk as Dwellers, type Wild } from '../core/entity/natural.ts';
 import { odd, strange, type Strange } from '../core/entity/special.ts';
 import { MOST, Raids } from '../core/entity/raid.ts';
@@ -155,7 +156,7 @@ const blankPerf = (): Perf => ({ n: 0, ms: 0, max: 0, by: {}, land: { n: 0, ms: 
 export class Core {
   /** сцены: мобы вдали пропадают и не в одиночном мире */ fading = false;
   /** вибрации: кто слушает и что слышно */ readonly vibes: Vibrations; /** чья это правка — рычаг, дверь: шумит игрок */ private actor: SimEnt | null = null;
-  readonly world = Object.assign(new World(), { track: false }); // мир ядра: картинку не рисует, проект не пишет — без учёта задетых клеток
+  readonly world = Object.assign(new World().keep(), { track: false }); // мир ядра: картинку не рисует, проект не пишет — без учёта задетых клеток
   readonly bes = new Map<string, unknown>();
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
@@ -191,7 +192,7 @@ export class Core {
   private env: Env; private send: (e: Event) => void;
   constructor(env: Env, send: (e: Event) => void) {
     this.env = env; this.send = send;
-    const w = this.world; w.lit = this.light = new Light(w);
+    const w = this.world; w.lit = this.light = new Light(w); w.store?.moved.push(() => { for (const c of this.tops.values()) c.y = new Int16Array(w.store!.memory.buffer, c.p, 4096); }); // память мира выросла и переехала
     // свет у мобов и растений — из общего счёта (world/light.ts): небо и блоки отдельно, как в игре
     const day = (x: number, y: number, z: number, sky = true) => { const l = this.light.at(x, y, z); return sky ? Math.max(l >> 4, l & 15) : l & 15; };
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full); this.red.earsAt = (x, y, z) => this.hears()[w.idAt(x, y, z)];
@@ -720,7 +721,7 @@ export class Core {
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
-    this.herds = []; this.tops.clear();
+    this.herds = []; for (const k of [...this.tops.keys()]) this.untop(k);
     this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.homes.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
@@ -1326,11 +1327,13 @@ export class Core {
   private afar(x: number, z: number) { if (this.range >= 8 || !this.world.endless) return false; const p = this.hero(); return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
   private wildSeed = 0n; private wildHome: number[] | null = null; private herds: number[] = [];
   /** что вокруг — правилам появления */
+  /** жребий появления мобов: зерно — одно случайное на ядро */ private lot: Lot | null = null;
   wildEnv(): Wild {
-    const w = this.world, R = Math.random, get = (x: number, y: number, z: number) => w.at(x, y, z), biome = (x: number, y: number, z: number) => w.biomeAt(x, y, z).replace('minecraft:', ''), inner = [...w.zones.values()].filter(q => hosts(q.id)), /** жильцы биомов, о которых в этот тик уже спросили */ folks = new Map<string, Dwellers | undefined>(), clash = (a: number[]) => boxesNear(get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7));
+    const lot = this.lot ??= new Lot(Math.floor((this.env.random || Math.random)() * 4294967296));
+    const w = this.world, get = (x: number, y: number, z: number) => w.at(x, y, z), biome = (x: number, y: number, z: number) => w.biomeAt(x, y, z).replace('minecraft:', ''), inner = [...w.zones.values()].filter(q => hosts(q.id)), /** жильцы биомов, о которых в этот тик уже спросили */ folks = new Map<string, Dwellers | undefined>(), clash = (a: number[]) => boxesNear(get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7));
     return { get, ids: { at: (x, y, z) => w.idAt(x, y, z), pal: w.pal }, wall: (x, y, z) => { const id = w.idAt(x, y, z); return this.kinds()[id] >> 3 === 1; }, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => { const b = w.biomeAt(x, y, z); let f = folks.get(b); if (!f && !folks.has(b)) folks.set(b, f = BIOMES.get(b.replace('minecraft:', ''))?.mobs); return f && inner.length ? lodged(f, inner, x, y, z, w.at(x, y - 1, z)) : f; }, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => MOON[moonPhase(this.day.t)],
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at, BORN[t])),
-      make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
+      make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: lot.int, float: lot.next, double: lot.next }, ground: w.store ? { store: w.store, lot, dense: id => this.kinds()[id] >> 3 === 1, tops: (x, z) => { this.topOf(x * 64, z * 64); return this.tops.get(ck(x, z))?.p ?? 0; } } : undefined };
   }
   /** для стад нового чанка: пока мир создаётся, другие мобы не мешают (WorldGenRegion.getEntities — пусто) */
   herdEnv(): Wild { return { ...this.wildEnv(), fits: (t, at) => SWIMS.test(t) || !this.wetIn(this.mobRoom(t, at, BORN[t])) }; }
@@ -1364,15 +1367,16 @@ export class Core {
       born: (type, at, yaw, o) => { const e = m.hatch(type, at, yaw, type !== 'pillager'); if (o?.keep) e.keep = true; if (type === 'pillager') { e.patrol = { on: true, ...(o?.chief ? { to: aim(m.brain(e)) } : {}) }; if (o?.chief) crown(e); } } };
   }
   /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
-  private tops = new Map<number, { y: Int16Array, n: number }>();
+  private tops = new Map<number, { y: Int16Array, n: number, /** где лежит в памяти мира */ p: number }>();
+  /** верхи куска больше не нужны — место в памяти мира вернуть */ private untop(k: number) { const c = this.tops.get(k); if (c) { if (c.p) this.world.store!.free.push(c.p); this.tops.delete(k); } }
   private topOf(x: number, z: number) {
-    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); const at = w.chunks.get(k); if (!c) { if (!at) return w.min - 1; this.tops.set(k, c = { y: w.topsOf(k), n: at.n }); }
+    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); const at = w.chunks.get(k); if (!c) { if (!at) return w.min - 1; const t = w.topsOf(k), y = w.store?.tops(t) ?? t; this.tops.set(k, c = { y, n: at.n, p: y.byteOffset }); }
     const i = (z & 63) << 6 | x & 63, y = c.y[i]; if (at?.n === c.n) return y; /* в куске ничего не меняли */ return !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c.y[i] = w.top(x, z);
   }
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
-    const w0 = this.world, h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const [k, c] of this.tops) { this.tops.delete(k); if (w0.chunks.get(k)?.n === c.n) this.tops.set(k, c); break; } /* самый старый — заново; ничего не меняли — он и так верен, просто в конец очереди */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
+    const w0 = this.world, h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const [k, c] of this.tops) { if (w0.chunks.get(k)?.n === c.n) { this.tops.delete(k); this.tops.set(k, c); } else this.untop(k); break; } /* самый старый — заново; ничего не меняли — он и так верен, просто в конец очереди */ const w = this.wildEnv(), n = this.sim.length, mobs = !!this.rule('spawn_mobs'), foes = mobs && !!this.rule('spawn_monsters');
     const k = this.herds.shift(); if (mobs && k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (this.guard?.dead) this.odd.rest = 0; else if (mobs) strange({ ...this.strangeEnv(w), rule: id => foes && !!this.rule(id) }, this.odd, !!this.nap.bed); if (!this.guard?.dead && mobs) { const wild = this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]; roam(w, h, this.level.time, this.guard?.diff === 0 || !foes, wild.filter(e => !this.afar(e.x, e.z)), this.range, this.range < 8 ? wild.filter(e => this.afar(e.x, e.z)) : []); } if (this.sim.length !== n) this.wake();
   }
@@ -1432,7 +1436,7 @@ export class Core {
   tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; if (this.rules.turns) turn(this.skies, this.dice); this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } if (this.charts.size) this.survey(); } }
   /** карты в руках (client/charts.ts) */ private charts = new Map<number, { m: Chart, step: number }>(); private inks: number[] = [];
   private survey() {
-    const h = this.hero(), w = this.world; if (!h) return; if (this.level.time % 40 === 0 && !this.awake.size) for (const k of this.tops.keys()) { this.tops.delete(k); break; } // верх столбцов — по памяти; самое старое — заново
+    const h = this.hero(), w = this.world; if (!h) return; if (this.level.time % 40 === 0 && !this.awake.size) for (const k of this.tops.keys()) { this.untop(k); break; } // верх столбцов — по памяти; самое старое — заново
     const land: Land = { min: w.min, top: (x, z) => w.endless && !w.chunks.has(ck(x >> 6, z >> 6)) ? null : this.topOf(x, z), id: (x, y, z) => w.idAt(x, y, z), ink: i => this.inks[i] ??= inkOf(w.pal[i]) };
     for (const [id, c] of this.charts) {
       const { m } = c; if (m.lock) continue; const gone = new Set<Flag>(), at = draw(m, land, h.x, h.z, ++c.step, m.flags.length ? (x, z) => { for (const f of m.flags) { const p = P3(f.k); if (p[0] !== x || p[2] !== z) continue; const g = flagAt(f.k, w.get(f.k), this.bes.get(f.k)); if (g?.color !== f.color || g?.name !== f.name) gone.add(f); } } : undefined, 24 /* ponytail: новую карту игра рисует за один тик, у нас — за полсекунды: на телефоне это рывок */);
