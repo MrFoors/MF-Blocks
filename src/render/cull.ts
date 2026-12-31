@@ -194,7 +194,7 @@ export function cull(whole = false) {
   for (const [c, on] of later) { if (laden()) break; later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   frame(whole); const shade = renderer.shadowMap.needsUpdate; // тень бросает и то, что за краем
   for (const [c, g] of stands) g.visible = whole || shade || !!views.get(c)?.vis; // копии моделей; общим сеткам хватит v.vis
-  const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
+  const far = world.endless && !whole ? 64 * Math.max(1, Math.min(2.5, (dist() || Infinity) / 128)) * (gfx.beasts ?? 1) : 0, shown: Parameters<(typeof crowd)[0]>[1] = whole || blind ? () => true : sunOn() ? boxSeen : (x, y, z, r, h) => fr.intersectsBox(MB.set(V.set(x - .5 - r, y - 1, z - .5 - r), MV.set(x - .5 + r, y + h + .5, z - .5 + r))) && boxSeen(x, y, z, r, h); for (const f of crowd) f(far, shown); // за краем экрана — тоже, если нет теней: тень моба видна и без него
   live.clear(); for (const [c, v] of views) if (v.vis) for (const m of lands.get(c) ?? []) if (m.visible && m.userData.anims) for (const t of m.userData.anims) live.add(t);
   cullStats.ms = performance.now() - t0;
 }

@@ -60,8 +60,8 @@ const starU = { a: { value: 0 } }; const stars = put((() => {
 })(), mat({ transparent: true, blending: THREE.AdditiveBlending, uniforms: starU, vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); ${FAR} }`, fragmentShader: 'uniform float a; void main(){ gl_FragColor = vec4(a, a, a, a); }' }), -1001, axis);
 
 // облака: карта 256×256, клетка 12×4×12 блоков, плывут на запад 0,6 блока в секунду. Сетку вокруг игрока пересобираем, когда он сменил клетку (сами — раз в 20 с)
-const REACH = 640, CELL = 12, N = Math.ceil(REACH / CELL); // ponytail: в игре по умолчанию видно на 2048 — на телефоне втрое ближе, край тает в небе
-const cloudU = { color: { value: new THREE.Vector4() }, end: { value: REACH } }, cloudG = new THREE.BufferGeometry(), clouds = put(cloudG, new THREE.ShaderMaterial({ transparent: true, side: THREE.FrontSide, uniforms: cloudU,
+let reach = 640, N = 54; const CELL = 12; // ponytail: в игре по умолчанию видно на 2048 — на телефоне втрое ближе, край тает в небе
+const cloudU = { color: { value: new THREE.Vector4() }, end: { value: 640 } }, cloudG = new THREE.BufferGeometry(), clouds = put(cloudG, new THREE.ShaderMaterial({ transparent: true, side: THREE.FrontSide, uniforms: cloudU,
   vertexShader: 'attribute vec4 cell; varying vec2 k; void main(){ vec4 p = modelMatrix * vec4(cell.xyz, 1.); k = vec2(cell.w, distance(p.xyz, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * p; }',
   fragmentShader: 'varying vec2 k; uniform vec4 color; uniform float end; void main(){ float a = color.a * (1. - min(k.y / end, 1.)); /* без discard: с ним видеокарта телефона не отбрасывает закрытые грани заранее, а облака — это грани в несколько слоёв. Прозрачное и так не видно */ gl_FragColor = vec4(color.rgb * k.x, a); }' }), 1e3, scene); clouds.visible = false;
 let map: Uint8Array | null = null, mapping = false, built = '';
@@ -70,15 +70,15 @@ function loadClouds() { if (mapping) return; mapping = true; mc.picture('environ
 // грани клетки: углы против часовой снаружи; яркость — как у граней в игре
 const FACES = { down: [.7, [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], up: [1, [0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], north: [.8, [0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], south: [.8, [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], west: [.9, [0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], east: [.9, [1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] } as const;
 let buf = new Float32Array(0), used = 0;
-function face(f: keyof typeof FACES, x: number, z: number, inside = false) {
+function face(f: keyof typeof FACES, x: number, z: number, inside = false, /** плоское облако: всё на нижней высоте, светлое */ flat = false) {
   if (used + 16 > buf.length) { const b = new Float32Array(Math.max(65536, buf.length * 2)); b.set(buf); buf = b; }
-  const F = FACES[f]; for (let i = 1; i <= 4; i++) { const c = F[inside ? 5 - i : i] as readonly number[]; buf[used++] = (x + c[0]) * CELL; buf[used++] = c[1] * 4; buf[used++] = (z + c[2]) * CELL; buf[used++] = F[0]; }
+  const F = FACES[f]; for (let i = 1; i <= 4; i++) { const c = F[inside ? 5 - i : i] as readonly number[]; buf[used++] = (x + c[0]) * CELL; buf[used++] = flat ? 0 : c[1] * 4; buf[used++] = (z + c[2]) * CELL; buf[used++] = flat ? 1 : F[0]; }
 }
 /** where: 1 — игрок ниже облаков, 0 — внутри, −1 — выше. Ближние клетки — первыми: дальние грани за ними отсечёт глубина */
-export function buildClouds(cx: number, cz: number, where: number) {
+export function buildClouds(cx: number, cz: number, where: number, flat = false) {
   used = 0; const full = (x: number, z: number) => map![(cz + z & 255) << 8 | cx + x & 255];
   for (let ring = 0; ring <= 2 * N; ring++) for (let x = -Math.min(ring, N); x <= Math.min(ring, N); x++) { const d = ring - Math.abs(x); if (d > N || x * x + d * d > N * N) continue;
-    for (const z of d ? [-d, d] : [0]) { if (!full(x, z)) continue;
+    for (const z of d ? [-d, d] : [0]) { if (!full(x, z)) continue; if (flat) { face(where === -1 ? 'up' : 'down', x, z, false, true); continue; } // «Быстро»: одна грань на клетку
       if (where !== 1) face('up', x, z); if (where !== -1) face('down', x, z); if (z > 0 && !full(x, z - 1)) face('north', x, z); if (z < 0 && !full(x, z + 1)) face('south', x, z); if (x > 0 && !full(x - 1, z)) face('west', x, z); if (x < 0 && !full(x + 1, z)) face('east', x, z);
       if (Math.abs(x) <= 1 && Math.abs(z) <= 1) for (const f of Object.keys(FACES) as (keyof typeof FACES)[]) face(f, x, z, true); } }
   const quads = used / 16; let ix = cloudG.index; if (!ix || ix.count < quads * 6) { const a = new Uint32Array(Math.ceil(quads * 1.5) * 6); for (let i = 0, v = 0; i < a.length; v += 4) { a[i++] = v; a[i++] = v + 1; a[i++] = v + 2; a[i++] = v; a[i++] = v + 2; a[i++] = v + 3; } cloudG.setIndex(ix = new THREE.BufferAttribute(a, 1)); }
@@ -110,7 +110,7 @@ frameHooks.push(Object.assign(now => {
   sun.o.rotation.x = stars.rotation.x = l.sun * D; moon.o.rotation.x = l.moon * D; sun.u.a.value = moon.u.a.value = (1 - wet) * dim; sun.o.visible = moon.o.visible = wet < 1; sun.u.map.value = pic('environment/celestial/sun'); moon.u.map.value = pic('environment/celestial/moon/' + PHASES[moonPhase(t)]);
   starU.a.value = l.stars * dim; stars.visible = starU.a.value > 0;
   clouds.visible = !!map && gfx.clouds !== false && !deep; if (deep) sun.o.visible = moon.o.visible = stars.visible = sunset.visible = false;
-  if (clouds.visible) { const low = CLOUD_Y - .5 - p.y, where = low + 4 < 0 ? -1 : low > 0 ? 1 : 0, X = p.x + .5 + t * .03, Z = p.z + .5 + 3.96, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), key = `${cx},${cz},${where}`;
-    if (key !== built) { built = key; buildClouds(cx, cz, where); } clouds.position.set(p.x - (X - cx * CELL), CLOUD_Y - .5, p.z - (Z - cz * CELL)); const c = l.cloud; cloudU.color.value.set(c[0] * dim, c[1] * dim, c[2] * dim, c[3]); cloudU.end.value = Math.min(REACH, tone.end); }
+  if (clouds.visible) { const plain = gfx.clouds === 'fast'; reach = (gfx.cloudFar ?? 40) * 16; N = Math.ceil(reach / CELL); const low = CLOUD_Y - .5 - p.y, where = plain ? low < 0 ? -1 : 1 : low + 4 < 0 ? -1 : low > 0 ? 1 : 0, X = p.x + .5 + t * .03, Z = p.z + .5 + 3.96, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), key = `${cx},${cz},${where},${N},${plain}`;
+    if (key !== built) { built = key; buildClouds(cx, cz, where, plain); } clouds.position.set(p.x - (X - cx * CELL), CLOUD_Y - .5, p.z - (Z - cz * CELL)); const c = l.cloud; cloudU.color.value.set(c[0] * dim, c[1] * dim, c[2] * dim, c[3]); cloudU.end.value = Math.min(reach, tone.end); }
   return false;
 }, { tag: 'небо' }));

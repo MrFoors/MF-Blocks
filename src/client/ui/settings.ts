@@ -3,9 +3,9 @@ import * as mc from '../../core/assets/mc.ts';
 import { closePause } from './pause.ts';
 import { SOLO, st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
-import { plain, preset } from './rows.ts';
+import { plain, put } from './rows.ts';
 import { drawOpts, type Host } from './options.ts';
-import { saveGfx } from '../../render/gfx.ts';
+import { saveGfx, simNow } from '../../render/gfx.ts';
 import { applyGfx, gfx } from '../../render/scene.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
@@ -22,7 +22,7 @@ import { mySkin } from '../walk.ts';
 import { at, dayOf, MARKS, wall } from '../../core/world/day.ts';
 import { dayTime, onDay } from '../day.ts';
 import { onSky, skyNow } from '../weather.ts';
-import { sendSky, sendTime, turning } from '../../editor/edit.ts';
+import { sendSim, sendSky, sendTime, turning } from '../../editor/edit.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 const cur = (key: string) => key === 'time' ? markNow() : key === 'weather' && turning() ? skyNow() : plain(key);
@@ -41,8 +41,7 @@ export function openSet(page?: string) { menu.hidden = true; pages = page ? [pag
 $('setB').onclick = () => openSet();
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('set').hidden && !st.paused) { e.stopImmediatePropagation(); host.back(); } }, true); // на паузе Esc разбирает pause.ts
 async function apply(key: string, v: any) {
-  if (key === 'pre') { const was = gfx.leaves; preset(v); if (gfx.leaves !== was) dirtyAll(); }
-  else if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
+  if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
   else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
   else if (key === 'time') return sendTime(v); // ответ ядра обновит страницу
   else if (key === 'weather' && turning()) return sendSky(v);
@@ -52,7 +51,7 @@ async function apply(key: string, v: any) {
     const n = prompt(t('skNickQ'), store.get('mfb-skin-nick') || '')?.trim(); if (!n) return;
     toast(t('skNickWait')); const r = await skinByNick(n); if (!r) return toast(t('skNickBad'));
     store.set('mfb-skin-nick', n); if (r.data) store.set('mfb-skin-own', r.data); gfx.skin = r.data ? 'nick' : 'steve'; gfx.arms = r.slim ? 'slim' : 'wide'; }
-  else { gfx[key] = v; if (key === 'leaves') dirtyAll(); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } }
+  else { const was = [gfx.leaves, gfx.blend ?? 2].join(), sim = simNow(); put(key, key === 'dist' && v > 512 ? 0 : v); if ([gfx.leaves, gfx.blend ?? 2].join() !== was) dirtyAll(); if (simNow() !== sim) sendSim(simNow()); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } }
   saveGfx(); applyGfx(); setSkin(mySkin()).catch(() => {});
 }
 // свой скин: картинка 64×64 или старая 64×32 — переделывается, как в игре (fixSkin)

@@ -58,6 +58,7 @@ import './ui/bossBar.ts';
 import { openPause, pauseEl, pauseKey } from './ui/pause.ts';
 import { chatEl, closeChat, openChat, tell } from './ui/chat.ts';
 import './darkness.ts';
+import { charge, vignette } from './ui/overlay.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
 import '../render/glow.ts';
@@ -439,7 +440,7 @@ let atk = 100, swapT = 100, atkItem = ''; // тиков с прошлого уд
 /** каждый тик прогулки: перезарядка удара, предмет в руке */
 function weaponTick() {
   atk++; swapT++; if (walker && pinv.items[39]?.id === 'minecraft:turtle_helmet' && !eyeWet()) walker.affect('water_breathing', 200); if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (walker) { const l = walker.fx.list, [id] = l.length ? l[Math.floor(Math.random() * l.length)] : ['']; if (id && !l.every(e => e[1].soft && Math.random() > .2) && Math.random() < (walker.fx.has('invisibility') ? 1 / 15 : 1 / 4)) swirl(EFFECT_COLORS[id] ?? 0, walker.x + .5, walker.y + .5, walker.z + .5, .6, view ? 1.8 : 1); /* ponytail: от первого лица — ниже глаз, иначе завиток закрывает экран телефона */ } if (anyMobs()) aimName(mobAim()?.id ?? null);
-  const k = attackScale(atkItem, atk, swift()), el = $('atkI'), full = k >= 1 && attackDelay(atkItem, swift()) > 5 && anyMobs() && !!mobAim(), show = k < 1 || full; if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
+  const k = attackScale(atkItem, atk, swift()), el = $('atkI'), full = k >= 1 && attackDelay(atkItem, swift()) > 5 && anyMobs() && !!mobAim(), show = (gfx.atk ?? 'cross') === 'cross' && (k < 1 || full); charge(k); if (walker) vignette(walker.x, walker.y + 1.62, walker.z); if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
   if (show) { el.classList.toggle('full', full); (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%'; }
 }
 /** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */

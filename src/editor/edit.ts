@@ -132,7 +132,8 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** часы — ровно на столько тиков */ export const sendClock = (to: number) => send({ t: 'clock', to });
 /** кафедра: перелистнули */ export const sendPage = (k: string, page: number) => send({ t: 'page', k, page });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
-/** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null, range?: number) => send({ t: 'wild', seed, home, range });
+/** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null, range?: number) => { wild = [seed, home]; send({ t: 'wild', seed, home, range }); }; let wild: [string, number[] | null] | null = null;
+/** сменили дальность симуляции на ходу */ export const sendSim = (range: number) => { if (wild) send({ t: 'wild', seed: wild[0], home: wild[1], range }); };
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });

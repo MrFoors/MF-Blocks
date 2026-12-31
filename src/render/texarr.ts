@@ -88,10 +88,12 @@ function half(d: Uint8Array, s: number) { const o = new Uint8Array(s * s * 4), w
 // перезаливал все текстуры и пересчитывал мип-карты — на телефоне это рывок). Массив ещё не в видеокарте — целиком
 /** анимированные картинки, что сейчас на экране в кусках мира (cull.ts): остальные не пишем */ export const live = new Set<THREE.Texture>();
 /** СГЛАЖИВАНИЕ ПОД УГЛОМ: до стольких чтений картинки на точку экрана — вдали земля чётче. В игре (textureFiltering) по умолчанию выключено; у нас было 8 всем, и на телефоне за это платила каждая точка дальней земли */
-export const askew = { k: 8 };
+export const askew = { k: 8, /** сколько уменьшенных копий картинки брать вдали (mipmapLevels) */ mips: 4 };
+const levels = new WeakMap<object, number>();
 export function flushArr(r: THREE.WebGLRenderer) {
-  const gl = r.getContext() as WebGL2RenderingContext, { k } = askew;
+  const gl = r.getContext() as WebGL2RenderingContext, { k, mips } = askew;
   for (const a of all()) {
+    { const p = (r.properties.get(a.tex) as any).__webglTexture; if (p && (levels.get(p) ?? 1000) !== (mips < 4 ? mips : 1000)) { levels.set(p, mips < 4 ? mips : 1000); r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, mips < 4 ? mips : 1000); } }
     if (a.tex.anisotropy !== k) { a.tex.anisotropy = k; const e = r.extensions.get('EXT_texture_filter_anisotropic'), p = (r.properties.get(a.tex) as any).__webglTexture; if (e && p) { r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p); gl.texParameterf(gl.TEXTURE_2D_ARRAY, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(k, r.capabilities.getMaxAnisotropy())); } }
     if (!a.todo.length && !a.anim.size && !a.again && !a.coarse) continue;
     const p: any = r.properties.get(a.tex);
