@@ -57,7 +57,7 @@ export function secTouch(e: Ent) {
 /** Level.getEntities: порядок игры — участки по x; при одном x — по упакованному номеру участка (SectionPos.asLong: сначала z,
  *  потом y, оба как числа без знака — отрицательные после положительных); внутри участка — кто раньше в него попал */
 export function entityOrder<T extends Ent>(list: T[]): T[] {
-  for (const e of list) if (e.sec === undefined) secTouch(e);
+  for (const e of list) if (e.sec === undefined) secTouch(e); if (list.length < 2) return list.slice();
   const key = (e: Ent) => { const [x, y, z] = e.sec!.split(',').map(Number); return [x, (z & 0x3fffff), (y & 0xfffff)]; };
   return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
 }

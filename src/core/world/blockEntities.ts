@@ -24,7 +24,7 @@ export const ticking = (s: string | null | undefined) => !!s && (TICKING.test(s)
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
 
 export class BlockEntities {
-  /** в порядке постановки (Level.blockEntityTickers) */ private list = new Map<string, Entry>(); private poked = true; private active = false; env: Env;
+  /** в порядке постановки (Level.blockEntityTickers) */ private list = new Map<string, Entry>(); /** тот же список массивом — для обхода; null — список менялся */ private row: [string, Entry][] | null = null; private poked = true; private active = false; env: Env;
   constructor(env: Env) { this.env = env; }
   get size() { return this.list.size; }
   has(k: string) { return this.list.has(k); }
@@ -33,24 +33,29 @@ export class BlockEntities {
   poke() { this.poked = true; }
   /** есть работа: воронка перезаряжается, печь горит или остывает, что-то сдвинулось в прошлом тике или мир поменялся */
   get busy() { if (!this.list.size) return false; if (this.poked || this.active) return true; for (const h of this.list.values()) if (h.box.busy?.(h)) return true; return false; }
-  clear() { this.list.clear(); this.poked = true; this.active = false; }
+  clear() { this.list.clear(); this.row = null; this.poked = true; this.active = false; }
   private part(k: string, s: string): Part { const [x, y, z] = k.split(',').map(Number), n = base(parse(s).name); return { x, y, z, k, size: slotsOf(s), box: boxOf(n), block: n }; }
-  private add(k: string, s: string) { const p = this.part(k, s); this.list.set(k, { box: p.box, cool: -1, ticked: 0, own: p.box.load?.(this, p) }); }
+  private add(k: string, s: string) { const p = this.part(k, s); this.row = null; this.list.set(k, { box: p.box, cool: -1, ticked: 0, own: p.box.load?.(this, p), x: p.x, y: p.y, z: p.z }); }
   /** в клетке поставили или убрали (смена свойств — та же блок-сущность, место в очереди сохраняется) */
   sync(k: string, s: string | null | undefined) {
-    this.poked = true; if (!ticking(s)) { const h = this.list.get(k); this.list.delete(k); if (h?.box.gone) h.box.gone(this, { ...this.part(k, 'minecraft:air'), box: h.box }, h.own); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
+    this.poked = true; if (!ticking(s)) { const h = this.list.get(k); if (this.list.delete(k)) this.row = null; if (h?.box.gone) h.box.gone(this, { ...this.part(k, 'minecraft:air'), box: h.box }, h.own); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
   }
   /** кусок засыпает: забрать его тикающие блоки как есть (печь горит, воронка перезаряжается) и вернуть потом */
-  cut(mine: (k: string) => boolean) { const out = [...this.list].filter(([k]) => mine(k)); for (const [k] of out) this.list.delete(k); return out; }
-  paste(l: ReturnType<BlockEntities['cut']>) { for (const [k, e] of l) { this.list.set(k, e); e.box.again?.(this, e); } if (l.length) this.poked = true; }
+  cut(mine: (k: string) => boolean) { const out = [...this.list].filter(([k]) => mine(k)); for (const [k] of out) this.list.delete(k); this.row = null; return out; }
+  paste(l: ReturnType<BlockEntities['cut']>) { this.row = null; for (const [k, e] of l) { this.list.set(k, e); e.box.again?.(this, e); } if (l.length) this.poked = true; }
   /** данные клетки поменялись снаружи (вставка, история); hand — из окна */
   dataSet(k: string, hand?: { was?: Container }) { this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const p = this.part(k, s); p.box.data?.(this, p, s, parse(s).props, hand); }
   /** загрузка мира: тикают в порядке cells (в игре — как блок-сущности добавлены в мир; в сцене — порядок постановки) */
-  load(cells: [string, string][]) { this.list.clear(); for (const [k, s] of cells) this.add(k, s); this.poked = true; }
-  /** Level.tickBlockEntities */
+  load(cells: [string, string][]) { this.list.clear(); this.row = null; for (const [k, s] of cells) this.add(k, s); this.poked = true; }
+  /** далеко ли от игрока (дальность симуляции) */ far?: (x: number, z: number) => boolean;
+  /** Level.tickBlockEntities: дальше дальности симуляции не тикают (shouldTickBlocksAt) */
   tick() {
-    this.poked = false; this.active = false;
-    for (const [k, h] of [...this.list]) { if (this.list.get(k) !== h || h.box.idle?.(h)) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (ticking(s) && h.box.tick?.(this, this.part(k, s!), s!, h)) this.active = true; }
+    this.poked = false; this.active = false; let cx = NaN, cz = NaN, off = false; // соседи по списку — почти всегда из одного чанка
+    for (const [k, h] of this.row ??= [...this.list]) {
+      if (this.far) { const a = h.x >> 4, b = h.z >> 4; if (a !== cx || b !== cz) { cx = a; cz = b; off = this.far(h.x, h.z); } if (off) continue; }
+      if (this.list.get(k) !== h || h.box.idle?.(h)) continue; const s = this.env.get(h.x, h.y, h.z) ?? null; if (s !== h.s || h.p === undefined) { h.s = s; h.p = ticking(s) ? this.part(k, s!) : null; }
+      if (h.p && h.box.tick?.(this, h.p, s!, h)) this.active = true;
+    }
   }
 
   // ─── что спрашивает ядро ───

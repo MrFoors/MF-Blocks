@@ -279,9 +279,9 @@ export class Fluids {
   /** кусок засыпает: его лаву больше не трогать */
   forget(mine: (k: string) => boolean) { for (const k of this.lava.keys()) if (mine(k)) this.lava.delete(k); this.pool = []; }
   private pool: string[] = []; private poolT = 0;
-  /** лава ли в клетке — по номеру состояния (даёт ядро): клеток лавы до четырёх тысяч, и спрашивают каждую каждый тик */ molten?: (x: number, y: number, z: number) => boolean;
+  /** лава ли в клетке — по номеру состояния (даёт ядро): пока клеток лавы мало, спрашивают каждую каждый тик */ molten?: (x: number, y: number, z: number) => boolean;
   private lavaTicks() {
-    if (this.lava.size > 4000) { // озёра лавы под землёй — десятки тысяч клеток: не бросать жребий каждой, а взять столько случайных, скольким выпало бы
+    if (this.lava.size > 500) { // лавы под землёй много (в джунглях — до четырёх тысяч клеток, бывает и больше): не бросать жребий каждой, а взять столько случайных, скольким выпало бы
       if (!this.pool.length || this.time - this.poolT > 200) { this.pool = [...this.lava.keys()]; this.poolT = this.time; } const m = this.pool.length * 3 / 4096;
       for (let n = Math.floor(m) + (this.rnd() < m % 1 ? 1 : 0); n > 0; n--) { const k = this.pool[Math.floor(this.rnd() * this.pool.length)], [x, y, z] = k.split(',').map(Number); if (/^minecraft:lava\[/.test(this.get(x, y, z) ?? '')) this.lavaTick(x, y, z); else this.lava.delete(k); } return; }
     for (const e of this.lava) { const p = e[1], x = p[0], y = p[1], z = p[2];
