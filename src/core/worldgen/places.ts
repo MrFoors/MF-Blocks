@@ -1,7 +1,7 @@
 // Где в мире постройки (ChunkGenerator.createStructures): сетка из файлов игры (structure_set) → чанк → подходит ли биом и высота → части постройки.
 // Решается заранее, по одному числу мира: ни земли чанка, ни соседей не нужно — высоту даёт та же формула, что и земле, без травы и туннелей.
 import { GameRandom } from '../random.ts';
-import { BEHIND, KINDS, assemble, gather, hull, type Files as Parts } from '../structure/list.ts';
+import { BEHIND, KINDS, assemble, assembleSlow, gather, hull, type Files as Parts } from '../structure/list.ts';
 import type { Piece } from '../structure/piece.ts';
 import { startRandom } from '../structure/random.ts';
 import type { Box, Land } from '../structure/site.ts';
@@ -57,9 +57,11 @@ function lucky(p: Spread, seed: bigint, x: number, z: number) {
   return salted(seed, p.salt, x, z).float() < f;
 }
 
+/** отпустить поток: ждавшие сообщения — вперёд. Не setTimeout: его браузер растягивает до 4 мс, а передышек на деревню десятки */
+const breath = () => new Promise<void>(ok => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); ok(); }; port2.postMessage(0); });
 export class Places {
   private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Terrain; private climate = new Climate(climateTable()); private warm: Record<string, Warm>; private get: AnyFile;
-  private parts = new Map<string, Promise<Parts>>(); private columns = new Map<string, Uint8Array>(); private known = new Map<string, Promise<Start[]>>();
+  private parts = new Map<string, Promise<Parts>>(); private columns = new Map<string, Uint8Array>(); private tops = new Map<string, number>(); private known = new Map<string, Promise<Start[]>>();
   private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Terrain, warm: Record<string, Warm>, get: AnyFile) { this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
   static async load(seed: bigint, get: AnyFile, gen = Infinity) {
     const tags = new Map<string, Promise<string[]>>(), tag = (n: string): Promise<string[]> => { let p = tags.get(n); if (!p) tags.set(n, p = get(`tags/worldgen/biome/${n}.json`).then(async j => (await Promise.all((j.values as string[]).map(v => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); return p; };
@@ -91,7 +93,7 @@ export class Places {
   /** столбик: что в каждой клетке, снизу вверх */
   private column(x: number, z: number) { const k = x + ',' + z; let c = this.columns.get(k); if (!c) { if (this.columns.size > 4096) this.columns.clear(); this.columns.set(k, c = this.t.column(x, z, MIN_Y, HEIGHT)); } return c; }
   /** первый сверху свободный y; floor — без воды */
-  private height(x: number, z: number, floor = false) { const c = this.column(x, z); let h = HEIGHT - 1; while (h >= 0 && (floor ? c[h] !== STONE : c[h] === AIR)) h--; return h + 1 + MIN_Y; }
+  private height(x: number, z: number, floor = false) { const k = (floor ? '~' : '') + x + ',' + z; let h = this.tops.get(k); if (h === undefined) { if (this.tops.size > 65536) this.tops.clear(); this.tops.set(k, h = this.t.top(x, z, MIN_Y, HEIGHT, floor)); } return h; }
   cold(biome: string, x: number, y: number, z: number) { const w = this.warm[biome]; return cold(w.t, w.patches, x, y, z, SEA); }
   /** биом клетки 4×4×4 — без размытой границы */
   private biome(x: number, y: number, z: number) { const n = this.climate.numbers(this.t.density, x >> 2, y >> 2, z >> 2) as [number, number, number, number, number, number]; this.t.density.reset(); return this.climate.biomes[this.climate.find(...n)]; }
@@ -117,7 +119,7 @@ export class Places {
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
     if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await wait(load(true)), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
-    const f = await wait(load(false)), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
+    const f = await wait(load(false)), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = await assembleSlow(() => wait(breath()), kind, this.seed, cx, cz, f, this.land); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
     if (own && kind !== 'mansion' && !(fit ? middle(pieces[0] as Part) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = fit || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
     return { nth: 0, kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };

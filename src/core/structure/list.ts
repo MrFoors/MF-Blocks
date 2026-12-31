@@ -46,11 +46,12 @@ export async function gather(kind: string, get: (path: string) => Promise<any>, 
   return { templates, loot, pools };
 }
 
+type Build = (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, first?: boolean) => Piece[];
 export type Kind = {
   /** шаг генерации и место в очереди шага (data/game/…/structures/_order.json) — от них случайное чанка */
   step: number, index: number,
   /** собрать части: случайное, угол чанка, шаблоны, число мира, земля (нет — высота ещё не нужна), наборы частей пазла */
-  build: (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, first?: boolean) => Piece[],
+  build: Build & { /** пазл: то же по шагам */ steps?: (...a: Parameters<Build>) => Generator<void, Piece[]> },
   /** файлы игры, без которых не собрать: шаблоны и таблицы добычи */
   templates?: string[], loot?: string[], /** наборы частей и обработчики пазла */ pools?: string[], /** или с какого набора начать: остальное найдётся по замкам. Ставит такую только создание мира */ crawl?: string, /** файл постройки, где у наборов есть псевдонимы */ alias?: string,
   /** часть на поверхности: её середина — куда нажали, под ней ровняем землю */
@@ -106,6 +107,11 @@ export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
+/** то же, но больше 6 мс подряд поток не держит: между шагами — rest */
+export async function assembleSlow(rest: () => Promise<void>, kind: string, seed: bigint, cx: number, cz: number, f = NONE, land?: Land): Promise<Piece[]> {
+  const { steps } = KINDS[kind].build; if (!steps) return assemble(kind, seed, cx, cz, f, land); const g = steps(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates, seed, land, f.pools);
+  for (let t = performance.now(); ;) { const s = g.next(); if (s.done) return s.value; if (performance.now() - t > 6) { await rest(); t = performance.now(); } }
+}
 export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f = NONE, land?: Land, first?: boolean) => KINDS[kind].build(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates, seed, land, f.pools, first);
 
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
