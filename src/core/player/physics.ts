@@ -73,15 +73,18 @@ export class Walker {
   private get canGlide() { return !this.onGround && !this.flying && !this.fx.has('levitation') && this.wings(); }
   /** куда смотрит (calculateViewVector) */
   private look() { const p = Math.fround(Math.fround(this.pitch) * RAD), y = Math.fround(-Math.fround(this.yaw) * RAD), s = (r: number) => SIN[Math.trunc(r * 10430.378350470453) & 65535], c = (r: number) => SIN[Math.trunc(r * 10430.378350470453 + 16384) & 65535], cp = c(p); return [Math.fround(s(y) * cp), -s(p), Math.fround(c(y) * cp)]; }
-  /** не создана ли там земля (x, z — в блоках мира) */ gap: ((x: number, z: number) => boolean) | null = null; /** сколько тиков её ждём */ private held = 0;
-  /** впереди ещё не созданная земля. В игре она не стена: клиент летит насквозь, а сервер догружает. Нам насквозь нельзя (кусок придёт — игрок окажется в горе), поэтому замираем со своей скоростью — без удара и урона, пришла — летим дальше.
-   *  Не пришла за две секунды — скорость гаснет, и можно повернуть */
+  /** не создана ли там земля (x, z — в блоках мира) */ gap: ((x: number, z: number) => boolean) | null = null; /** верх земли в столбце, как y игрока; не создана — глубоко внизу */ roof: (x: number, z: number) => number = () => Infinity;
+  /** летит над ещё не созданной землёй; где и на какой высоте она кончилась — сюда же вернётся, если выйти из мира */ over: { x: number, y: number, z: number } | null = null; /** сколько тиков её ждём */ private held = 0;
+  /** Впереди ещё не созданная земля. В игре она не стена: клиент летит насквозь, а сервер догружает. Так и здесь: кто летит под открытым небом, летит дальше; кусок пришёл, а игрок ниже его верха — поднимаем над ним.
+   *  Замираем (без удара и урона, скорость цела), только если летел в пещере, спустился к земле или улетел от созданного дальше трёх кусков */
   private awaits() {
-    const P = [this.x + .5, this.z + .5], V = [this.vx, this.vz], e = (i: number) => [P[i] + Math.min(0, V[i]) - .6, P[i] + Math.max(0, V[i]) + .6]; if (!this.gap || !e(0).some(x => e(1).some(z => this.gap!(x, z)))) { this.held = 0; return false; }
-    if (++this.held <= 40) return true; this.held = 0; this.vx = this.vz = 0; return false;
+    if (!this.gap) return false; const P = [this.x + .5, this.z + .5], V = [this.vx, this.vz], e = (i: number, v: number) => [P[i] + Math.min(0, v) - .6, P[i] + Math.max(0, v) + .6], any = (vx: number, vz: number) => e(0, vx).some(x => e(1, vz).some(z => this.gap!(x, z)));
+    const top = () => Math.max(...e(0, 0).flatMap(x => e(1, 0).map(z => this.roof(x, z)))), ahead = any(V[0], V[1]);
+    if (!any(0, 0)) { this.held = this.over ? 0 : this.held; const t = top(); if (this.over && this.y < t) { this.y = this.py = t; this.vy = Math.max(0, this.vy); } this.over = null; if (ahead && this.y > t && (this.flying || this.gliding)) this.over = { x: this.x, y: this.y, z: this.z }; }
+    if (this.over) return !this.flying && (!this.gliding || this.y < this.over.y - 40 || Math.hypot(this.x - this.over.x, this.z - this.over.z) > 192);
+    if (!ahead || !this.gliding) { this.held = 0; return false; } if (++this.held <= 40) return true; this.held = 0; this.vx = this.vz = 0; return false; // не пришла за две секунды — скорость гаснет, и можно повернуть
   }
   private glide(i: Input) {
-    if (this.awaits()) return;
     const l = this.look(), lean = Math.fround(Math.fround(this.pitch) * RAD), hor = Math.sqrt(l[0] * l[0] + l[2] * l[2]), was = Math.sqrt(this.vx * this.vx + this.vz * this.vz), lift = Math.cos(lean) ** 2; // updateFallFlyingMovement
     this.vy += this.gravity * (-1 + lift * .75);
     if (this.vy < 0 && hor > 0) { const k = this.vy * -.1 * lift; this.vx += l[0] * k / hor; this.vy += k; this.vz += l[2] * k / hor; } // падение — в скорость вперёд
@@ -123,7 +126,7 @@ export class Walker {
     return false;
   }
 
-  place(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = 0; }
+  place(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = 0; this.over = null; }
 
   /** твёрдые мобы рядом (шалкеры) */ solids: (() => number[][]) | null = null;
   /** ноги в рыхлом снегу (getInBlockState) */ private inSnow() { return this.nameAt(Math.round(this.x), Math.round(this.y + 1e-6), Math.round(this.z)) === 'powder_snow'; }
@@ -385,6 +388,7 @@ export class Walker {
     if (press && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) this.fallDist = 0; // Player.aiStep
+    if (this.gap && this.awaits()) return;
     if (this.flying) { this.gliding = false; return this.fly(i, fwd, side); }
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
