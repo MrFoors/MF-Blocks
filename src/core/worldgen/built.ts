@@ -31,7 +31,7 @@ export async function built(p: Places, s: Start, cx: number, cz: number, get: Ge
 /** разложить поставленное по чанкам */
 export function split(s: Start, w: Site, boxes = [s.box]) {
   const { step, index } = KINDS[s.kind], m = new Map<string, Built>(), of = (x: number, z: number) => { const k = ckey(x, z); let b = m.get(k); if (!b) m.set(k, b = { kind: s.kind, at: [s.cx, s.cz], boxes, step, index, cells: [], data: [], mobs: [] }); return b; };
-  for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number); of(x, z).cells.push([x, y, z, v ?? (w.cave.has(k) ? 'minecraft:cave_air' : null)]); }
+  for (const [k, v] of w.cells) { const a = k.indexOf(','), b = k.indexOf(',', a + 1), x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1); of(x, z).cells.push([x, y, z, v ?? (w.cave.has(k) ? 'minecraft:cave_air' : null)]); }
   for (const [k, d] of w.data) { const [x, , z] = k.split(',').map(Number); of(x, z).data.push([k, d]); }
   for (const o of w.mobs) of(Math.floor(o.x), Math.floor(o.z)).mobs.push(o); return m;
 }

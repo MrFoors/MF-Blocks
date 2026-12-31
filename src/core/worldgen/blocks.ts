@@ -3,7 +3,7 @@ import { GameRandom } from '../random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { SPIKE, spikeHolds, survives } from '../world/support.ts';
+import { LITTER, SPIKE, lies, spikeHolds, survives } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { at, normalNoise } from './density.ts';
@@ -24,10 +24,11 @@ export const oneOf = (v: string | string[], tags: Tags): Set<string> => { const 
 const EARTH = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|farmland)$/, SMALL = /^(clay|moss_block)$/, BIG = /^(big_dripleaf(_stem)?|clay|moss_block|dirt|grass_block|podzol|coarse_dirt|mycelium|rooted_dirt|mud|muddy_mangrove_roots|farmland)$/;
 /** удержится ли блок в клетке. Пока мир создаётся, свет в игре всюду полный: гриб встаёт только там, где свет ему не важен */
 export function holds(w: Region, s: string, x: number, y: number, z: number) {
+  const n = nameOf(s); if (LITTER.has(n)) return lies(n, w.get(x, y - 1, z));
   const drip = /^minecraft:(small|big)_dripleaf(_stem)?\b/.exec(s); if (drip) { const n = name(w, x, y - 1, z); return /half=upper/.test(s) ? n === 'small_dripleaf' : drip[1] === 'big' ? BIG.test(n) : SMALL.test(n) || EARTH.test(n) && w.get(x, y, z) === 'minecraft:water[level=0]'; }
   if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z));
   const nb = (a: number, b: number, c: number) => w.get(x + a, y + b, z + c);
-  const low = 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min, n = bare(s); if (SPIKE.test(n)) return spikeHolds(n, /direction=(\w+)/.exec(s)![1], nb, low);
+  const low = 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min; if (SPIKE.test(n)) return spikeHolds(n, /direction=(\w+)/.exec(s)![1], nb, low);
   return survives(s, nb, low); // счёт от дна: нулевая высота у survives — пол редактора
 }
 /** BlockState.canBeReplaced */ export const soft = (s: string | undefined) => !s || !!((info(s)?.flags ?? 0) & FLAG.replaceable);
@@ -60,7 +61,7 @@ const between = (r: GameRandom, a: number, b: number) => r.int(b - a + 1) + a;
 /** IntProvider */
 export function int(v: any, r: GameRandom): number {
   if (typeof v === 'number') return v; const a = v.min_inclusive ?? v.min, b = v.max_inclusive ?? v.max;
-  switch (bare(v.type)) {
+  switch (nameOf(v.type)) {
     case 'constant': return v.value; case 'uniform': return between(r, a, b);
     case 'biased_to_bottom': return a + r.int(r.int(b - a + 1) + 1); case 'very_biased_to_bottom': return a + r.int(r.int(r.int(b - a + 1) + 1) + 1);
     case 'clamped': return Math.max(a, Math.min(b, int(v.source, r)));
@@ -72,7 +73,7 @@ export function int(v: any, r: GameRandom): number {
 }
 /** FloatProvider */
 export function num(v: any, r: GameRandom): number {
-  if (typeof v === 'number') return f(v); switch (bare(v.type)) {
+  if (typeof v === 'number') return f(v); switch (nameOf(v.type)) {
     case 'uniform': return f(f(r.float() * f(f(v.max_exclusive) - f(v.min_inclusive))) + f(v.min_inclusive));
     case 'clamped_normal': return Math.max(f(v.min), Math.min(f(v.max), f(f(v.mean) + f(f(r.gauss()) * f(v.deviation)))));
   }

@@ -12,4 +12,5 @@ export function mend(pal: string[], data: Dump['c'][number], states: string[], c
   return { pal: p, data: [data[0], data[1], [...layers]] as unknown as Dump['c'][number] };
 }
 /** слой 64×64 → [сколько подряд, номер, …] */
-export function runs(l: Uint16Array): Uint16Array { const o: number[] = []; for (let i = 0; i < l.length;) { let j = i + 1; while (j < l.length && l[j] === l[i]) j++; o.push(j - i, l[i]); i = j; } return Uint16Array.from(o); }
+export function runs(l: Uint16Array): Uint16Array { if (l.length * 2 > RUNS.length) RUNS = new Uint16Array(l.length * 2); let n = 0; for (let i = 0; i < l.length;) { const v = l[i]; let j = i + 1; while (j < l.length && l[j] === v) j++; RUNS[n++] = j - i; RUNS[n++] = v; i = j; } return RUNS.slice(0, n); }
+let RUNS = new Uint16Array(8192);

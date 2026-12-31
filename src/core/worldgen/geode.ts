@@ -37,7 +37,7 @@ export class Geode {
     if (this.seed !== w.seed) { this.seed = w.seed; this.noise = rough(w.seed); }
     const sum = (l: Point[], x: number, y: number, z: number, add: number) => { let v = 0; for (const p of l) { const dx = x - p[0], dy = y - p[1], dz = z - p[2]; v += near(dx * dx + dy * dy + dz * dz + p[3]) + add; } return v; }, buds: [number, number, number][] = [], a = o.min_gen_offset, b = o.max_gen_offset;
     for (let z = oz + a; z <= oz + b; z++) for (let y = oy + a; y <= oy + b; y++) for (let x = ox + a; x <= ox + b; x++) {
-      const add = this.noise(x, y, z) * o.noise_multiplier, v = sum(points, x, y, z, add); if (v < outer) continue;
+      const add = this.noise(x, y, z) * o.noise_multiplier; let v = 0; /* сумма — на месте: почти все 36 тысяч клеток отсеиваются здесь */ for (let i = 0; i < points.length; i++) { const p = points[i], dx = x - p[0], dy = y - p[1], dz = z - p[2]; v += 1 / Math.sqrt(dx * dx + dy * dy + dz * dz + p[3]) + add; } if (v < outer) continue;
       if (v >= air) this.put(w, x, y, z, this.fill);
       else if (cracked && sum(crack, x, y, z, add) >= gap) { this.put(w, x, y, z, null); for (const [, dx, dy, dz] of DIRS) if (fluid(w.get(x + dx, y + dy, z + dz))) w.chunk(x + dx, z + dz)!.marks.push([x + dx, y + dy, z + dz]); } // жидкость рядом потечёт в трещину
       else if (v >= inner) { const bud = rnd.float() < o.use_alternate_layer0_chance; this.put(w, x, y, z, bud ? this.bud : this.inner); if ((bud || !o.placements_require_layer0_alternate) && rnd.float() < o.use_potential_placements_chance) buds.push([x, y, z]); }
