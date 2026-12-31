@@ -60,14 +60,21 @@ const OPP: Record<string, string> = { north: 'south', south: 'north', west: 'eas
 const turned = (d: string, r: number) => SIDE.includes(d) ? SIDE[(SIDE.indexOf(d) + r) % 4] : d;
 type Lock = { p: Pos, front: string, top: string, roll: boolean, /** нет — подходит к любому */ name: string | null, target: string, pool: string, place: number, pick: number };
 /** замки шаблона, повёрнутого на r, от его угла: в нём тысячи клеток, а спрашивают их при каждой примерке */ const HOOKS = new WeakMap<Template, Lock[][]>();
+/** клетки-замки шаблона: они с данными, а такие лежат в конце (template) — тысячи прочих не смотрим */
+const hooks = (t: Template) => { const l = t.pals[0]; let i = l.length; while (i && l[i - 1].nbt) i--; return l.slice(i).filter(c => c.s?.startsWith('minecraft:jigsaw')); };
 /** замки части в случайном порядке, важные вперёд (getShuffledJigsawBlocks) */
 function locks(e: Element, at: Pos, r: number, rnd: GameRandom): Lock[] {
-  if (e.grow) return [{ p: at, front: 'down', top: 'south', roll: true, name: null, target: 'minecraft:empty', pool: 'minecraft:empty', place: 0, pick: 0 }];
-  const t = e.list[0]?.t; if (!t) return []; let turns = HOOKS.get(t); if (!turns) HOOKS.set(t, turns = []);
-  const all = turns[r] ??= t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')).map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_');
-    return { p: spin(p, r, ZERO), front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; });
-  const l = shuffle(all, rnd); if (all.some(a => a.pick !== all[0].pick)) l.sort((a, b) => b.pick - a.pick); return at === ZERO ? l : l.map(l => ({ ...l, p: [l.p[0] + at[0], l.p[1] + at[1], l.p[2] + at[2]] }));
+  const all = lying(e, r), l = shuffle(all, rnd); if (all.some(a => a.pick !== all[0].pick)) l.sort((a, b) => b.pick - a.pick); return at === ZERO ? l : l.map(l => ({ ...l, p: [l.p[0] + at[0], l.p[1] + at[1], l.p[2] + at[2]] }));
 }
+const GROWN: Lock[] = [{ p: ZERO, front: 'down', top: 'south', roll: true, name: null, target: 'minecraft:empty', pool: 'minecraft:empty', place: 0, pick: 0 }], NONE: Lock[] = [];
+/** замки части, повёрнутой на r, — по порядку клеток, общий список: не менять */
+function lying(e: Element, r: number): Lock[] {
+  if (e.grow) return GROWN; const t = e.list[0]?.t; if (!t) return NONE; let turns = HOOKS.get(t); if (!turns) HOOKS.set(t, turns = []);
+  return turns[r] ??= hooks(t).map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_');
+    return { p: spin(p, r, ZERO), front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; });
+}
+/** те же броски, что у shuffle, без самого списка: порядок не нужен, а случайное должно уйти дальше так же */
+const burn = (n: number, r: GameRandom) => { for (let i = n; i > 1; i--) r.int(i); };
 const bounds = (e: Element, at: Pos, r: number): Box => e.grow ? [...at, ...at] : e.list.map(o => boxOf(o.t, at, r, ZERO)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
 const lift = (b: Box, d: number): Box => [b[0], b[1] + d, b[2], b[3], b[4] + d, b[5]];
 
@@ -96,7 +103,10 @@ function aliases(l: any[], g: GameRandom, out = new Map<string, string>()) {
   return out;
 }
 
-export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first = false): Piece[] => {
+type Make = [rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first?: boolean];
+/** собрать разом; steps — то же по шагам: после каждого замка поток можно отпустить (деревня — больше ста миллисекунд подряд) */
+export const jigsaw = (o: Jigsaw) => { const steps = (...a: Make) => grow(o, ...a); return Object.assign((...a: Make): Piece[] => { const g = steps(...a); for (;;) { const s = g.next(); if (s.done) return s.value; } }, { steps }); };
+function* grow(o: Jigsaw, ...[rnd, x, z, t, seed, land, pools, first = false]: Make): Generator<void, Piece[]> {
   const low = o.nether !== undefined ? land && land.sea === undefined ? undefined : o.nether : o.deep && o.deep[0] + rnd.int(o.deep[1] - o.deep[0] + 1), via = o.alias && !first ? aliases(pools[o.alias].pool_aliases, legacyAt(new GameRandom(seed).long(), x, low ?? 0, z)) : null, book = BOOKS.get(t) ?? new Book(pools, t, o.dry), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
   BOOKS.set(t, book); const r = rnd.int(4), heads = book.get(o.start).list, e = heads[rnd.int(heads.length)]; if (e === NOTHING) return [];
   const a = o.anchor, hook = a && locks(e, ZERO, r, rnd).find(l => l.name === a.name); if (a && !hook) return []; if (hook) { x -= hook.p[0]; z -= hook.p[2]; }
@@ -109,11 +119,12 @@ export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: 
       const d = STEP[s.front], to: Pos = [s.p[0] + d[0], s.p[1] + d[1], s.p[2] + d[2]], pool = book.get(via?.get(bare(s.pool)) ?? s.pool), next = book.get(pool.next);
       const room = inside(p.box, ...to) ? own ??= { all: p.box, taken: [] } : free;
       const list = [...depth !== o.depth ? shuffle(pool.list, rnd) : [], ...shuffle(next.list, rnd)];
-      const attach = () => { for (const e of list) { if (e === NOTHING) return;
-        for (const r of shuffle([0, 1, 2, 3], rnd)) { const mine = locks(e, ZERO, r, rnd); let b0: Box | null = null, grow = 0;
+      const meets = (l: Lock) => s.front === OPP[l.front] && (s.roll || s.top === l.top) && (l.name === null || s.target === l.name), dead = new Set<Element>(); // уже не подошли к этому замку: в наборе часть лежит столько раз, сколько весит, а ответ тот же
+      const attach = () => { for (const e of list) { if (e === NOTHING) return; if (dead.has(e)) { burn(4, rnd); const n = lying(e, 0).length; for (let i = 0; i < 4; i++) burn(n, rnd); continue; } dead.add(e);
+        for (const r of shuffle([0, 1, 2, 3], rnd)) { const all = lying(e, r); if (!all.some(meets)) { burn(all.length, rnd); continue; } const mine = locks(e, ZERO, r, rnd); let b0: Box | null = null, grow = 0;
           // дети части (клетки, палатки) выше неё самой — место под них занимаем сразу
           const kids = (b0: Box) => o.hack && b0[4] - b0[1] < 16 ? Math.max(0, ...mine.map(l => { const f = STEP[l.front]; if (!inside(b0, l.p[0] + f[0], l.p[1] + f[1], l.p[2] + f[2])) return 0; const q = book.get(l.pool); return Math.max(q.tall, book.get(q.next).tall); })) : 0;
-          for (const l of mine) { if (s.front !== OPP[l.front] || !s.roll && s.top !== l.top || l.name !== null && s.target !== l.name) continue; if (!b0) grow = kids(b0 = bounds(e, ZERO, r)); // замок чаще не подходит — тогда и мерить нечего
+          for (const l of mine) { if (!meets(l)) continue; if (!b0) grow = kids(b0 = bounds(e, ZERO, r));
             const raw: Pos = [to[0] - l.p[0], to[1] - l.p[1], to[2] - l.p[2]], b: Box = [b0[0] + raw[0], b0[1] + raw[1], b0[2] + raw[2], b0[3] + raw[0], b0[4] + raw[1], b0[5] + raw[2]];
             const step = s.p[1] - p.box[1] - l.p[1] + d[1], y = p.e.rigid && e.rigid ? p.box[1] + step : top(s.p[0], s.p[2]) - l.p[1], up = y - b[1], box = lift(b, up); if (grow) box[4] = Math.max(box[4], box[1] + Math.max(grow + 1, box[4] - box[1]));
             if (!fits(room, box)) continue;
@@ -121,9 +132,9 @@ export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: 
             const joint = p.e.rigid ? s.p[1] : e.rigid ? y + l.p[1] : top(s.p[0], s.p[2]) + Math.trunc(step / 2); p.joints.push([to[0], joint - (s.p[1] - p.box[1]) + p.floor, to[2]]); q.joints.push([s.p[0], joint - l.p[1] + q.floor, s.p[2]]);
             if (depth + 1 <= o.depth) queue.push({ p: q, free: room, depth: depth + 1, place: s.place }); return;
           } } } };
-      attach();
+      attach(); yield;
     }
   }
   if (o.nether && land && land.sea === undefined) { const up = land.min - Math.min(...out.map(p => p.box[1])); if (up > 0) for (const p of out) { p.box = lift(p.box, up); p.at[1] += up; } } // в редакторе земля тонкая, а подвалы на три блока ниже — приподнять
   return out;
-};
+}

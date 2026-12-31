@@ -9,6 +9,7 @@ import type { Look } from './surface.ts';
 import { Density, Rims, volume, type Files } from './density.ts';
 
 const M = 'minecraft:', LIQUID = { [WATER]: M + 'water[level=0]', [LAVA]: M + 'lava[level=0]' };
+/** окно поиска верха: кратно клетке плотности по высоте (8), иначе числа выйдут другими */ const STEP = 64;
 export class Terrain {
   readonly density: Density; readonly settings: any; private water: AquiferWorld; readonly stone: string; private slope: any; private rims = new Rims();
   private constructor(density: Density, settings: any, slope: any) { startRust(KERNEL); this.slope = slope; this.density = density; this.settings = settings; this.stone = settings.default_block; this.water = new AquiferWorld(density, settings.aquifers, settings.sea_level); }
@@ -19,6 +20,16 @@ export class Terrain {
   /** столбик земли до поверхности и туннелей (getBaseColumn): что в каждой клетке снизу вверх — STONE, AIR, WATER, LAVA */
   column(x: number, z: number, min: number, height: number) {
     const { density: d } = this; d.reset(); const p = d.sample(this.settings.noise_router.final_density, volume(1, height, 1, x, min, z)), a = new Aquifer(this.water, x >> 4, z >> 4, min, height), out = new Uint8Array(height); for (let h = height - 1; h >= 0; h--) out[h] = p[h] > 0 ? STONE : a.cell(x, min + h, z, p[h]); return out;
+  }
+  private waters = new Map<string, Aquifer>();
+  /** первый сверху свободный y столбика (getBaseHeight); floor — сквозь воду и лаву, до камня. То же, что искать в column(), но сверху и окнами:
+   *  выше roof камня нет, а под найденным верхом считать незачем. Деревня спрашивает две сотни высот подряд */
+  top(x: number, z: number, min: number, height: number, floor = false): number {
+    const { density: d, slope: s } = this, cx = x >> 4, cz = z >> 4, key = cx + ',' + cz; let a = this.waters.get(key); d.reset(); if (!a) { if (this.waters.size > 256) this.waters.clear(); this.waters.set(key, a = new Aquifer(this.water, cx, cz, min, height)); }
+    const v = volume(2, 1, 2, x & ~3, 0, z & ~3, 4, 1, 4), l = d.sample(s.left, v), k = d.sample(s.right, v); let up = 0; for (let i = 0; i < 4; i++) up = Math.max(up, k[i] > 0 ? 128 * (l[i] + 2 / k[i]) : Infinity); // та же граница, что в roof, — по углам своей клетки 4×4
+    let hi = Math.min(height, Math.ceil((Math.max(Math.min(up, 256) + 9, a.high + 1, this.settings.sea_level) - min) / 8) * 8);
+    for (; hi > 0; hi -= STEP) { const lo = Math.max(0, hi - STEP), p = d.sample(this.settings.noise_router.final_density, volume(1, hi - lo, 1, x, min + lo, z)); for (let h = hi - 1; h >= lo; h--) { const c = p[h - lo] > 0 ? STONE : a.cell(x, min + h, z, p[h - lo]); if (floor ? c === STONE : c !== AIR) return min + h + 1; } }
+    return min;
   }
   /** примерная высота земли */ surface(x: number, z: number) { return this.water.surface(x, z); }
   /** Выше этого y камня точно нет — там формулу не считаем (в игре считают весь столб; у нас это была половина работы). Плотность в узлах сетки —

@@ -100,18 +100,18 @@ export class Endless {
     const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo()), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }
   /** /locate */ async locate(q: { kinds?: string[], biome?: string, at: number[] }) { const [x, y, z] = q.at, p = this.places; if (!p) return null; if (q.kinds) return p.locate(new Set(q.kinds), x, z); const at = await p.biomeNear(q.biome!, x, y, z); return at && { kind: q.biome!, at }; }
-  private next: [number, number][] = []; private busy = false;
+  private next: [number, number][] = []; private busy = false; /** сколько кусков прямо сейчас ждут построек: поиск впрок уступает */ private urgent = 0;
   /** какие куски попросят следом: их постройки ищем сейчас, пока поток ждёт толщу. Собрать деревню — до четверти секунды подряд, и раньше её начинали, когда кусок уже ждали.
    *  Порциями по 4 мс: готовая толща и просьбы страницы — вперёд. Ответы помнит Places, поэтому новый список просто начинаем сначала */
   async soon(l: [number, number][]) {
     this.next = l; const p = this.places; if (this.busy || !p) return; this.busy = true; let t = performance.now();
     try { for (let q: Endless['next'] | null = null; q !== this.next;) { q = this.next; const far = 10; // край участка 2 + 8 чанков до начала постройки
-      scan: for (const [x, z] of q) for (let cz = z * TILE - far; cz < (z + 1) * TILE + far; cz++) for (let cx = x * TILE - far; cx < (x + 1) * TILE + far; cx++) { await p.at(cx, cz); if (this.next !== q) break scan; if (performance.now() - t > 4) { await new Promise(ok => setTimeout(ok)); t = performance.now(); } } } }
+      scan: for (const [x, z] of q) for (let cz = z * TILE - far; cz < (z + 1) * TILE + far; cz++) for (let cx = x * TILE - far; cx < (x + 1) * TILE + far; cx++) { await p.at(cx, cz); if (this.next !== q) break scan; if (performance.now() - t > 4) { do await new Promise(ok => setTimeout(ok)); while (this.urgent); t = performance.now(); } } } }
     catch { /* файл не прочитался — кусок попросит его сам и скажет об ошибке */ } finally { this.busy = false; }
   }
   /** кусок (x, z) — номера 64×64, как у World.chunks */
   async tile(x: number, z: number): Promise<Tile> {
-    const X = x * TILE - 2, Z = z * TILE - 2, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(Array.from({ length: SIDE * SIDE }, (_, i) => { const cx = X + i % SIDE, cz = Z + Math.floor(i / SIDE); return this.ground(cx, cz); })), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
+    const X = x * TILE - 2, Z = z * TILE - 2, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(Array.from({ length: SIDE * SIDE }, (_, i) => { const cx = X + i % SIDE, cz = Z + Math.floor(i / SIDE); return this.ground(cx, cz); })), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); if (p) { this.urgent++; const done = () => { this.urgent--; }; p.over(x0 - 1, z0 - 1, x1 + 1, z1 + 1, true).then(done, done); } // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
     const land = await asked, here = await sites, put = new Map<string, Built[]>();
     const at = (cx: number, cz: number) => land[(cz - Z) * SIDE + cx - X], around = (cx: number, cz: number) => Array.from({ length: 9 }, (_, i) => at(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3)));
     const live = (cx: number, cz: number) => here.filter(({ fit, area: a }) => fit && cx >= a[0] && cx <= a[2] && cz >= a[1] && cz <= a[3]);
