@@ -28,7 +28,8 @@ export const itemOf = (b: string) => BLOCK_ITEM[b] || b; // блок в мире
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
 // разбор строки состояния — один раз на строку (строки состояний в мире одни и те же: палитра); наружу — копия свойств
 const PARSED = new Map<string, { name: string, props: Record<string, string> }>();
-export function parse(state) {
+/** то же без копии — только читать: опору спрашивают тысячи раз на чанк, и каждая копия свойств уходила в мусор */
+export function peek(state: string): { readonly name: string, readonly props: Readonly<Record<string, string>> } {
   let r = PARSED.get(state);
   if (!r) {
     const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
@@ -36,8 +37,9 @@ export function parse(state) {
     if (m[2]) for (const kv of m[2].split(',')) { const [k, v] = kv.split('='); props[k] = v; }
     r = { name, props }; if (PARSED.size > 200000) PARSED.clear(); PARSED.set(state, r);
   }
-  return { name: r.name, props: { ...r.props } };
+  return r;
 }
+export function parse(state) { const r = peek(state); return { name: r.name, props: { ...r.props } }; }
 export function str(name, props) {
   const ks = Object.keys(props).sort();
   return 'minecraft:' + name + (ks.length ? '[' + ks.map(k => k + '=' + props[k]).join(',') + ']' : '');

@@ -5,7 +5,7 @@ import { mcos, msin } from '../mth.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { needsSupport, settle } from '../world/support.ts';
+import { LITTER, lies, needsSupport, settle } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
@@ -32,6 +32,7 @@ export class Cells {
     const k = this.key(p); if (this.keys.has(k)) return; this.keys.add(k); const b = this.at(p); this.table[b].push([...p]); this.low = Math.min(this.low, b);
     if (this.keys.size > this.table.length * .75) { const old = this.table; this.low = 0; this.table = Array.from({ length: old.length * 2 }, () => []); for (const l of old) for (const q of l) this.table[this.at(q)].push(q); }
   }
+  /** то же без остановок на каждой клетке */ each(f: (p: V) => void) { for (const l of this.table) for (const p of l) f(p); }
   *values() { for (const l of this.table) yield* l; }
   /** достать первую */ take() { while (!this.table[this.low].length) this.low++; const p = this.table[this.low].shift()!; this.keys.delete(this.key(p)); return p; }
   /** как в TreeDecorator.Context: устойчиво по высоте */ sorted() { return [...this.values()].sort((a, b) => a[1] - b[1]); }
@@ -201,7 +202,7 @@ export const TREE_TAGS = ['replaceable_by_trees', 'leaves', 'logs', 'replaceable
 
 /** updateShape у соседей дерева: что держалось за прежний блок — отпадает. from — направление, откуда пришла перемена. Клетка — числами: почти всегда там нечему отпадать, и массив не нужен */
 function react(w: Region, x: number, y: number, z: number, from: string) {
-  const s = w.get(x, y, z); if (!s || !needsSupport(s)) return; const p: V = [x, y, z], n = name(w, ...p); if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
+  const s = w.get(x, y, z); if (!s || !needsSupport(s)) return; const n = nameOf(s); if (LITTER.has(n)) { if (!lies(n, w.get(x, y - 1, z))) w.set(x, y, z, null); return; } const p: V = [x, y, z]; if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
   if (n === 'pale_hanging_moss') { w.set(...p, state(n, { tip: String(name(w, ...up(p, -1)) !== n) })); return; } // без опоры — упадёт своим тиком
   if (n === 'pale_moss_carpet') { const base = s.includes('bottom=true'), low = w.get(...up(p, -1)); w.set(...p, (base ? low : low?.includes('bottom=true') && name(w, ...up(p, -1)) === n) ? carpetAt(w, ...p, base, s) : null); return; }
   const half = /half=(upper|lower)/.exec(s)?.[1]; if (half) { const q = up(p, half === 'lower' ? 1 : -1); if (name(w, ...q) !== n || !w.get(...q)!.includes('half=' + (half === 'lower' ? 'upper' : 'lower'))) { w.set(...p, null); return; } if (half === 'upper') return; }
@@ -213,9 +214,9 @@ function trunkFar(k: Rules, s: string | null | undefined) { if (!s) return -1; l
 const FAR = new Map<string, string[]>(), farther = (s: string, n: number) => { let l = FAR.get(s); if (!l) FAR.set(s, l = []); return l[n] ??= s.replace(/distance=\d/, 'distance=' + n); };
 /** updateLeaves: расстояние листвы до ствола, потом — перемены у краёв дерева */
 function finish(w: Region, k: Rules, t: { logs: Cells, leaves: Cells, roots: Cells, extra: Cells }) {
-  const cells = [t.roots, t.logs, t.leaves, t.extra].flatMap(c => [...c.values()]), lo = [0, 1, 2].map(i => cells.reduce((a, p) => Math.min(a, p[i]), Infinity)), hi = [0, 1, 2].map(i => cells.reduce((a, p) => Math.max(a, p[i]), -Infinity)), size = lo.map((v, i) => hi[i] - v + 1);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const c of [t.roots, t.logs, t.leaves, t.extra]) c.each(p => { for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; } }); const size = lo.map((v, i) => hi[i] - v + 1);
   const at = (x: number, y: number, z: number) => x < lo[0] || y < lo[1] || z < lo[2] || x > hi[0] || y > hi[1] || z > hi[2] ? -1 : ((y - lo[1]) * size[2] + z - lo[2]) * size[0] + x - lo[0], is = new Uint8Array(size[0] * size[1] * size[2]);
-  for (const c of [t.extra, t.roots]) for (const p of c.values()) is[at(p[0], p[1], p[2])] = 1; const todo = Array.from({ length: 7 }, () => new Cells()); for (const p of t.logs.values()) todo[0].add(p); let n = 0;
+  for (const c of [t.extra, t.roots]) c.each(p => { is[at(p[0], p[1], p[2])] = 1; }); const todo = Array.from({ length: 7 }, () => new Cells()); t.logs.each(p => todo[0].add(p)); let n = 0;
   for (;;) { while (n < 7 && !todo[n].size) n++; if (n >= 7) break; const p = todo[n].take(); /* клетка могла уже получить меньшее число — игра перепишет */ if (n) { const s = w.get(...p); if (s) w.set(...p, farther(s, n)); } is[at(p[0], p[1], p[2])] = 1;
     for (const d of ALL) { const j = at(p[0] + d[1], p[1] + d[2], p[2] + d[3]); if (j < 0 || is[j]) continue; const far = trunkFar(k, w.get(p[0] + d[1], p[1] + d[2], p[2] + d[3])); if (far < 0) continue; const e = Math.min(far, n + 1); if (e < 7) { todo[e].add(go(p, d)); n = Math.min(n, e); } } }
   const step = [1, size[0] * size[2], size[0]], p: V = [0, 0, 0]; // шаг по осям x, y, z в is; клетка обхода — одна

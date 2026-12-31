@@ -11,6 +11,7 @@ export function mend(pal: string[], data: Dump['c'][number], states: string[], c
   for (const [y, l] of by) { const full = FULL, r = layers.get(y); if (!r) full.fill(0); else { let i = 0; for (let j = 0; j < r.length; j += 2) { const v = r[j + 1], e = i + r[j]; if (e - i < 32) for (; i < e; i++) full[i] = v; else full.fill(v, i, i = e); } full.fill(0, i); } for (let j = 0; j < l.length; j += 2) full[l[j]] = l[j + 1]; layers.set(y, runs(full)); }
   return { pal: p, data: [data[0], data[1], [...layers]] as unknown as Dump['c'][number] };
 }
-/** черновики: слой целиком и его отрезки — раньше новые на каждый правленый слой */ const FULL = new Uint16Array(4096), OUT = new Uint16Array(8192);
+/** черновик: слой целиком — раньше новый на каждый правленый слой */ const FULL = new Uint16Array(4096);
 /** слой 64×64 → [сколько подряд, номер, …] */
-export function runs(l: Uint16Array): Uint16Array { let n = 0; for (let i = 0; i < l.length;) { const v = l[i]; let j = i + 1; while (j < l.length && l[j] === v) j++; OUT[n++] = j - i; OUT[n++] = v; i = j; } return OUT.slice(0, n); }
+export function runs(l: Uint16Array): Uint16Array { if (l.length * 2 > RUNS.length) RUNS = new Uint16Array(l.length * 2); let n = 0; for (let i = 0; i < l.length;) { const v = l[i]; let j = i + 1; while (j < l.length && l[j] === v) j++; RUNS[n++] = j - i; RUNS[n++] = v; i = j; } return RUNS.slice(0, n); }
+let RUNS = new Uint16Array(8192);

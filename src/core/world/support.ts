@@ -1,6 +1,6 @@
 // Опора блоков (canSurvive / updateShape в коде игры): что держится, что отпадает. Без браузера и three.js.
 import { chorusHolds } from './block/chorus.ts';
-import { parse, str } from './blocks.ts';
+import { parse, peek, str } from './blocks.ts';
 import { FV, centerSupport, faceFull, shapeOf } from './shapes.ts';
 import { FLAG, info } from './game.ts';
 import { fluidOf } from './fluid.ts';
@@ -135,21 +135,24 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
 const needC = new Map<string, boolean>();
 /** у блока есть правило опоры (быстро, по имени — для больших правок) */
 export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || NEEDS3.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
+/** опавшие листья и низкая трава — четыре пятых всех вопросов об опоре при создании мира: им нужен только блок снизу, остальные правила для них не перебираем */
+export const LITTER = new Set(['leaf_litter', 'short_grass']);
+export const lies = (n: string, below: string | undefined, y = 1) => n === 'leaf_litter' ? floorOk(n, y) || faceFull(below, 'up') : !!below && DIRT.test(peek(below).name);
 /** блок держится на месте (nb(dx,dy,dz) — соседи; y — высота: 0 — на полу сцены). Блоки без такого правила — всегда да */
 export function survives(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, topY = y + 64): boolean {
-  const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
-  const floor = floorOk(n, y), below = at('down'), bn = below ? parse(below).name : '', top = () => floor || faceFull(below, 'up');
+  const { name: n, props: p } = peek(state); if (LITTER.has(n)) return lies(n, nb(0, -1, 0), y); const at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
+  const floor = floorOk(n, y), below = at('down'), bn = below ? peek(below).name : '', top = () => floor || faceFull(below, 'up');
   if (isLantern(n)) return p.hanging === 'true' ? centerSupport(at('up'), 'down') : floor || centerSupport(below, 'up');
   if (/^(torch|soul_torch|redstone_torch|copper_torch)$/.test(n)) return floor || centerSupport(below, 'up'); // TorchBlock: середина верха
   if (/_wall_torch$|^wall_torch$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // WallTorchBlock: целая грань стены
   if (/_button$|^lever$/.test(n)) { const d = p.face === 'floor' ? 'down' : p.face === 'ceiling' ? 'up' : OPPD[p.facing]; return d === 'down' && floor || faceFull(at(d), OPPD[d]); }
   if (/_wall_banner$/.test(n)) return hard(at(OPPD[p.facing])); if (/_banner$|(^|_)cake$/.test(n)) return floor || hard(below); // BannerBlock, CakeBlock, CandleCakeBlock
-  if (/_door$/.test(n)) return p.half === 'upper' ? !!below && bn === n && parse(below).props.half === 'lower' : top(); // DoorBlock
+  if (/_door$/.test(n)) return p.half === 'upper' ? !!below && bn === n && peek(below).props.half === 'lower' : top(); // DoorBlock
   if (n === 'cocoa') return /^minecraft:(stripped_)?jungle_(log|wood)\b/.test(at(p.facing) ?? '');
   if (n === 'bell') return p.attachment === 'double_wall' || (p.attachment === 'ceiling' ? centerSupport(at('up'), 'down') : p.attachment === 'floor' ? top() : faceFull(at(p.facing), OPPD[p.facing]));
   if (n === 'scaffolding') return floor || reach(nb) < 7;
   if (n === 'shelf_mushroom' || n === 'tripwire_hook') return faceFull(at(OPPD[p.facing]), p.facing);
-  if (n === 'leaf_litter') return top(); if (n === 'cactus_flower') return floor || /^(cactus|farmland)$/.test(bn) || centerSupport(below, 'up');
+  if (n === 'cactus_flower') return floor || /^(cactus|farmland)$/.test(bn) || centerSupport(below, 'up');
   if (n === 'big_dripleaf') return floor || LEAF_ON.test(bn); if (n === 'big_dripleaf_stem') return (floor || LEAF_ON.test(bn) && bn !== 'big_dripleaf') && /^minecraft:big_dripleaf/.test(at('up') ?? '');
   if (n === 'small_dripleaf') return p.half === 'upper' ? /^minecraft:small_dripleaf\[.*half=lower/.test(below ?? '') : floor || /^(clay|moss_block)$/.test(bn) || p.waterlogged === 'true' && DIRT.test(bn);
   if (n === 'ladder') return faceFull(at(OPPD[p.facing]), p.facing);
@@ -165,10 +168,10 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/amethyst_(bud|cluster)$/.test(n)) return p.facing === 'up' && floor || faceFull(at(OPPD[p.facing]), p.facing); // AmethystClusterBlock
   if (n === 'chorus_plant' || n === 'chorus_flower') return chorusHolds(n, nb);
   if (n === 'hanging_roots') return faceFull(at('up'), 'down');
-  if (n === 'pale_hanging_moss') { const a = at('up'); return faceFull(a, 'down') || !!a && parse(a).name === n; }
+  if (n === 'pale_hanging_moss') { const a = at('up'); return faceFull(a, 'down') || !!a && peek(a).name === n; }
   if (n === 'spore_blossom') return centerSupport(at('up'), 'down');
   { const g = /^(weeping|twisting|cave)_vines(_plant)?$|^kelp(_plant)?$/.exec(n); if (g) { // GrowingPlantBlock: на своём стебле или на целой грани (ламинария — не на магме)
-    const up = /^(twisting|kelp)/.test(n), d = up ? 'down' : 'up', a = at(d), an = a ? parse(a).name : '', fam = n.replace(/_plant$/, '');
+    const up = /^(twisting|kelp)/.test(n), d = up ? 'down' : 'up', a = at(d), an = a ? peek(a).name : '', fam = n.replace(/_plant$/, '');
     if (fam === 'kelp' && an === 'magma_block') return false;
     return up && floor || an === fam || an === fam + '_plant' || faceFull(a, up ? 'up' : 'down'); } }
   if (n === 'bamboo' || n === 'bamboo_sapling') return floor || BAMBOO_ON.test(bn) || SUBSTRATE.test(bn);
@@ -176,14 +179,14 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/coral(_fan)?$/.test(n)) return top(); // BaseCoralPlantTypeBlock: целый верх снизу
   if (n === 'red_mushroom' || n === 'brown_mushroom') return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(bn) || !bright(nb, y, topY) && (floor || opaque(below)); // MushroomBlock: при свете < 13 на целом непрозрачном
   if (n === 'snow') { if (floor) return true; if (/^(ice|packed_ice|barrier)$/.test(bn)) return false; if (/^(honey_block|soul_sand|mud)$/.test(bn)) return true; // SnowLayerBlock
-    return bn === 'snow' ? parse(below!).props.layers === '8' : attaches(below, 'up'); } // по столкновению: на листве снег лежит
-  if (n === 'mangrove_propagule') return p.hanging === 'true' ? parse(at('up') || 'minecraft:air').name === 'mangrove_leaves' : floor || DIRT.test(bn) || bn === 'clay';
+    return bn === 'snow' ? peek(below!).props.layers === '8' : attaches(below, 'up'); } // по столкновению: на листве снег лежит
+  if (n === 'mangrove_propagule') return p.hanging === 'true' ? peek(at('up') || 'minecraft:air').name === 'mangrove_leaves' : floor || DIRT.test(bn) || bn === 'clay';
   if (n === 'lily_pad' || n === 'frogspawn') return fluidOf(below)?.t === 'water' || n === 'lily_pad' && /^(ice|frosted_ice)$/.test(bn); // LilyPadBlock, FrogspawnBlock.mayPlaceOn
   if (n === 'azalea' || n === 'flowering_azalea') return floor || DIRT.test(bn) || bn === 'clay'; // supports_azalea
   if (n === 'sea_pickle') return floor || !!below && (shapeOf(below) ?? [[0, 0, 0, 0, .5, 0]]).some((b: number[]) => b[4] >= .4999); // верх коробки — у самого верха клетки
   if (n === 'seagrass' || n === 'tall_seagrass' && p.half !== 'upper') return floor || faceFull(below, 'up') && bn !== 'magma_block';
-  if (n === 'tall_seagrass') return !!below && bn === n && parse(below).props.half === 'lower';
-  if (p.half === 'upper' && (PLANT.test(n) || n === 'pitcher_crop')) return !!below && parse(below).name === n && parse(below).props.half === 'lower'; // верх высокого растения — на своём низе
+  if (n === 'tall_seagrass') return !!below && bn === n && peek(below).props.half === 'lower';
+  if (p.half === 'upper' && (PLANT.test(n) || n === 'pitcher_crop')) return !!below && peek(below).name === n && peek(below).props.half === 'lower'; // верх высокого растения — на своём низе
   if (CROP.test(n)) return floor || bn === 'farmland';
   if (PLANT.test(n)) return floor || DIRT.test(bn) || n === 'wither_rose' && /^(netherrack|soul_sand|soul_soil)$/.test(bn);
   if (/^(dead_bush|short_dry_grass|tall_dry_grass)$/.test(n)) return floor || DIRT.test(bn) || SANDY.test(bn);

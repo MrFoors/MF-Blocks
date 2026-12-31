@@ -66,7 +66,7 @@ function locks(e: Element, at: Pos, r: number, rnd: GameRandom): Lock[] {
   const t = e.list[0]?.t; if (!t) return []; let turns = HOOKS.get(t); if (!turns) HOOKS.set(t, turns = []);
   const all = turns[r] ??= t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')).map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_');
     return { p: spin(p, r, ZERO), front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; });
-  const l = shuffle(all, rnd).sort((a, b) => b.pick - a.pick); return at === ZERO ? l : l.map(l => ({ ...l, p: [l.p[0] + at[0], l.p[1] + at[1], l.p[2] + at[2]] }));
+  const l = shuffle(all, rnd); if (all.some(a => a.pick !== all[0].pick)) l.sort((a, b) => b.pick - a.pick); return at === ZERO ? l : l.map(l => ({ ...l, p: [l.p[0] + at[0], l.p[1] + at[1], l.p[2] + at[2]] }));
 }
 const bounds = (e: Element, at: Pos, r: number): Box => e.grow ? [...at, ...at] : e.list.map(o => boxOf(o.t, at, r, ZERO)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
 const lift = (b: Box, d: number): Box => [b[0], b[1] + d, b[2], b[3], b[4] + d, b[5]];
@@ -110,10 +110,10 @@ export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: 
       const room = inside(p.box, ...to) ? own ??= { all: p.box, taken: [] } : free;
       const list = [...depth !== o.depth ? shuffle(pool.list, rnd) : [], ...shuffle(next.list, rnd)];
       const attach = () => { for (const e of list) { if (e === NOTHING) return;
-        for (const r of shuffle([0, 1, 2, 3], rnd)) { const mine = locks(e, ZERO, r, rnd), b0 = bounds(e, ZERO, r);
+        for (const r of shuffle([0, 1, 2, 3], rnd)) { const mine = locks(e, ZERO, r, rnd); let b0: Box | null = null, grow = 0;
           // дети части (клетки, палатки) выше неё самой — место под них занимаем сразу
-          const grow = o.hack && b0[4] - b0[1] < 16 ? Math.max(0, ...mine.map(l => { const f = STEP[l.front]; if (!inside(b0, l.p[0] + f[0], l.p[1] + f[1], l.p[2] + f[2])) return 0; const q = book.get(l.pool); return Math.max(q.tall, book.get(q.next).tall); })) : 0;
-          for (const l of mine) { if (s.front !== OPP[l.front] || !s.roll && s.top !== l.top || l.name !== null && s.target !== l.name) continue;
+          const kids = (b0: Box) => o.hack && b0[4] - b0[1] < 16 ? Math.max(0, ...mine.map(l => { const f = STEP[l.front]; if (!inside(b0, l.p[0] + f[0], l.p[1] + f[1], l.p[2] + f[2])) return 0; const q = book.get(l.pool); return Math.max(q.tall, book.get(q.next).tall); })) : 0;
+          for (const l of mine) { if (s.front !== OPP[l.front] || !s.roll && s.top !== l.top || l.name !== null && s.target !== l.name) continue; if (!b0) grow = kids(b0 = bounds(e, ZERO, r)); // замок чаще не подходит — тогда и мерить нечего
             const raw: Pos = [to[0] - l.p[0], to[1] - l.p[1], to[2] - l.p[2]], b: Box = [b0[0] + raw[0], b0[1] + raw[1], b0[2] + raw[2], b0[3] + raw[0], b0[4] + raw[1], b0[5] + raw[2]];
             const step = s.p[1] - p.box[1] - l.p[1] + d[1], y = p.e.rigid && e.rigid ? p.box[1] + step : top(s.p[0], s.p[2]) - l.p[1], up = y - b[1], box = lift(b, up); if (grow) box[4] = Math.max(box[4], box[1] + Math.max(grow + 1, box[4] - box[1]));
             if (!fits(room, box)) continue;
