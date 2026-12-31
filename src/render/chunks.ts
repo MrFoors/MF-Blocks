@@ -343,7 +343,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   for (const b of [...cache.keys()]) if (!have.has(b)) cache.delete(b); // клетка опустела
   const todo = [...have].filter(q => !cache!.has(q) || ys?.has(q)); // не задетые — из памяти
   const done = now ? undefined : made.get(k); if (!now) made.delete(k); const make = todo.length ? mesher(env()) : null!, all = done?.size ? [...new Set([...done, ...todo])].filter(q => have.has(q)) : todo;
-  for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) { if (done) made.set(k, new Set([...done, ...todo.slice(0, n)])); return new Set(todo.slice(n)); }
+  for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) { if (done || joined.has(k)) made.set(k, new Set([...done ?? [], ...todo.slice(0, n)])); /* собрано, но в кадре их ещё нет. Раньше кусок без made о них забывал: рядом с игроком оставалась прежняя картинка — вода обрывалась ступенькой (пользователь, 2026-12-31) */ return new Set(todo.slice(n)); }
     cache.set(cell, make(c, cell)!);
   }
   // Край у нового соседа — это до сотни клеток: кладём их заплатками, по нескольку за кадр. Раньше больше 16 клеток значило «отправить весь кусок заново», до 4 МБ вместо сотен КБ
