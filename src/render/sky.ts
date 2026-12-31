@@ -11,7 +11,7 @@ import { levels } from '../client/weather.ts';
 import { world } from '../editor/edit.ts';
 import { cam, frameHooks, gfx, grid, scene, shadowFloor, dist } from './scene.ts';
 import { flashing } from './lightning.ts';
-import { lit, mood } from './lit.ts';
+import { early, lit, mood } from './lit.ts';
 
 /** фон сцены: в редакторе — ровный, в прогулке — цвет дымки у горизонта. Его же гасит «Тьма» (client/darkness.ts) */
 export const backdrop = (scene.background as THREE.Color).clone(); const plain = backdrop.clone();
@@ -93,6 +93,8 @@ function tint(now: number) {
   const p = cam.position, i = BIOMES.get(world.biomeAt(Math.floor(p.x + .5), Math.max(0, Math.floor(p.y + .5)), Math.floor(p.z + .5)).replace('minecraft:', '')), S = i?.sky != null ? split(i.sky) : skyColor(i?.t ?? .8), F = split(i?.fog ?? FOG_COLOR), k = biome.at ? Math.min(1, (now - biome.at) / 1000) : 1;
   biome.at = now; for (let j = 0; j < 3; j++) { biome.sky[j] += (S[j] - biome.sky[j]) * k; biome.fog[j] += (F[j] - biome.fog[j]) * k; }
 }
+// Небо стоит вокруг камеры — ставим его, когда камера уже на месте этого кадра. Раньше ставили до её шага: в полёте Луна отставала на кадр, а кадры разной длины — и она дрожала (заметил пользователь 2026-12-31)
+early.push(() => { root.position.copy(cam.position); });
 let shown = false, wet = 0, storm = 0; const fwd = new THREE.Vector3(), D = Math.PI / 180;
 frameHooks.push(Object.assign(now => {
   if (!me.w) { if (shown) { shown = root.visible = clouds.visible = false; grid.visible = true; backdrop.copy(plain); (scene.background as THREE.Color).copy(plain); scene.fog?.color.copy(plain); biome.at = 0; Object.assign(mood, { sky: [1, 1, 1], k: 1, sun: 1 }); (shadowFloor.material as THREE.Material).opacity = .35; } return false; }
@@ -106,7 +108,7 @@ frameHooks.push(Object.assign(now => {
   const deep = tone.water; if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
   backdrop.setRGB(F[0], F[1], F[2], THREE.SRGBColorSpace); (scene.background as THREE.Color).copy(backdrop); scene.fog?.color.copy(backdrop);
   dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
-  root.position.copy(p); const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }
+  const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }
   sun.o.rotation.x = stars.rotation.x = l.sun * D; moon.o.rotation.x = l.moon * D; sun.u.a.value = moon.u.a.value = (1 - wet) * dim; sun.o.visible = moon.o.visible = wet < 1; sun.u.map.value = pic('environment/celestial/sun'); moon.u.map.value = pic('environment/celestial/moon/' + PHASES[moonPhase(t)]);
   starU.a.value = l.stars * dim; stars.visible = starU.a.value > 0;
   clouds.visible = !!map && gfx.clouds !== false && !deep; if (deep) sun.o.visible = moon.o.visible = stars.visible = sunset.visible = false;

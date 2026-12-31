@@ -16,7 +16,8 @@ import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { laden, lay, lift, type Bits, type Slot } from './ground.ts';
-import { built1, compose, seenNow, fade, patched1, gone1, partOf, raw, reorder, room, unseen, owing } from './cull.ts';
+import { samples } from './warm.ts';
+import { built1, compose, seenNow, fade, patched1, gone1, partOf, raw, reorder, room, showing, unseen, owing } from './cull.ts';
 import { lushMat } from './lush.ts';
 import * as jobs from './meshJobs.ts';
 import { U0, U1, fix, mesher, type Env, type G, type Info, type Slab, type Stamp, LINE } from './mesh.ts';
@@ -47,8 +48,22 @@ const pendingY = new Map<number, Set<number> | null>();
 /** правки там, где игроку не видно (в новом мире в глубине долго текут родники — земля пересобиралась по нескольку раз за кадр, нашёл замер 2026-12-25): клетки ждут, пока не покажутся */
 const asleep = new Map<number, Set<number>>(); let later: ReturnType<typeof setTimeout> | 0 = 0;
 const cellDist = (k: number, q: number) => { const [x, z] = ckXZ(k), p = cam.position; return Math.hypot(x * CH + (q & 3) * 16 + 8 - p.x, Math.floor(q / 16) * SLAB + 4 - p.y, z * CH + (q >> 2 & 3) * 16 + 8 - p.z) - 13; };
+/** ГЛУБИНА — ПОТОМ. Три четверти клеток куска лежат глубже 24 блоков под землёй, и в полёте их никто не видит, а грани собирались для всех: больше половины работы потоков земли, пока игрок летит над новым (Redmi: 57 FPS над готовой землёй, 31 над новой; отчёт 2026-12-31).
+ *  Теперь у глубоких сразу узнаём только, сквозь что в них видно (seeOf), и они спят в asleep, пока не покажутся или игрок не подойдёт. С тенями — как раньше: спрятанное тоже бросает тень */
+function deepOf(k: number, cells: number[]): Set<number> | null {
+  if (sun.castShadow) return null; const [x, z] = ckXZ(k), low: number[] = []; for (let q = 0; q < 16; q++) { let t = Infinity; for (const i of [1, 6, 10, 14]) for (const j of [1, 6, 10, 14]) t = Math.min(t, world.top(x * CH + (q & 3) * 16 + i, z * CH + (q >> 2) * 16 + j)); low.push(t - 16); }
+  const out = cells.filter(q => Math.floor(q / 16) * SLAB + SLAB <= low[q & 15] && cellDist(k, q) > AWAKE); return out.length ? new Set(out) : null;
+}
+/** ближе — собираем, даже если не видно: за углом пещеры стена уже готова */ const AWAKE = 28;
 /** что видно, стало другим (cull.ts) — разбудить показавшиеся клетки */
-export function wakeCells() { let any = false; for (const [k, z] of asleep) { const ys = new Set([...z].filter(q => !unseen(k, [q]))); if (!ys.size) continue; for (const q of ys) z.delete(q); const rest = new Set(z); asleep.delete(k); addPending(k, ys); if (rest.size) asleep.set(k, rest); any = true; } if (any) dirty(); }
+export function wakeCells() { let any = false; for (const [k, z] of asleep) { const ys = showing(k, z, q => cellDist(k, q) <= AWAKE, true); if (!ys) continue; for (const q of ys) z.delete(q); const rest = new Set(z); asleep.delete(k); addPending(k, ys); if (rest.size) asleep.set(k, rest); any = true; } if (any) dirty(); }
+/** игрок под землёй, потоки свободны — собрать и дальние стены: за углом они откроются все разом, а вход в пещеру без стен — это дыра в небо */
+function burrow() {
+  if (!world.endless || !asleep.size || bench.hold || !jobs.idle() || undone()) return; const p = cam.position; if (world.top(Math.round(p.x), Math.round(p.z)) < p.y + 8) return;
+  let best = -1, d = 100; for (const [k, z] of asleep) if (slabCache.has(k) && chunkDist(k) < d) for (const q of z) { const c = cellDist(k, q); if (c < d) { d = c; best = k; } } if (best < 0) return;
+  const z = asleep.get(best)!, ys = new Set([...z].filter(q => cellDist(best, q) < 100).sort((a, b) => cellDist(best, a) - cellDist(best, b)).slice(0, 48)), rest = new Set([...z].filter(q => !ys.has(q))); asleep.delete(best); addPending(best, ys); if (rest.size) asleep.set(best, rest); dirty();
+}
+setInterval(burrow, 150);
 const addPending = (k: number, ys: Set<number> | null | undefined) => { jobs.cancel(k, false, ys); if (!ys) asleep.delete(k); pending.add(k); const o = pendingY.get(k); if (o === null) return; if (!ys) { pendingY.set(k, null); return; } if (!o) pendingY.set(k, new Set(ys)); else for (const y of ys) o.add(y); };
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
 const SRGB = Uint8Array.from({ length: 65536 }, (_, i) => { const v = i / 65535; return Math.round((v < .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055) * 255); }), srgb = (v: number) => SRGB[Math.round(Math.min(1, Math.max(0, v)) * 65535)]; // тон хранится байтом, как в игре
@@ -107,7 +122,7 @@ const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cel
 jobs.onDone((k, cells, left, stale) => { if (k >= 0) { if (cells) {
   // кусок ещё ни разу не показан — показываем как есть, а клетки, что успели измениться, пересоберём следом. Раньше ответ ждал тишины, а в свежей земле её нет: трава под постройкой, листва, лава — дыра стояла минутами (нашёл пятый, 2026-12-26)
   if (chunkMeshes.has(k) || cells.size < 17) for (const q of stale) cells.delete(q); else { show.add(k); if (stale.length) addPending(k, new Set(stale)); }
-  let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); const j = joined.get(k); if (!j || j.redo || cells.size * 2 > j.keys.length) { if (j) j.redo = true; made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
+  let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); let z = asleep.get(k); for (const [q, s] of cells) { c.set(q, s); if (s.deep) { if (!z) asleep.set(k, z = new Set()); z.add(q); } else z?.delete(q); } const j = joined.get(k); if (!j || j.redo || cells.size * 2 > j.keys.length) { if (j) j.redo = true; made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 // спрашивают на каждый ждущий кусок в каждом кадре, а меняется он, только когда появился или исчез слой: список — из памяти, пока высоты те же
 /** на этот кадр хватит: видеокарте уже много, или ждёт то, что открылось взгляду, — оно важнее новой земли */ const full = () => laden() || owing();
@@ -121,7 +136,7 @@ function toWorker(k: number, ys: Set<number> | null | undefined, /** не все
   const all = [...cellsOf(c)]; if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return !alone && close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)); if (!need.length || !alone && need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE)) || 'busy';
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), !ys || !cache ? deepOf(k, need) : null) || 'busy';
 }
 /** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
@@ -167,7 +182,7 @@ export function rebuild() {
   if (st.allDirty) { bcol.clear(); flats.clear(); for (const c of world.chunks.keys()) addPending(c, null); for (const c of chunkMeshes.keys()) addPending(c, null); st.allDirty = false; }
   if (world.endless) { handFirst(); rims(); for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
       if (!chunkMeshes.has(c)) { for (const q of ys) slabCache.get(c)?.delete(q); jobs.cancel(c, false, ys); world.touched.delete(c); world.touchedY.delete(c); continue; } // за дальностью: соберётся, когда подойдёшь (lod)
-      let far = false; for (const q of ys) { const no = unseen(c, [q]); if (!no && cellDist(c, q) < 48) continue; ys.delete(q); far ||= !no; const h = asleep.get(c); if (h) h.add(q); else asleep.set(c, new Set([q])); }
+      let far = false; for (const q of ys) { const no = unseen(c, [q]); if (!no && cellDist(c, q) < 48) { asleep.get(c)?.delete(q); continue; } ys.delete(q); far ||= !no; const h = asleep.get(c); /* спит */ if (h) h.add(q); else asleep.set(c, new Set([q])); }
       if (far && !later) later = setTimeout(() => { later = 0; wakeCells(); }, 250); // видно, но далеко (течёт вода) — не чаще 4 раз в секунду
       if (!ys.size) { world.touched.delete(c); world.touchedY.delete(c); } }
     if (!world.touched.size && !undone()) { if (world.unsaved.size) saveWorld(); return; } }
@@ -206,11 +221,12 @@ const WARM = ['water', 'lava', 'bubble_column', 'fire', 'soul_fire', 'cobbleston
 export async function warmUp() {
   await Promise.all(WARM.map(n => mc.warm(n)));
   const arrM = new Set<THREE.Material>(), partM = new Map<THREE.Material, any>();
-  for (const [s, t] of mc.READY as Map<string, any>) { for (const q of t?.quads || []) if (q.mat?.map) { try { arrM.add(info(q.mat).mat); if (!t.boxes?.length) arrM.add(info(q.mat, false, true).mat); if (/_leaves/.test(s)) { arrM.add(info(q.mat, true).mat); arrM.add(info(lushMat(q.mat)).mat); } } catch {} } for (const p of t?.parts || []) if (p.mat && !partM.has(p.mat)) partM.set(p.mat, p.geo); }
+  for (const [s, t] of mc.READY as Map<string, any>) { for (const q of t?.quads || []) if (q.mat?.map) { try { arrM.add(info(q.mat).mat); if (!t.boxes?.length) arrM.add(info(q.mat, false, true).mat); if (/_leaves/.test(s)) { arrM.add(info(q.mat, true).mat); arrM.add(info(lushMat(q.mat)).mat); } } catch {} } if (t && bakes(t)) try { for (const m of stampOf(t, s.split('[')[0]).mats) arrM.add(m.mat); } catch {} /* трава, цветы, факелы — свои материалы, часто двусторонние */ for (const p of t?.parts || []) if (p.mat && !partM.has(p.mat)) partM.set(p.mat, p.geo); }
   const g = new THREE.Group(), tri = new THREE.BufferGeometry(); tri.boundingSphere = new THREE.Sphere();
   packed(tri, new Uint16Array(12), new Uint16Array(6), new Uint8Array(12), new Int8Array(12)); tri.setIndex([0, 1, 2]);
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
+  for (const o of samples()) g.add(o); // мобы и вещи
   scene.add(g);
   const glows = look.src; try { flushArr(renderer); shining(!glows); renderer.compile(scene, cam); shining(glows); renderer.compile(scene, cam); // земля — двумя шейдерами: взял в руку факел — второй уже готов
     // не compileAsync: он ждёт материалы, и если какой-то за это время убрали — падает и не отвечает никогда (вход стоял все 20 с запаса)

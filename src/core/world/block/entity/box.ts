@@ -21,7 +21,7 @@ export type Part = { x: number, y: number, z: number, k: string, size: number, b
 /** used — компостер: одно окно-контейнер принимает или отдаёт один предмет (InputContainer/OutputContainer.changed) */
 export type Cont = { parts: Part[], size: number, used?: boolean };
 /** та, что тикает: перезарядка, в каком тике тикала, своё у вида */
-export type Entry = { box: Box, cool: number, ticked: number, own: any };
+export type Entry = { box: Box, cool: number, ticked: number, own: any, /** клетка */ x: number, y: number, z: number, /** каким был блок в прошлый тик и что из этого следует (null — уже не тикает): строка та же — не разбираем заново */ s?: string | null, p?: Part | null };
 type R = BlockEntities;
 export type Box = {
   // ─── тик ───
