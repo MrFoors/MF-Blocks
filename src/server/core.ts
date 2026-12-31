@@ -96,6 +96,7 @@ import { MOST, Raids } from '../core/entity/raid.ts';
 import { Bells } from '../core/world/block/entity/bell.ts';
 import { mindOf } from '../core/entity/ai/mind.ts';
 import { atPlayer, calm as forgive, isAngry } from '../core/entity/ai/anger.ts';
+import { inChunk, scanChunk } from '../core/world/chunkFast.ts';
 import { Growth, earthy, sortOf, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { calm, choose, heading, reset, skyOf, turn, type Skies } from '../core/world/skies.ts';
@@ -1299,7 +1300,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   /** кусок появился или пропал: кому вокруг проснуться, кому уснуть */
   private border(k: number) { for (const q of this.around(k)) { const live = this.world.chunks.has(q) && this.around(q).every(n => this.world.chunks.has(n)); if (live && !this.awake.has(q)) this.rouse(q); else if (!live) this.lull(q); } this.wake(); }
   private lull(k: number) {
-    const [cx, cz] = ckXZ(k), mine = (key: string) => { const i = key.indexOf(','); return +key.slice(0, i) >> 6 === cx && +key.slice(key.lastIndexOf(',') + 1) >> 6 === cz; }, was = this.naps.get(k), red = this.red.cut(mine), ticks = this.level.cutTicks(cx, cz); // и то, что соседи успели запланировать в спящем
+    const [cx, cz] = ckXZ(k), mine = (key: string) => inChunk(key, cx, cz), was = this.naps.get(k), red = this.red.cut(mine), ticks = this.level.cutTicks(cx, cz); // и то, что соседи успели запланировать в спящем
     if (this.awake.delete(k)) { this.naps.set(k, { red, ticks, hop: this.hop.cut(mine) }); this.fluids.forget(mine); this.grow.forget(mine); for (const e of this.sim.filter(e => !e.removed && chunkOf(e) === k)) this.rest(e); }
     else { // спящему куску успели что-то запланировать соседи: добавить к его делам (новому — к первым)
       if (!Object.values(red).some(l => l.length) && !ticks.some(l => l.length)) return; const n = was ?? this.early.get(k) ?? {}; if (!was) this.early.set(k, n);
@@ -1317,9 +1318,10 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   private rouse(k: number) {
     this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, first = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
     if (!n) this.herds.push(k); // впервые — со стадами
-    const kinds = this.kinds(), lava: string[] = [], grow: number[] = [], hk: [string, string][] = [];
-    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]] & 7; if (!f) continue; const x = c.x * 64 + (i & 63), z = c.z * 64 + (i >> 6); if (f & 1) lava.push(K(x, y, z)); if (f & 2) grow.push(x, y, z); if (f & 4) hk.push([K(x, y, z), this.world.pal[l[i]]!]); }
-    this.fluids.seed(lava); this.grow.seed(grow);
+    const kinds = this.kinds(), lava: string[] = [], hk: [string, string][] = [], fast = scanChunk(this.world.store, c, kinds, id => sortOf(this.world.pal[id] || undefined), this.sortN); let grow: number[] = [], near = 2000;
+    if (fast) { const { lava: a, self: b } = fast; ({ grow, near } = fast); for (let i = 0; i < a.length; i += 3) lava.push(K(a[i], a[i + 1], a[i + 2])); for (let i = 0; i < b.length; i += 3) hk.push([K(b[i], b[i + 1], b[i + 2]), this.world.at(b[i], b[i + 1], b[i + 2])!]); } // перебор полумиллиона клеток — модулю (world/chunk.rs)
+    else for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]] & 7; if (!f) continue; const x = c.x * 64 + (i & 63), z = c.z * 64 + (i >> 6); if (f & 1) lava.push(K(x, y, z)); if (f & 2) grow.push(x, y, z); if (f & 4) hk.push([K(x, y, z), this.world.pal[l[i]]!]); }
+    this.fluids.seed(lava); this.grow.seed(grow, near);
     if (n?.hop) this.hop.paste(n.hop); for (const [key, s] of hk.sort((p, q) => { const a = P3(p[0]), b = P3(q[0]); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; })) if (!this.hop.has(key)) this.hop.sync(key, s);
     for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of first?.flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1 + (x >> 4 & 3) + (z >> 4 & 3) * 4); } /* вода новой земли — по чанку 16×16 за тик: в игре они тоже становятся живыми по одному (LevelChunk.postProcessGeneration), а у нас в куске их шестнадцать, и все родники текли в один тик */ settle(this.mobs, this.carts, first?.mobs ?? []); }
     const mine = this.waiting.filter(e => chunkOf(e) === k); if (mine.length) { this.waiting = this.waiting.filter(e => chunkOf(e) !== k); this.restoreEnts(mine); }
