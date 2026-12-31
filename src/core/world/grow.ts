@@ -85,7 +85,7 @@ export class Growth {
   /** клетки поменялись: тем, кому нужны тики, — в список */
   touch(keys: Iterable<string>) { let n = 0; for (const k of keys) { const [x, y, z] = P(k); if (ticks(this.get(x, y, z))) this.list.add(k); this.earth(x, y, z); this.earth(x, y - 1, z); if (n++ < 2000) this.around(x, y, z); } } // ponytail: огромная правка — соседнюю землю не ищем, зарастёт после следующей правки рядом
   /** то же для проснувшегося куска: клетки подряд x, y, z — без строк (в куске их десятки тысяч, а в списки попадает малая часть) */
-  seed(c: number[]) { const f = this.sort; for (let i = 0; i < c.length; i += 3) { const x = c[i], y = c[i + 1], z = c[i + 2], a = f ? f(x, y, z) : 255; if (f ? a & 1 : ticks(this.get(x, y, z))) this.list.add(K(x, y, z)); if (!f || this.apt(a, f(x, y + 1, z))) this.earth(x, y, z); if (!f || this.apt(f(x, y - 1, z), a)) this.earth(x, y - 1, z); if (i < 6000 && (!f || a & 8)) this.around(x, y, z); } }
+  seed(c: number[], /** у скольких первых смотреть и землю вокруг */ near = 2000) { const f = this.sort; for (let i = 0; i < c.length; i += 3) { const x = c[i], y = c[i + 1], z = c[i + 2], a = f ? f(x, y, z) : 255; if (f ? a & 1 : ticks(this.get(x, y, z))) this.list.add(K(x, y, z)); if (!f || this.apt(a, f(x, y + 1, z))) this.earth(x, y, z); if (!f || this.apt(f(x, y - 1, z), a)) this.earth(x, y - 1, z); if (i < near * 3 && (!f || a & 8)) this.around(x, y, z); } }
   /** чем занят блок в клетке, по номеру состояния (sortOf) — даёт ядро: проснувшемуся куску надо спросить десятки тысяч клеток, почти все — земля под землёй */ sort?: (x: number, y: number, z: number) => number;
   /** то же, что проверка в earth: клетке s под over есть чему меняться. Нилий — через earth */
   private apt(s: number, over: number) { return !!(s & 2) && (!!(s & 64) || !!(s & 4) === (!!(over & 16) && (!(s & 4) || !(over & 32)))); }
@@ -107,7 +107,7 @@ export class Growth {
     }
   }
   /** кусок засыпает: его растения и землю больше не трогать */
-  forget(mine: (k: string) => boolean) { for (const k of this.list) if (mine(k)) this.list.delete(k); this.soil = this.soil.filter(k => !mine(k)); this.inSoil = new Set(this.soil); }
+  forget(mine: (k: string) => boolean) { for (const k of this.list) if (mine(k)) this.list.delete(k); this.soil = this.soil.filter(k => !mine(k) || !this.inSoil.delete(k)); }
   clear() { this.soil = []; this.inSoil.clear(); this.list.clear(); this.changed.clear(); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }

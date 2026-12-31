@@ -1,6 +1,7 @@
 // Мир блоков: куски 64×64 (по x,z), в куске — слои по высоте, слой — Uint16Array(64×64) номеров из палитры.
 // Миллионы блоков (мир, заполненный внутри) — это несколько МБ, а не сотни МБ строк в Map.
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
+import { chunkMod, tally } from './chunkFast.ts';
 import { Store } from './store.ts';
 import { spot } from './mend.ts';
 import { softly } from './soft.ts';
@@ -32,7 +33,7 @@ export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean
 export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][], /** нижний и верхний слой, если не 0…1023 */ h?: [number, number] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
-  /** слои — в памяти, которую видят модули на Rust (мир ядра) */ store: Store | null = null; keep() { let s: Store; try { s = this.store = new Store(() => this.chunks.values()); } catch { return this; } /* устройство не дало памяти — обычные массивы, и модули не берутся */ this.revs = s.revs; s.moved.push(() => { this.revs = s.revs; }); return this; }
+  /** слои — в памяти, которую видят модули на Rust (мир ядра) */ store: Store | null = null; keep(/** сколько памяти сразу, МБ */ mb?: number) { let s: Store; try { s = this.store = new Store(() => this.chunks.values(), mb); } catch { return this; } /* устройство не дало памяти — обычные массивы, и модули не берутся */ this.revs = s.revs; s.moved.push(() => { this.revs = s.revs; }); return this; }
   private born(c: Chunk) { if (this.store) { c.st = this.store; this.store.add(c); } return c; }
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
@@ -187,7 +188,12 @@ export class World {
   }
   private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
     const { cnt } = this, num = new Int32Array(m.length), k = ck(cx, cz), st = this.store, buf = st ? (st.ready(ls.length + 300), null!) : roomFor(ls.length * CH * CH), first = !this.chunks.has(k); let c: Chunk | undefined, at = 0;
-    for (const [y, r] of ls) {
+    const M = m.length <= 65536 && !ls.some(([, r]) => r.length > 8192) ? chunkMod(st) : null; if (M) { M.map.set(m); M.blank(m.length); if (this.rtCols) for (let q = 0; q < m.length; q++) M.rt[q] = this.rt(m[q]); else M.rt.fill(0, 0, m.length); } // слои раскладывает модуль (chunk.rs)
+    if (M) for (const [y, r] of ls) {
+      const l = st!.take(); M.runs.set(r); const n = M.decode(r.length, l.byteOffset); if (!n) { st!.back(l); continue; }
+      if (!c && !(c = this.chunks.get(k))) this.chunks.set(k, c = this.born(blank(cx, cz)));
+      lay(c, y, l); c.ln.set(y, n); this.size += n; if (this.rtCols) for (let q = 0; q < 16; q++) if (M.cols[q]) this.rtAdd(cx * CH + (q & 3) * 16, y, cz * CH + (q >> 2) * 16, M.cols[q]);
+    } else for (const [y, r] of ls) {
       const l = st ? st.take() : buf.subarray(at, at + CH * CH); let i = 0, n = 0;
       for (let j = 0; j < r.length; j += 2) {
         const q = r[j + 1], v = m[q], len = r[j];
@@ -198,7 +204,7 @@ export class World {
       if (!c && !(c = this.chunks.get(k))) this.chunks.set(k, c = this.born(blank(cx, cz)));
       lay(c, y, l); c.ln.set(y, n); this.size += n;
     }
-    for (let i = 0; i < num.length; i++) if (num[i]) cnt[m[i]] += num[i];
+    if (M) num.set(M.num.subarray(0, m.length)); for (let i = 0; i < num.length; i++) if (num[i]) cnt[m[i]] += num[i];
     if (!c) { if (!st) SPARE.push(buf); return; } this.touch(k); if (first) { c.sum = { n: c.n, ids: m, num }; if (!st) c.buf = buf; }
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
@@ -207,7 +213,7 @@ export class World {
   putChunk(pal: string[], c: Dump['c'][number], area?: Area) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); if (area) { this.areas.set(k, area); this.bioVer++; } this.decode(pal.map(s => this.id(s)), c); this.around(k); if (this.endless) this.came.add(k); this.ver++; this.bulk++; }
   dropChunk(k: number) {
     const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
-    const { cnt } = this, { sum } = c; if (sum && sum.n === c.n) for (let i = 0; i < sum.ids.length; i++) { cnt[sum.ids[i]] -= sum.num[i]; this.size -= sum.num[i]; } else for (const l of c.layers.values()) for (let i = 0; i < l.length;) { const v = l[i], from = i; while (++i < l.length && l[i] === v); if (v) { cnt[v] -= i - from; this.size -= i - from; } } // подряд чаще всего одно и то же
+    const { cnt } = this, { sum } = c; if (sum && sum.n === c.n) for (let i = 0; i < sum.ids.length; i++) { cnt[sum.ids[i]] -= sum.num[i]; this.size -= sum.num[i]; } else { const N = tally(this.store, c, this.pal.length); if (N) { for (let v = 1; v < this.pal.length; v++) if (N[v]) { cnt[v] -= N[v]; this.size -= N[v]; } } else for (const l of c.layers.values()) for (let i = 0; i < l.length;) { const v = l[i], from = i; while (++i < l.length && l[i] === v); if (v) { cnt[v] -= i - from; this.size -= i - from; } } } // подряд чаще всего одно и то же
     if (this.rtCols) for (let q = 0; q < 16; q++) this.rtCols.delete(this.col(c.x * CH + (q & 3) * 16, c.z * CH + (q >> 2) * 16)); // столбцы 16×16 — целиком этого куска
     if (c.buf && SPARE.length < 8) SPARE.push(c.buf); this.store?.drop(c); this.chunks.delete(k); this.hot = null; this.close.fill(null); this.areas.delete(k); this.around(k); this.ver++; this.bulk++;
   }
