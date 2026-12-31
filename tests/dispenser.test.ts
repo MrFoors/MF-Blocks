@@ -44,5 +44,5 @@ test('прыжок на грядку: с двух блоков — всегда,
 });
 test('печь от взрыва отдаёт и вещи, и опыт', () => {
   const { c } = make('stone', { '4,1,4': 'minecraft:furnace[facing=north,lit=false]' }); c.bes.set('4,1,4', { Items: [{ Slot: 2, id: 'minecraft:iron_ingot', count: 40 }], RecipesUsed: { 'minecraft:iron_ingot_from_smelting_raw_iron': 40 } } as any);
-  (c as any).empty(4, 1, 4, c.world.at(4, 1, 4)); const l = c.sim.filter(e => e.kind === 'item') as any[]; assert.equal(l.reduce((n, e) => n + e.item.count, 0), 40); assert.ok(l.length > 1 && l.every(e => e.item.count <= 30)); assert.ok(!c.bes.get('4,1,4'));
+  (c as any).empty(4, 1, 4, c.world.at(4, 1, 4)); c.stop(); const l = c.sim.filter(e => e.kind === 'item') as any[]; assert.equal(l.reduce((n, e) => n + e.item.count, 0), 40); assert.ok(l.length > 1 && l.every(e => e.item.count <= 30)); assert.ok(!c.bes.get('4,1,4'));
 });
