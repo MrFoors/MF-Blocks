@@ -33,7 +33,7 @@ $('soloB').onclick = () => { menu.hidden = true; toTitle(); };
 
 // ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
 /** место игрока; умер — в следующий раз начнёт с середины мира */
-const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); };
+const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([...w.over ? [w.over.x, w.over.y, w.over.z] : [w.x, w.y, w.z], w.yaw, w.pitch, w.flying])); };
 /** где появляешься и возрождаешься: чанк — от генерации, место — первое сухое вокруг, как в игре (спираль по чанкам, верх столбика — не вода); запоминается один раз */
 function land(): number[] | undefined {
   if (!world.endless) return; const p = spawnAt(); if (p.length > 2) return [p[0], p[2], p[1]]; let [x, z] = p, a = 0, b = 0, da = 0, db = -1;
