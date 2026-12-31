@@ -27,9 +27,10 @@ needles.now = n => {
   if (!live || !NEEDLE.test(n) || !me.w) return undefined; if (n === 'clock') return model(n, frameOf(day.turn, 64));
   const kind = n.startsWith('rec') ? 'recovery_compass' : 'compass', to = aim(n), dx = to && to[0] - me.w.x, dz = to && to[1] - me.w.z; return model(kind, frameOf(to && dx! ** 2 + dz! ** 2 > 1e-5 ? bearing(dx!, dz!) + sway[n.includes('#@') ? 'stone' : kind].turn : lost.turn, 32));
 };
+/** сколько иконок было в прошлый раз */ let shown = 0;
 /** все видимые иконки — на нужный кадр */
 function show() {
-  for (const im of document.querySelectorAll<HTMLImageElement>(IMGS)) { const n = im.dataset.n!, m = needles.now(n), f = m ?? ''; if ((im.dataset.f ?? '') === f) continue; im.dataset.f = f; icon(m ? n.split('#')[0] + '>' + m : n).then((u: string) => { if (u && im.dataset.n === n && im.dataset.f === f) im.src = u; }); }
+  shown = 0;  for (const im of document.querySelectorAll<HTMLImageElement>(IMGS)) { shown++; const n = im.dataset.n!, m = needles.now(n), f = m ?? ''; if ((im.dataset.f ?? '') === f) continue; im.dataset.f = f; icon(m ? n.split('#')[0] + '>' + m : n).then((u: string) => { if (u && im.dataset.n === n && im.dataset.f === f) im.src = u; }); }
 }
 /** магнетита на месте нет — привязка теряет цель (LodestoneTracker.tick) */
 function check() {
@@ -44,7 +45,7 @@ export const compass: Item = {
   },
   once: true,
   tick: () => {
-    const w = me.w!; live = true; for (const k in sway) sway[k as 'stone'].tick(facing(w.yaw)); lost.tick(Math.random()); day.tick(sunAngle(dayTime()) / 360); show(); if (++n % 20 === 0) check();
+    const w = me.w!; live = true; for (const k in sway) sway[k as 'stone'].tick(facing(w.yaw)); lost.tick(Math.random()); day.tick(sunAngle(dayTime()) / 360); n++; if (shown || n % 5 === 0) show(); if (n % 20 === 0) check(); // нет на экране ни компаса, ни часов — ищем их раз в четверть секунды, а не каждый тик
     if (w.life?.dead) { if (!buried) store.set('mfb-death', JSON.stringify([w.x, w.y, w.z].map(Math.round))); buried = true; } else buried = false;
   },
   leave: () => { live = false; show(); },

@@ -49,8 +49,8 @@ export function shows(m: THREE.Mesh, on: Uint8Array | null) { if (!on || sunOn()
 /** кусок склеивают: какие клетки видны сейчас. Нового в карте ещё нет — ставим его туда и смотрим; null — не узнать (карту пора строить заново) */
 export function seenNow(k: number, x: number, z: number, cells: number[]): ((cell: number) => boolean) | null {
   const v = views.get(k); if (blind || cullOff.on || sunOn()) return null;
-  if (!v || v.raw) { if (!a || x * 4 <= a[0] || x * 4 + 3 >= b[0] || z * 4 <= a[2] || z * 4 + 3 >= b[2]) return null; const X = x * 4, Z = z * 4; for (const c of cells) { const y = Math.floor(c / 16); if (y <= a[1] || y >= b[1]) return null; } column(x, z, cells, slabCache.get(k), true);
-    const p = cam.position; sight.look(Math.floor(p.x + .5) >> 4, Math.floor(Math.floor(p.y + .5) / SLAB), Math.floor(p.z + .5) >> 4); const l = new Set(cells.filter(c => sight.sees(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3)))); return c => l.has(c); }
+  if (!v || v.raw) { if (!a || x * 4 <= a[0] || x * 4 + 3 >= b[0] || z * 4 <= a[2] || z * 4 + 3 >= b[2]) return null; const X = x * 4, Z = z * 4; for (const c of cells) { const y = Math.floor(c / 16); if (y <= a[1] || y >= b[1]) return null; }
+    /* по прежнему обходу: на месте куска было пусто до земли соседей (hollow), и видным выйдет всё, что выше неё. Это лишь порядок — что видеокарте первым; точно скажет ближайший cull. Раньше ради этого обходили весь мир — ещё раз на каждый новый кусок, почти половина всех обходов в полёте */ const l = new Set(cells.filter(c => sight.sees(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3)))); return c => l.has(c); }
   if (!v.on) return () => true; const s = new Set<number>(), all = new Set(v.cells); v.cells.forEach((c, i) => { if (v.on![i]) s.add(c); }); return c => s.has(c) || !all.has(c); }
 // ОТКРЫЛОСЬ СРАЗУ МНОГО. Вылетел из-за холма или к каньону — всё, что было спрятано, уходило видеокарте в одном кадре: до 7 МБ при пределе 0,4 (замер 2026-12-29), и через кадр-два телефон замирал на 100 мс.
 // Теперь спрятанное у поверхности уходит заранее, по детали за кадр, пока видеокарта свободна; а если открылось раньше — ближнее сразу, дальнее в следующих кадрах, от ближних к дальним. Пещеры внизу по-прежнему не отправляем
@@ -86,7 +86,7 @@ function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
   m.onBeforeShadow = () => { m.count = k; }; m.onAfterShadow = () => { m.count = seen; };
 }
 
-type View = { x: number, z: number, cells: number[], again: boolean, /** в кадре: 0 — нет, 1 — весь, 2 — краем, тогда part — какие клетки */ vis: number, part: Uint8Array | null, /** сетки ещё не разложены */ raw: boolean, on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null };
+type View = { x: number, z: number, cells: number[], again: boolean, /** в кадре: 0 — нет, 1 — весь, 2 — краем, тогда part — какие клетки */ vis: number, part: Uint8Array | null, /** сетки ещё не разложены */ raw: boolean, on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null, /** весь кусок дальше последних растений */ past?: boolean };
 const views = new Map<number, View>(), fresh = new Set<number>(), later = new Map<number, Uint8Array>(), must = new Map<number, { on: Uint8Array, box: THREE.Box3 }>(), sight = new Sight();
 let a: number[] | null = null, b: number[] = [], key = '', hurry = false, lastLook = 0; // a, b — границы сетки клеток
 /** кусок собран: что видно — смотрим сразу, до этого его сетки не разложены (raw) */
@@ -133,11 +133,11 @@ function thin(p: THREE.Vector3, all: boolean, whole: boolean) {
   const x = Math.round(p.x / 4) * 4, y = Math.round(p.y / 4) * 4, z = Math.round(p.z / 4) * 4, k = all ? 'all' : `${x},${y},${z}`, end = whole ? Infinity : performance.now() + 2, bush = gfx.leaves === 'pack' ? TWIG : LUSH;
   if (k !== thinKey) { thinKey = k; for (const c of views.keys()) thins.add(c); }
   /** от камеры до клетки по оси: номер клетки, её размер */ const gap = (c: number, s: number, at: number) => Math.max(0, c * s - .5 - at, at - c * s + .5 - s);
-  for (const c of thins) { thins.delete(c); const v = views.get(c), l = chunkMeshes.get(c); if (!v || !l?.some(m => m.userData.deco || m.userData.twig)) continue;
+  for (const c of thins) { thins.delete(c); const v = views.get(c), l = chunkMeshes.get(c); if (!v) continue; const past = !all && v.past && v.cut && v.bald && Math.hypot(gap(v.x, 64, x), gap(v.z, 64, z)) - 7.5 >= FAR; if (past || !l?.some(m => m.userData.deco || m.userData.twig)) continue; // весь кусок и был, и остался за краем растений
     const n = v.cells.length; if (cutS.length < n) { cutS = new Uint8Array(n * 2); baldS = new Uint8Array(n * 2); } const cut = cutS, bald = baldS; let deco = !v.cut, moult = !v.bald; const h = [0, 1, 2, 3].map(i => gap(v.x * 4 + i, 16, x) ** 2), w = [0, 1, 2, 3].map(i => gap(v.z * 4 + i, 16, z) ** 2);
     for (let i = 0; i < n; i++) { const q = v.cells[i], up = gap(Math.floor(q / 16), SLAB, y), r = Math.max(0, Math.sqrt(h[q & 3] + up * up + w[q >> 2 & 3]) - 7.5), d = all ? 0 : r;
       bald[i] = r >= bush ? 1 : 0; cut[i] = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.bald && v.bald[i] !== bald[i]) moult = true; if (v.cut && v.cut[i] !== cut[i]) deco = true; }
-    if (deco) v.cut = cut.slice(0, n); if (moult) v.bald = bald.slice(0, n); if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
+    v.past = !all && Math.hypot(gap(v.x, 64, x), gap(v.z, 64, z)) - 7.5 >= FAR; if (deco) v.cut = cut.slice(0, n); if (moult) v.bald = bald.slice(0, n); if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
     if (performance.now() > end) break; }
   for (const [m, c] of thinM) { thinM.delete(m); const v = views.get(c); if (!v || !chunkMeshes.get(c)?.includes(m)) continue; /* кусок собран заново */ m.userData.part.cut = m.userData.deco ? v.cut : v.bald; if (!m.userData.raw) order(m, v.on); if (performance.now() > end || laden()) break; }
 }
@@ -172,8 +172,8 @@ export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 let blind = true; // что видно — неизвестно: рисуем всё
 /** ни одной из этих клеток куска не видно */
 export function unseen(k: number, cells: Iterable<number>) { if (blind || cullOff.on) return false; const [x, z] = ckXZ(k); for (const q of cells) { const c = [x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)]; if (sight.seesBox(c, c)) return false; } return true; }
-/** какие из этих клеток куска видны или нужны и так (keep); нет таких или куска на карте ещё нет — null */
-export function showing(k: number, cells: Iterable<number>, keep: (q: number) => boolean, /** и те, что рядом с видимыми: покажутся первыми */ wide = false): Set<number> | null { if (!blind && !views.has(k)) return null; const [x, z] = ckXZ(k); let out: Set<number> | null = null; for (const q of cells) if (blind || cullOff.on || sight[wide ? 'nears' : 'sees'](x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)) || keep(q)) (out ??= new Set()).add(q); return out; }
+/** какие из этих клеток куска видны, рядом с видимыми (покажутся первыми) или нужны и так (keep); куска на карте ещё нет — никакие */
+export function showing(k: number, cells: Set<number>, keep: ((q: number) => boolean) | null): Iterable<number> & { length?: number, size?: number } { if (blind || cullOff.on) return cells; if (!views.has(k)) return []; const [x, z] = ckXZ(k); return sight.around(x * 4, z * 4, cells, keep); }
 const boxSeen = (x: number, y: number, z: number, r: number, h: number) => sight.seesBox([Math.floor((x - r) / 16), Math.floor((y - .5) / SLAB), Math.floor((z - r) / 16)], [Math.floor((x + r) / 16), Math.floor((y + h + .5) / SLAB), Math.floor((z + r) / 16)]);
 const MB = new THREE.Box3(), MV = new THREE.Vector3(), sunOn = () => sun.castShadow;
 const ONES = Uint8Array.from({ length: 128 }, (_, i) => { let n = 0; for (; i; i &= i - 1) n++; return n; });

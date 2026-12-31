@@ -53,7 +53,10 @@ import { mobAt } from '../render/mobs.ts';
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 // вид от третьего лица: луч не от камеры, а из глаз игрока (как в игре — камера отъехала, а прицел тот же)
 export const aimHook: { f: null | (() => boolean) } = { f: null };
-export function aim(e) { if (aimHook.f?.()) return; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
+let frameBox: DOMRect | null = null, boxAt = 0; addEventListener('resize', () => { frameBox = null; });
+/** где картинка на экране. Спросить — значит заставить браузер заново разложить страницу, а прицел «Прогулки» спрашивает по нескольку раз за кадр; меняется это почти никогда, поэтому помним полсекунды */
+export function canvasBox() { const at = performance.now(); if (!frameBox || at - boxAt > 500) { frameBox = canvas.getBoundingClientRect(); boxAt = at; } return frameBox; }
+export function aim(e) { if (aimHook.f?.()) return; const r = canvasBox(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
 // луч по сетке блоков (шагами от клетки к клетке) — быстро на любом размере мира; у неполных блоков — точно по модели
 export const probe = new THREE.Mesh();
 // skip — клетки, которые луч пропускает (кисть не видит блоки, поставленные этим же штрихом)

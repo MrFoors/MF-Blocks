@@ -99,8 +99,8 @@ function tick(v: View) {
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.age++;
-  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead || v.act & 1 << 25) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
-  LOOKS[v.type].tick?.(v);
+  const L = LOOKS[v.type], gx = v.to.x - v.from.x, gz = v.to.z - v.from.z, go = Math.sqrt(gx * gx + gz * gz), d = Math.max(Math.min(go * (L.stride?.(v) ?? 4), L.top ?? 1), L.trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (L.ease ?? .4); if (v.dead || v.act & 1 << 25) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  L.tick?.(v);
 }
 function step(at: number) {
   const t0 = performance.now(), now = frameTime(at); const T = beat.ms; let n = Math.floor((now - ticked) / T), live = false; if (n > 0) { ticked += n * T; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }

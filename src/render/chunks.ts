@@ -56,7 +56,7 @@ function deepOf(k: number, cells: number[]): Set<number> | null {
 }
 /** ближе — собираем, даже если не видно: за углом пещеры стена уже готова */ const AWAKE = 28;
 /** что видно, стало другим (cull.ts) — разбудить показавшиеся клетки */
-export function wakeCells() { let any = false; for (const [k, z] of asleep) { const ys = showing(k, z, q => cellDist(k, q) <= AWAKE, true); if (!ys) continue; for (const q of ys) z.delete(q); const rest = new Set(z); asleep.delete(k); addPending(k, ys); if (rest.size) asleep.set(k, rest); any = true; } if (any) dirty(); }
+export function wakeCells() { let any = false; for (const [k, z] of asleep) { const ys = new Set(showing(k, z, chunkDist(k) <= AWAKE + 13 ? q => cellDist(k, q) <= AWAKE : null)); if (!ys.size) continue; for (const q of ys) z.delete(q); const rest = new Set(z); asleep.delete(k); addPending(k, ys); if (rest.size) asleep.set(k, rest); any = true; } if (any) dirty(); }
 /** игрок под землёй, потоки свободны — собрать и дальние стены: за углом они откроются все разом, а вход в пещеру без стен — это дыра в небо */
 function burrow() {
   if (!world.endless || !asleep.size || bench.hold || !jobs.idle() || undone()) return; const p = cam.position; if (world.top(Math.round(p.x), Math.round(p.z)) < p.y + 8) return;
@@ -463,15 +463,16 @@ export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { no
 export const stands = new Map<number, THREE.Group>();
 function standOf(k: number) { let g = stands.get(k); if (!g) { stands.set(k, g = new THREE.Group()); g.name = 'куски'; g.userData.still = true; g.matrixAutoUpdate = false; scene.add(g); } return g; }
 /** сетки куска без копий моделей — для того, что делается каждый кадр */ export const lands = new Map<number, THREE.Mesh[]>();
-function keepMeshes(k: number, l: THREE.Mesh[]) { chunkMeshes.set(k, l); lands.set(k, l.filter(m => !inst1(m))); lodKey = ''; }
+function keepMeshes(k: number, l: THREE.Mesh[]) { lodSet.delete(l); chunkMeshes.set(k, l); lands.set(k, l.filter(m => !inst1(m))); lodKey = ''; }
 let lodKey = '', lodN = 0; const lodAt = new THREE.Vector3(Infinity);
+/** что решено для сеток куска: 1 — в пределах дальности, 2 — с растениями; −1 — рядом веточки, решать каждый раз */ const lodSet = new WeakMap<THREE.Mesh[], number>();
 export function lod() {
   // расстояния за кадр почти не меняются: считаем, когда камера ушла на полблока, сменились сетки или настройка, и раз в восемь кадров — на всякий случай
   const now = [gfx.leaves, gfx.deco, dist(), world.chunks.size].join(); if (now === lodKey && lodAt.distanceToSquared(cam.position) < .25 && ++lodN < 8) return; lodKey = now; lodAt.copy(cam.position); lodN = 0;
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
-    const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR);
+    const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR), sprigs = on && d < (gfx.leaves === 'pack' ? TWIG : LUSH), was = lodSet.get(l), sign = (on ? 1 : 0) | (deco ? 2 : 0); if (was === sign && !sprigs) continue; lodSet.set(l, sprigs ? -1 : sign); // сетки те же и видно их так же — в полёте почти все, а обходили каждую в каждом кадре
     for (const m of l) { const tw = m.userData.twig;
       // веточки «рядом»: четверть куска ближе TWIG (своя листва — LUSH); к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
       m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH) : on; if (m.userData.none) m.visible = false; }

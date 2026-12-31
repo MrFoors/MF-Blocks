@@ -5,6 +5,7 @@
 // (WaterCurrentDownParticle), капли с потолка (DripParticle), взвесь под водой (SuspendedParticle), дым костра (CampfireSmokeParticle), взрыв
 // (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
 import { gfx } from './gfx.ts';
+import { ck } from '../core/world/world.ts';
 import { reeks, vent } from '../core/world/geyser.ts';
 import { strike } from './lightning.ts';
 import { setBeam } from './beams.ts';
@@ -500,7 +501,8 @@ function tick() {
   { const c = cam.position; eyeInWater = wetAt(c.x + .5, c.y + .5, c.z + .5) > 0; }
   // ClientLevel.animateTick: 667 раз по клетке в ±16 и в ±32 от камеры (у игры — от игрока)
   const cx = Math.round(cam.position.x), cy = Math.round(cam.position.y), cz = Math.round(cam.position.z), ri = (n: number) => Math.floor(r() * n);
-  for (let i = 0; i < 667; i++) for (const R of [16, 32]) animate(cx + ri(R) - ri(R), cy + ri(R) - ri(R), cz + ri(R) - ri(R));
+  let lid = -Infinity; for (const X of [cx - 32, cx + 32]) for (const Z of [cz - 32, cz + 32]) lid = Math.max(lid, (world.chunks.get(ck(X >> 6, Z >> 6))?.a.length ?? 0) - 65); // выше самого высокого слоя — воздух: в полёте над землёй это большая часть попыток
+  for (let i = 0; i < 667; i++) for (const R of [16, 32]) { const y = cy + ri(R) - ri(R); if (y <= lid) animate(cx + ri(R) - ri(R), y, cz + ri(R) - ri(R)); }
   campfires(cx, cz); geysers(cx, cz); tickShows();
 }
 // размер на экране (getQuadSize): огонь к концу меньше, дым и пыль сначала растут, лава тает
