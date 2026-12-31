@@ -74,7 +74,7 @@ export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sp
 export const wPress = new Set<string>(); let jumpQ = 0, jumpGap = false;
 export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 export function boxesAt(x: number, y: number, z: number) {
-  const st = world.at(x, y, z); if (!st) return world.endless && !world.chunks.has(ck(x >> 6, z >> 6)) ? [[x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; // кусок ещё не создан — стена: в пустоту не упасть
+  const st = world.at(x, y, z); if (!st) return world.endless && !walker?.over && !world.chunks.has(ck(x >> 6, z >> 6)) ? [[x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; // кусок ещё не создан — стена: в пустоту не упасть (кто летит — тому не стена: Walker.awaits)
   const bs = collisionOf(st) ?? (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // забор, калитка, ограда — столкновение 1.5 (как в игре); модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
@@ -108,7 +108,7 @@ addEventListener('resize', settle); addEventListener('focus', settle); document.
 export function enterWalk(/** место появления; нет — куда смотрела камера */ home?: number[]) {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false; sendPause(false);
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
-  const w = Object.assign(new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), { gap: (x: number, z: number) => world.endless && !world.chunks.has(ck(Math.floor(x) >> 6, Math.floor(z) >> 6)) }), tx = home ? home[0] : Math.round(controls.target.x), tz = home ? home[2] : Math.round(controls.target.z);
+  const w = Object.assign(new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), { gap: (x: number, z: number) => world.endless && !world.chunks.has(ck(Math.floor(x) >> 6, Math.floor(z) >> 6)), roof: (x: number, z: number) => world.top(Math.floor(x), Math.floor(z)) + .5 }), tx = home ? home[0] : Math.round(controls.target.x), tz = home ? home[2] : Math.round(controls.target.z);
   w.coolness = () => scorch(suit()); w.min = world.min; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
   for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   if (home) top = home[1]; w.solids = () => solidMobs(w.y); w.place(tx, top, tz);

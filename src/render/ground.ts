@@ -3,7 +3,7 @@
 // Сетка куска (chunks.ts) — «деталь»: её вершины на процессоре, место в общем буфере — slot. Номера вершин пишет order() в cull.ts, что рисовать в этом кадре — compose() там же.
 // Номер куска в участке — старшие 4 бита vp.w (mesh.ts, texarr.ts): сдвиг добавляет шейдер, поэтому матрица у участка одна
 import * as THREE from 'three';
-import { renderer, scene } from './scene.ts';
+import { renderer, scene, veiled } from './scene.ts';
 
 const S = 4, SIDE = 256; // кусков по стороне участка; блоков
 const KIND: [name: string, items: number, size: number, type: 'UNSIGNED_SHORT' | 'UNSIGNED_BYTE' | 'BYTE'][] = [['vp', 4, 2, 'UNSIGNED_SHORT'], ['vt', 2, 2, 'UNSIGNED_SHORT'], ['vc', 4, 1, 'UNSIGNED_BYTE'], ['vn', 4, 1, 'BYTE']];
@@ -82,7 +82,7 @@ export function flush() {
     q.n = 0; q.list = []; }
 }
 /** на этот кадр хватит: остальное, что может подождать, — в следующих. Большие порции видеокарта телефона переваривает рывком. Кадры и так редкие (меньше 20 в секунду) — порция больше, до четырёх раз: иначе на слабом компьютере земля появлялась бы минутами */
-const LOT = 384 << 10; let calm = 33, sentAt = 0; export const laden = () => wait[0].n + wait[1].n > LOT * Math.max(1, Math.min(4, calm / 50));
+const LOT = 384 << 10; let calm = 33, sentAt = 0; export const laden = () => !veiled.on && wait[0].n + wait[1].n > LOT * Math.max(1, Math.min(4, calm / 50));
 /** в этом кадре почти ничего не уходит: можно отправить что-нибудь заранее */ export const idle = () => wait[0].n + wait[1].n < 65536;
 /** перед кадром: отправить, что накопилось */ export function ship() { const t = performance.now(); calm += (Math.min(500, t - sentAt) - calm) * .05; sentAt = t; flush(); }
 

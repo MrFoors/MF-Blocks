@@ -184,10 +184,11 @@ function whereabouts() {
   if (!fpsOut[0].isConnected) fpsEl.replaceChildren(...fpsOut); const w = walker; if (!w) { if (fpsOut[1].data) { fpsOut[1].data = ''; spot = [NaN, NaN, NaN]; } return; }
   const x = Math.floor(w.x + .5 + 1e-4), y = Math.floor(w.y + .5 + 1e-4), z = Math.floor(w.z + .5 + 1e-4); if (x !== spot[0] || y !== spot[1] || z !== spot[2]) { spot = [x, y, z]; fpsOut[1].data = ` · ${x} ${y} ${z}`; } // те же числа, что у /tp
 }
+/** последние кадры под экраном загрузки: рисуем без пропусков, и вся видимая земля уходит видеокарте разом — рывка там не видно (start.ts, ground.ts) */ export const veiled = { on: false };
 function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now(); if (st.paused && now > st.redraw && !bench.on) { fpsLast = fpsT = now; fpsN = 0; return; } // пауза: на экране — последний кадр
   for (const h of frameHooks) { const t = performance.now(); if (h(now)) active = now; took(h.tag ?? 'мелочи', t); }
-  if (SOLO && !loadEl.hidden && now - fpsLast < 1500) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
+  if (SOLO && !loadEl.hidden && !veiled.on && now - fpsLast < 1500) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки

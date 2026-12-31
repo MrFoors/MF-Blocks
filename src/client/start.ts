@@ -7,7 +7,8 @@ import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
 import { undone, rebuild, setBudget, warmUp } from '../render/chunks.ts';
 import { flushWorld, loadCam, loadWorld, saveCam } from './save.ts';
-import { gfx, renderer, wake } from '../render/scene.ts';
+import { gfx, renderer, shown, veiled, wake } from '../render/scene.ts';
+import { bare } from '../render/cull.ts';
 import { lit } from '../render/lit.ts';
 import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
@@ -89,9 +90,10 @@ export async function start() {
   await new Promise<void>(r => { const chk = () => { show('draw', 1 - undone() / total, `${t('bWorld')} ${total - undone()} / ${total}`); undone() && !world.endless ? requestAnimationFrame(chk) : r(); }; chk(); });
   setBudget(8);
   if (SOLO && gfx.light !== false) await mc.timed((async () => { while (lit.litOn.value < 1) await new Promise(r => setTimeout(r, 30)); })(), 8000); // сперва темнота, потом мир: раньше он показывался светлым и темнел на глазах
+  if (SOLO) { resumeWalk(); soloStart(); veiled.on = true; try { await mc.timed((async () => { const n = shown.n; while (shown.n < n + 2 || bare()) await new Promise(r => setTimeout(r, 15)); })(), 5000); } finally { veiled.on = false; } } // игрок уже на своём месте, и всё, что оттуда видно, — у видеокарты. Раньше экран убирали сразу, и земля под ногами ещё секунду, а то и дольше, была прозрачной (заметил пользователь 2026-12-30)
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
-  resumeWalk(); soloStart();
+  if (!SOLO) { resumeWalk(); soloStart(); }
   if (SOLO) setTimeout(() => later(250), 20000); // чего нет без интернета — докачать потихоньку, когда мир уже устоялся
   sizeHud(); setTimeout(() => { mc.loadPaintings().catch(() => {}); }, 3000); // картины — для творческого окна, не спеша
 }

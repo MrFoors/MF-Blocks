@@ -17,10 +17,17 @@ test('на элитрах земля впереди создаётся рань�
   const slow: typeof cost = (x, z, at, look) => cost(x, z, at, look, [0, 0]);
   for (const ang of [0, .4, .785, 1.2]) { const now = stuck(33, .86, ang, cost), was = stuck(33, .86, ang, slow); assert.ok(now < .02 && now <= was, `${ang}: ${was} → ${now}`); }
 });
-test('несозданная земля — не стена: ждём без урона и летим дальше с той же скоростью; не дождались — поворачиваем', () => {
-  let ready = false, hurt = 0; const w = new Walker(x => !ready && x >= 10 ? [[x - .5, 0, -99, x + .5, 200, 99]] : null); Object.assign(w, { floor: false, wings: () => true, mayfly: false, gap: (x: number) => !ready && x >= 10 }); w.onSound = () => hurt++; w.place(0, 100, 0); w.gliding = true; w.vx = 1.6; w.yaw = -90; w.pitch = 0;
-  const go = (n: number) => { for (let i = 0; i < n; i++) w.tick({ fwd: 0, side: 0, jump: false, sprint: false }); };
-  go(20); const x = w.x, v = w.vx; assert.ok(x < 10 && v > 1.3); go(5); assert.equal(w.x, x); assert.equal(w.vx, v);
-  ready = true; go(10); assert.ok(w.x > x + 10); assert.equal(hurt, 0);
-  ready = false; w.place(0, 100, 0); w.gliding = true; w.vx = 1.6; go(20); w.yaw = 90; go(80); assert.ok(w.x < 5, 'улетел обратно: ' + w.x); assert.equal(hurt, 0);
+/** земля до x = 10, верх — 60; дальше — ещё не создана, пока ready ложно */
+function sky(y: number) {
+  const s = { ready: false, hurt: 0, hill: 60, w: null as unknown as Walker }, none = (x: number) => !s.ready && x >= 10; s.w = new Walker(x => none(x) && !s.w.over ? [[x - .5, 0, -99, x + .5, 300, 99]] : null);
+  Object.assign(s.w, { floor: false, wings: () => true, mayfly: false, gap: none, roof: (x: number) => none(x) ? -65 : x >= 10 ? s.hill : 60, onSound: () => s.hurt++ }); s.w.place(0, y, 0); s.w.gliding = true; s.w.vx = 1.6; s.w.yaw = -90; s.w.pitch = 0;
+  return { s, w: s.w, go(n: number) { for (let i = 0; i < n; i++) s.w.tick({ fwd: 0, side: 0, jump: false, sprint: false }); } };
+}
+test('под открытым небом летит над несозданной землёй, как в игре; пришла гора — поднимает над ней', () => {
+  const { s, w, go } = sky(100); go(30); assert.ok(w.x > 30 && w.over, 'не замер: ' + w.x); assert.ok(w.over!.x < 10); s.hill = 150; s.ready = true; go(1); assert.ok(w.y >= 149 && !w.over, 'y ' + w.y); const x = w.x; go(5); assert.ok(w.x > x + 4); assert.equal(s.hurt, 0);
+  const b = sky(100); b.go(400); const far = b.w.x; assert.ok(far > 190 && far < 220 && b.w.y > 50, `остановился в ${far}, ${b.w.y}`); b.s.ready = true; b.go(5); assert.ok(b.w.x > far + 3);
+});
+test('в пещере ждём без урона и летим дальше с той же скоростью; не дождались — поворачиваем', () => {
+  const { s, w, go } = sky(30); go(20); const x = w.x, v = w.vx; assert.ok(x < 10 && v > 1.3); go(5); assert.equal(w.x, x); assert.equal(w.vx, v); s.ready = true; go(10); assert.ok(w.x > x + 10); assert.equal(s.hurt, 0);
+  const b = sky(30); b.go(20); b.w.yaw = 90; b.go(80); assert.ok(b.w.x < 5, 'улетел обратно: ' + b.w.x); assert.equal(b.s.hurt, 0);
 });

@@ -1,11 +1,11 @@
 // Туннели и каньоны (CaveWorldCarver, CanyonWorldCarver): каждый чанк в 8 вокруг может начать свои ходы, все вместе они дают одну карту вырезанного.
 // Карта — не воздух: чем станет клетка (воздух, вода, лава или останется камнем), решает расчёт воды.
 import { mcos, msin } from '../mth.ts';
-import { CarveRandom } from './random.ts';
+import { GameRandom } from '../random.ts';
 
 const f = Math.fround, PI = f(Math.PI), TURN = f(Math.PI * 2), HALF = f(Math.PI / 2), FAR = 112, bare = (s: string) => s.replace('minecraft:', '');
 /** число с дробью (FloatProvider) → функция */
-function frac(v: any): (r: CarveRandom) => number {
+function frac(v: any): (r: GameRandom) => number {
   if (typeof v === 'number') { const c = f(v); return () => c; }
   switch (bare(v.type)) {
     case 'constant': { const c = f(v.value); return () => c; }
@@ -14,7 +14,7 @@ function frac(v: any): (r: CarveRandom) => number {
   }
   throw new Error('число ' + v.type);
 }
-function whole(v: any): (r: CarveRandom) => number {
+function whole(v: any): (r: GameRandom) => number {
   if (typeof v === 'number') return () => v; const a = v.min_inclusive, n = v.max_inclusive - a + 1;
   switch (bare(v.type)) { case 'uniform': return r => a + r.int(n); case 'very_biased_to_bottom': return r => a + r.int(r.int(r.int(n) + 1) + 1); }
   throw new Error('число ' + v.type);
@@ -42,10 +42,10 @@ function ellipsoid(m: Mask, x: number, y: number, z: number, h: number, v: numbe
 /** ход ещё может достать до чанка */
 const reaches = (m: Mask, x: number, z: number, left: number, w: number) => { const dx = x - m.cx * 16 - 8, dz = z - m.cz * 16 - 8, r = f(f(w + 2) + 16); return dx * dx + dz * dz - left * left <= r * r; };
 /** случайный поворот: (a − b) · c · k */
-const turn = (r: CarveRandom, k: number) => { const a = f(r.float() - r.float()); return f(f(a * r.float()) * k); };
+const turn = (r: GameRandom, k: number) => { const a = f(r.float() - r.float()); return f(f(a * r.float()) * k); };
 
 /** вырезатель: chance — доля чанков, где начинаются ходы */
-export interface Carver { chance: number; carve(r: CarveRandom, sx: number, sz: number, m: Trail): void }
+export interface Carver { chance: number; carve(r: GameRandom, sx: number, sz: number, m: Trail): void }
 /** Ходы, начатые одним чанком, — шаг за шагом. От того, для кого считаем, они не зависят, а спрашивают их 289 чанков вокруг: прокладываем раз, вырезаем много (числа и обрывы — как в игре).
  *  Участок — ход до развилки; у ветки — чей он, и начинается она, только если тот дошёл до конца */
 type Leg = { skip: Skip, from: number, w: number, /** в шагах */ a: number, b: number, /** что задевает, в блоках */ x0: number, x1: number, z0: number, z1: number };
@@ -63,13 +63,13 @@ class Trail {
       for (let i = l.a * 6; i < l.b * 6; i += 6) { if (!reaches(m, p[i], p[i + 2], p[i + 5], l.w)) break; ellipsoid(m, p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], l.skip); } }
   }
 }
-type Height = (r: CarveRandom, m: Trail) => number;
+type Height = (r: GameRandom, m: Trail) => number;
 function level(v: any): Height { const y = (a: any, m: Trail) => a.absolute ?? (a.above_bottom !== undefined ? m.min + a.above_bottom : m.min + m.height - 1 - a.below_top); if (bare(v.type) !== 'uniform') throw new Error('высота ' + v.type); return (r, m) => { const a = y(v.min_inclusive, m), b = y(v.max_inclusive, m); return a > b ? a : a + r.int(b - a + 1); }; }
 
 function cave(o: any): Carver {
   const height = level(o.y), count = whole(o.count), wide = frac(o.horizontal_radius_multiplier), tall = frac(o.vertical_radius_multiplier), first = frac(o.start_vertical_radius_multiplier ?? 1), bed = frac(o.floor_level), room = frac(o.room_vertical_radius_multiplier), width = frac(o.thickness);
   const tunnel = (m: Trail, from: number, seed: bigint, x: number, y: number, z: number, hm: number, vm: number, w: number, yaw: number, pitch: number, step: number, end: number, ys: number, skip: Skip): void => {
-    const r = new CarveRandom(seed), split = r.int(end >> 1) + (end >> 2), steep = f(r.int(6) === 0 ? .92 : .7); let dyaw = 0, dpitch = 0; const me = m.leg(skip, w, from);
+    const r = new GameRandom(seed), split = r.int(end >> 1) + (end >> 2), steep = f(r.int(6) === 0 ? .92 : .7); let dyaw = 0, dpitch = 0; const me = m.leg(skip, w, from);
     for (let i = step; i < end; i++) {
       const h = 1.5 + f(msin(f(f(PI * i) / end)) * w), c = mcos(pitch); x += f(mcos(yaw) * c); y += msin(pitch); z += f(msin(yaw) * c);
       pitch = f(f(pitch * steep) + f(dpitch * f(.1))); yaw = f(yaw + f(dyaw * f(.1))); dpitch = f(f(dpitch * f(.9)) + turn(r, 2)); dyaw = f(f(dyaw * .75) + turn(r, 4));
@@ -88,7 +88,7 @@ function cave(o: any): Carver {
 function canyon(o: any): Carver {
   const s = o.shape, height = level(o.y), tilt = frac(o.vertical_rotation), scale = frac(s.y_scale), width = frac(s.thickness), long = frac(s.distance_factor), wide = frac(s.horizontal_radius_factor), base = f(s.vertical_radius_default_factor), mid = f(s.vertical_radius_center_factor);
   return { chance: f(o.probability), carve(r, sx, sz, m) {
-    let x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), yaw = f(r.float() * TURN), pitch = tilt(r), dyaw = 0, dpitch = 0; const ys = scale(r), w = width(r), end = Math.trunc(f(FAR * long(r))); r = new CarveRandom(r.long());
+    let x = sx * 16 + r.int(16), y = height(r, m), z = sz * 16 + r.int(16), yaw = f(r.float() * TURN), pitch = tilt(r), dyaw = 0, dpitch = 0; const ys = scale(r), w = width(r), end = Math.trunc(f(FAR * long(r))); r = new GameRandom(r.long());
     const ledge = new Float32Array(m.height); for (let i = 0, k = 1; i < m.height; i++) { if (i === 0 || r.int(s.width_smoothness) === 0) { const a = r.float(); k = f(1 + f(a * r.float())); } ledge[i] = f(k * k); } // уступы стен
     const skip: Skip = (r2, yd, i) => r2 * ledge[i - 1] + yd * yd / 6 >= 1; m.leg(skip, w);
     for (let i = 0; i < end; i++) {
@@ -111,7 +111,7 @@ export class Carvers {
   /** ходы по чанкам, где они начались; null — не начались. Помним последние: соседним чанкам нужны те же */ private trails = new Map<Carver, Map<number, Trail | null>>(); private world = '';
   /** карта чанка. biome — биом угла чанка на высоте 0, без размытия; only — номер одного вырезателя (для сверки) */
   mask(seed: bigint, cx: number, cz: number, biome: (cx: number, cz: number) => string, only = -1, min = -64, height = 384): Mask {
-    const m = new Mask(cx, cz, min, height), r = new CarveRandom(0n), keys: [bigint, bigint, bigint][] = [], key = (i: number) => { if (!keys[i]) { const s = BigInt.asIntN(64, seed + BigInt(i)); r.seed(s); keys[i] = [r.long(), r.long(), s]; } return keys[i]; };
+    const m = new Mask(cx, cz, min, height), r = new GameRandom(0n), keys: [bigint, bigint, bigint][] = [], key = (i: number) => { if (!keys[i]) { const s = BigInt.asIntN(64, seed + BigInt(i)); r.seed(s); keys[i] = [r.long(), r.long(), s]; } return keys[i]; };
     if (this.world !== (this.world = seed + ' ' + min + ' ' + height)) this.trails.clear();
     for (let x = cx - 8; x <= cx + 8; x++) for (let z = cz - 8; z <= cz + 8; z++) { const l = this.byBiome.get(biome(x, z)) ?? [];
       for (let i = 0; i < l.length; i++) { if (only >= 0 && i !== only) continue; let kept = this.trails.get(l[i]); if (!kept) this.trails.set(l[i], kept = new Map()); const at = ((x + 2097152) * 4194304 + z + 2097152) * 8 + i; let q = kept.get(at);
