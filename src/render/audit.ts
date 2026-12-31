@@ -16,4 +16,5 @@ function step() {
   tell(); if (!world.endless || document.hidden || st.paused || bench.on || bench.fed || undone() || making()) return; const now = performance.now(); let best = -1, d = NEAR; for (const k of chunkMeshes.keys()) if (now - (at.get(k) ?? -Infinity) > AGAIN) { const c = chunkDist(k); if (c < d) { d = c; best = k; } }
   if (best < 0 || !recheck(best)) return; at.set(best, now); found.n++; found.hidden += unhide(best); verify(lands.get(best) ?? [], n => { found.gpu += n; }); if (at.size > 500) at.clear();
 }
+/** сверить всё ещё раз (проверка) */ export const again = () => at.clear();
 setInterval(step, 400);
