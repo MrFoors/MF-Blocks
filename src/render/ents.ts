@@ -133,10 +133,9 @@ async function spitObj() { const [{ json, skin }] = await mobSkin([{ m: 'llama_s
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
 // плоский предмет толщиной в 1 пиксель, как ItemModelGenerator: лицо и изнанка на всю картинку (z 7.5…8.5 из 16),
 // по краю каждого непрозрачного пикселя, соседний с прозрачным (или край картинки), — боковая грань цветом этого пикселя
-const slabs = new WeakMap<HTMLCanvasElement, THREE.BufferGeometry>(); // одна на картинку: раньше считалась заново на каждый выпавший предмет
-function extrude(cv: HTMLCanvasElement) { const was = slabs.get(cv); if (was) return was;
-  const w = cv.width, h = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, h).data, z = 1 / 32;
-  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] > 0;
+function extrude(t: THREE.DataTexture) {
+  const { width: w, height: h, data } = t.image, px = data as unknown as Uint8Array, z = 1 / 32;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && px[((h - 1 - y) * w + x) * 4 + 3] > 0; // строки — снизу вверх
   const pos = [-.5, -.5, z, .5, -.5, z, .5, .5, z, -.5, .5, z, .5, -.5, -z, -.5, -.5, -z, -.5, .5, -z, .5, .5, -z], uv = [0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1],
     nrm = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], idx = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
   const side = (ax: number, ay: number, bx: number, by: number, n: number[], u: number, v: number) => { // ребро a→b на картинке (доли), грань поперёк толщины
@@ -150,7 +149,7 @@ function extrude(cv: HTMLCanvasElement) { const was = slabs.get(cv); if (was) re
     if (!solid(x + 1, y)) side(x1, y0, x1, y1, [1, 0, 0], u, v); // право
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); slabs.set(cv, g); return g;
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
 /** переливание (enchanted_glint_item): поверх цвета предмета бежит узор. ponytail: только всегда переливающиеся — зачарованным вещам в руке нужны компоненты, сюда приходит одно название */
 const foil = { glintT: { value: null as THREE.Texture | null }, glintO: { value: new THREE.Vector2() } };
@@ -160,10 +159,12 @@ function shine(m: THREE.MeshLambertMaterial) {
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'foil'; return m;
 }
 frameHooks.push(now => { foil.glintO.value.set(-(now % 27500) / 27500, (now % 7500) / 7500); return false; });
+/** плоские предметы: картинка, форма и материал — одни на все такие предметы (название, вид, ресурспак). Раньше каждый упавший рисовал и отправлял видеокарте свои: холст у iconSource всякий раз новый */
+const flats = new Map<string, [THREE.BufferGeometry, THREE.Material]>();
+function flatOf(k: string, cv: HTMLCanvasElement, foiled: boolean) { let f = flats.get(k); if (!f) { const t = mc.flatTexture(cv), m = new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }); flats.set(k, f = [extrude(t), foiled ? shine(m) : m]); if (flats.size > 400) flats.delete(flats.keys().next().value!); } return f; }
 export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: string) {
   const [s, gr]: any = await Promise.all([mc.iconSource(name, undefined, ctx, now), mc.itemDisplay(name, ctx, now)]), m = new THREE.Group(), un = await unGui(name, s);
-  if (s.flat) { const t = mc.flatTexture(s.flat);
-    const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }); m.add(new THREE.Mesh(extrude(s.flat), SHINY.test(name) ? shine(mat) : mat)); }
+  if (s.flat) m.add(new THREE.Mesh(...flatOf([mc.packId, ctx, name, now].join('|'), s.flat, SHINY.test(name))));
   else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
   const l = ctx.endsWith('lefthand') ? -1 : 1; // левая рука — зеркально (ItemTransform.apply)

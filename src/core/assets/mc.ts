@@ -221,7 +221,9 @@ export const flagTexOf = (base: string, l: Layer[]) => 'flag:' + [base, layersKe
 export const flagTex = (n: string): string | null => { const [b, v] = n.split('#*'); return v === undefined ? null : b === 'shield' ? 'shield:' + v : 'flag:' + b.replace(/_banner$/, '') + '.' + v; };
 const CHART = 'minecraft:map_id'; // карта с номером: «filled_map#@7»
 export const compOf = (n: string): any => n.includes('#*') ? flagComps(n) : /map#@/.test(n) ? { [CHART]: +n.split('#@')[1] } : n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
-export const fromComp = (id: string, c: any): string => { if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); if (c?.[CHART] !== undefined) return id + '#@' + c[CHART]; const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+/** варианты по предмету: название и его содержимое строкой */ let vars: Map<string, [string, string][]> | null = null;
+const varsOf = (id: string) => { if (!vars) { vars = new Map(); for (const k in VCOMP) { const b = baseOf(k), l = vars.get(b) ?? []; l.push([k, JSON.stringify(VCOMP[k])]); vars.set(b, l); } } return vars.get(id); };
+export const fromComp = (id: string, c: any): string => { if (c == null) return id; /* обычный предмет: раньше ради него каждый кадр разбирали все варианты всех предметов — 4,7 % времени страницы (Redmi, 2026-12-30) */ if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); if (c?.[CHART] !== undefined) return id + '#@' + c[CHART]; const l = varsOf(id); if (l) { const j = JSON.stringify(c); for (const [k, v] of l) if (v === j) return k; }
   if (c?.[FLAG]?.length || id === 'shield' && c?.[SHIELD]) return id + '#*' + [...id === 'shield' ? [c[SHIELD] ?? 'white'] : [], layersKey(c[FLAG] ?? [])].filter(Boolean).join('.');
   const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb, tm = c?.['minecraft:trim']?.material, end = typeof tm === 'string' ? 't' + tm.replace(/^minecraft:/, '') : ''; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0') + end; if (end) return id + '#' + end;
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
@@ -293,6 +295,8 @@ async function animOf(path: string, im: { w: number, h: number, data: Uint8Array
   return { seq, interp: !!a.interpolate, frame };
 }
 let wipes = 0;
+/** холст в обычной памяти: с него читают точки, а чтение с холста видеокарты ждёт её — до 84 мс на упавший предмет (Redmi, 2026-12-30) */
+const plain = (w: number, h: number) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d', { willReadFrequently: true }); return cv; };
 /** приложение вернулось из фона: Android мог стереть холсты (картинки из texture().userData.canvas перерисуются при первом обращении) */
 export const canvasesWiped = () => { wipes++; };
 /** картинка с холста — текстурой из обычной памяти: переживает уход в фон (CanvasTexture после него пустая) */
@@ -331,11 +335,11 @@ export function texture(path) {
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
         const s = im.w, h = path.startsWith('entity/') ? im.h : Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр (дальше — anim); у сущностей кадров нет, картинка целиком (страйдер 64×128)
-        const cv = document.createElement('canvas'); cv.width = s; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, s, h), 0, 0);
+        const cv = plain(s, h); cv.getContext('2d').putImageData(new ImageData(px, s, h), 0, 0);
         return done(cv, px, im.h > im.w ? await animOf(path, im).catch(() => null) : undefined);
       }
       const img = await createImageBitmap(new Blob([buf])); // редкий PNG (16 бит, чересстрочный) — как раньше, через холст
-      const s = img.width, cv = document.createElement('canvas'); cv.width = s; cv.height = path.startsWith('entity/') ? img.height : Math.min(img.height, s);
+      const s = img.width, cv = plain(s, path.startsWith('entity/') ? img.height : Math.min(img.height, s));
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
     }).catch(e => { noteErr(e); done(missing()); });
   }));
@@ -725,19 +729,19 @@ export const paletted = (tex: string, pal: string): Promise<HTMLCanvasElement> =
   const px = (cv: HTMLCanvasElement) => cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height), [src, from, to] = (await Promise.all([tex, 'palettes/trim_base', 'palettes/' + pal].map(p => texture(p)))).map((t: any) => px(t.userData.canvas)), map = new Map<number, number>();
   const rgb = (d: ArrayLike<number>, i: number) => d[i] << 16 | d[i + 1] << 8 | d[i + 2]; for (let i = 0; i < from.data.length; i += 4) if (from.data[i + 3]) map.set(rgb(from.data, i), i);
   const d = src.data; for (let i = 0; i < d.length; i += 4) { const j = d[i + 3] ? map.get(rgb(d, i)) : undefined; if (j === undefined) continue; const a = to.data; d[i] = a[j]; d[i + 1] = a[j + 1]; d[i + 2] = a[j + 2]; d[i + 3] = Math.floor(d[i + 3] * a[j + 3] / 255); }
-  const out = document.createElement('canvas'); out.width = src.width; out.height = src.height; out.getContext('2d')!.putImageData(src, 0, 0); return out;
+  const out = plain(src.width, src.height); out.getContext('2d')!.putImageData(src, 0, 0); return out;
 });
 /** картинка, умноженная на цвет */
-const dyed = (cv: HTMLCanvasElement, c: number, w = cv.width, h = cv.height) => { const t = document.createElement('canvas'); t.width = w; t.height = h; const g = t.getContext('2d')!; g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); const im = g.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) for (let i = 0; i < 3; i++) im.data[k + i] = im.data[k + i] * (c >> 16 - i * 8 & 255) / 255; g.putImageData(im, 0, 0); return t; };
+const dyed = (cv: HTMLCanvasElement, c: number, w = cv.width, h = cv.height) => { const t = plain(w, h), g = t.getContext('2d')!; g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); const im = g.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) for (let i = 0; i < 3; i++) im.data[k + i] = im.data[k + i] * (c >> 16 - i * 8 & 255) / 255; g.putImageData(im, 0, 0); return t; };
 /** полотно флага или щит: основа и узоры своими цветами друг на друга (submitPatterns) */
 async function woven(path: string): Promise<HTMLCanvasElement> {
   const [kind, v] = path.split(':'), [base, ...r] = v.split('.'), dir = kind === 'flag' ? 'banner' : 'shield', l = [['base', base], ...Array.from({ length: r.length >> 1 }, (_, i) => [r[i * 2], r[i * 2 + 1]])], of = async (p: string) => (await texture(`entity/${dir}/${p}`)).userData.canvas as HTMLCanvasElement;
-  const all = await Promise.all(l.map(([p]) => of(p))), w = all[0].width, h = all[0].height, out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!; g.imageSmoothingEnabled = false; if (kind === 'shield') g.drawImage(await of('shield_base'), 0, 0, w, h);
+  const all = await Promise.all(l.map(([p]) => of(p))), w = all[0].width, h = all[0].height, out = plain(w, h), g = out.getContext('2d')!; g.imageSmoothingEnabled = false; if (kind === 'shield') g.drawImage(await of('shield_base'), 0, 0, w, h);
   all.forEach((cv, i) => g.drawImage(dyed(cv, DYE[l[i][1]] ?? 0xffffff), 0, 0, w, h)); return out;
 }
 async function flatLayers(m: any, tints: any[], over?: number) {
   const base: HTMLCanvasElement = (await texture(resolve(m.textures, '#layer0'))).userData.canvas, w = base.width, h = Math.min(base.height, base.width); // анимация — первый кадр
-  const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
+  const out = plain(w, h), g = out.getContext('2d')!;
   for (let i = 0; ; i++) {
     const p = resolve(m.textures, '#layer' + i); if (!p) break;
     const tr = /trims\/items\/(\w+_trim)_(\w+)$/.exec(p), cv: HTMLCanvasElement = tr ? await paletted('trims/items/' + tr[1], 'trim/' + tr[2]) : (await texture(p)).userData.canvas, c = tintRGB(tints[i], /^minecraft:(potion|dye|firework)$/.test(tints[i]?.type) ? over : undefined);

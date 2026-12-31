@@ -17,3 +17,9 @@ test('под землёй и на дне моря — темно, как ран�
   const sea = column([...rows(20, STONE, 0), ...Array.from({ length: 30 }, (_, i): [number, number] => [WATER, Math.max(0, i - 15)]), ...rows(5, AIR, 15)]); assert.equal(sea(50), 15); assert.equal(sea(45), 11); assert.equal(sea(20), 0);
 });
 test('света куска ещё нет — не светлеет под землёй', () => { const at = column([...rows(40, STONE, 0), ...rows(9, AIR, 0), ...rows(20, STONE, 0)], false); assert.equal(at(69), 15); assert.equal(at(45), 0); });
+test('столбцы разной высоты вместе — то же, что каждый отдельно', () => {
+  const all = Array.from({ length: 64 }, (_, n) => Array.from({ length: 40 }, (_, y): [number, number] => { const v = (n * 7 + y * 13) % 29; return y > 38 - n % 12 ? [AIR, 15] : v < 9 ? [STONE, 0] : v < 12 ? [LEAF, 9] : v < 15 ? [WATER, 8] : [AIR, 4 + v % 10]; }));
+  const out = new Uint8Array(256), alone = new Uint8Array(8), who = all.map((_, i) => i); // рядом — столбец, где светло до дна: на нём счёт не кончается раньше
+  for (let y = 0; y < 40; y++) all[63][y] = y === 39 ? [LEAF, 9] : [AIR, 15]; profile(39, 0, y => all.map(c => c[y][0]), y => all.map(c => c[y][1] << 4), true, K, out, who);
+  all.forEach((c, i) => { profile(39, 0, y => [c[y][0], all[63][y][0]], y => [c[y][1] << 4, all[63][y][1] << 4], true, K, alone, [0, 1]); assert.deepEqual([...out.subarray(i * 4, i * 4 + 4)], [...alone.subarray(0, 4)], 'столбец ' + i); });
+});
