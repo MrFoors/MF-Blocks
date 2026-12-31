@@ -20,9 +20,9 @@ const size = (v: Volume) => v.nx * v.ny * v.nz, mod = (a: number, b: number) => 
 /** клеток в чанке */ const FULL = 16 * 16 * 384;
 /** место под числа: буферы живут, пока считается один чанк, потом идут в дело снова */
 export class Arena {
-  private free = new Map<number, Float32Array[]>(); private used: Float32Array[] = []; /** посчитанное: узел → объём → числа */ done = new Map<Node, [Volume, Float32Array][]>();
+  private free = new Map<number, Float32Array[]>(); private used: Float32Array[] = []; private cut = new Map<Float32Array, Float32Array>(); /** посчитанное: узел → объём → числа */ done = new Map<Node, [Volume, Float32Array][]>();
   take(n: number) { // размеры — с запасом: большие — полный чанк, прочие — вверх до четверти степени двойки. Иначе у каждой высоты был бы свой запас и память росла бы всю игру
-    const step = 1 << Math.max(0, 29 - Math.clz32(n)), all = n > 16384 ? Math.max(n, FULL) : Math.ceil(n / step) * step, a = this.free.get(all)?.pop() ?? alloc(all); this.used.push(a); return all === n ? a : a.subarray(0, n);
+    const step = 1 << Math.max(0, 29 - Math.clz32(n)), all = n > 16384 ? Math.max(n, FULL) : Math.ceil(n / step) * step, a = this.free.get(all)?.pop() ?? alloc(all); this.used.push(a); if (all === n) return a; let v = this.cut.get(a); if (v?.length !== n) this.cut.set(a, v = a.subarray(0, n)); return v; // длины повторяются от чанка к чанку: новый взгляд на тот же буфер почти никогда не нужен
   }
   reset() { for (const a of this.used) { let l = this.free.get(a.length); if (!l) this.free.set(a.length, l = []); l.push(a); } this.used = []; this.done.clear(); }
 }
