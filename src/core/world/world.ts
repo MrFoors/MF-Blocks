@@ -1,6 +1,7 @@
 // Мир блоков: куски 64×64 (по x,z), в куске — слои по высоте, слой — Uint16Array(64×64) номеров из палитры.
 // Миллионы блоков (мир, заполненный внутри) — это несколько МБ, а не сотни МБ строк в Map.
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
+import { Store } from './store.ts';
 import { spot } from './mend.ts';
 import { softly } from './soft.ts';
 
@@ -20,24 +21,26 @@ export function P3(k: string): [number, number, number] {
 /** клетка одним числом (Э2): x, z — ±2^20, y — ±1024; ключ Map без строк */
 export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 2048 + y + 1024) * 2097152 + (z + 1048576);
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number>, /** те же слои подряд с высоты −64: «что в клетке» — самый частый вопрос ядра */ a: (Uint16Array | null)[], /** метка последней правки: не сменилась — в куске всё прежнее */ n: number,
-  /** сколько каких блоков было, когда кусок пришёл: n — та метка, ids и num — номера и количества. Не правили — уходя, пересчитывать нечего */ sum?: { n: number, ids: number[], num: Int32Array }, /** память всех пришедших слоёв одним блоком */ buf?: Uint16Array };
+  /** сколько каких блоков было, когда кусок пришёл: n — та метка, ids и num — номера и количества. Не правили — уходя, пересчитывать нечего */ sum?: { n: number, ids: number[], num: Int32Array }, /** память всех пришедших слоёв одним блоком */ buf?: Uint16Array, /** оглавление куска в Store */ toc?: number, st?: Store };
 /** память ушедших кусков — следующим: за полёт кусков сотни, и каждый заводил полторы сотни массивов на мегабайт с лишним */ const SPARE: Uint16Array[] = [];
 const roomFor = (n: number) => { const i = SPARE.findIndex(b => b.length >= n); return i < 0 ? new Uint16Array(n) : SPARE.splice(i, 1)[0].fill(0, 0, n); };
 let stamp = 0; const blank = (x: number, z: number): Chunk => ({ x, z, layers: new Map(), ln: new Map(), a: [], n: ++stamp });
-const lay = (c: Chunk, y: number, l: Uint16Array | null) => { if (l) c.layers.set(y, l); else { c.layers.delete(y); c.ln.delete(y); } const i = y + 64; if (i >= 0) { while (c.a.length <= i) c.a.push(null); c.a[i] = l; } };
+const lay = (c: Chunk, y: number, l: Uint16Array | null) => { c.st?.put(c, y, l); if (l) c.layers.set(y, l); else { c.layers.delete(y); c.ln.delete(y); } const i = y + 64; if (i >= 0) { while (c.a.length <= i) c.a.push(null); c.a[i] = l; } };
 // ln — блоков в слое (пустой слой удаляется)
 /** зона структуры игры: какая, при каком числе, коробки (клетки, включая обе) и считается ли вся коробка целиком (StructureSpawnOverride) */
 export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean, /** остров Края: бой с драконом (entity/monster/dragonFight.ts) */ fight?: object };
 export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][], /** нижний и верхний слой, если не 0…1023 */ h?: [number, number] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
+  /** слои — в памяти, которую видят модули на Rust (мир ядра) */ store: Store | null = null; keep() { let s: Store; try { s = this.store = new Store(() => this.chunks.values()); } catch { return this; } /* устройство не дало памяти — обычные массивы, и модули не берутся */ this.revs = s.revs; s.moved.push(() => { this.revs = s.revs; }); return this; }
+  private born(c: Chunk) { if (this.store) { c.st = this.store; this.store.add(c); } return c; }
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
   // сколько раз менялся участок 8×8×8 (номер — по кругу: чужая правка — лишь лишняя проверка) и куски целиком: кто запомнил блоки вокруг, узнаёт, что они те же
   private revs = new Uint32Array(16384); private bulk = 0;
   /** сумма правок в коробке (клетки включительно); та же — там ничего не менялось. ver — то же про весь мир */
   revOf(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) { let n = this.bulk; for (let x = x0 >> 3; x <= x1 >> 3; x++) for (let z = z0 >> 3; z <= z1 >> 3; z++) for (let y = y0 >> 3; y <= y1 >> 3; y++) n += this.revs[(y & 15) << 10 | (z & 31) << 5 | x & 31]; return n; }
-  /** те же счётчики — модулю поиска пути (ai/pathFast.ts); ответ — правки кусков целиком */ revsTo(out: Uint32Array) { out.set(this.revs); return this.bulk; }
+  /** правки кусков целиком — модулю поиска пути (ai/pathFast.ts) */ get whole() { return this.bulk; }
   /** кусок, который спрашивали последним: спрашивают почти всегда рядом */ private hot: Chunk | null = null;
   /** и вообще недавние: общая таблица — на сотни кусков и с длинными номерами, а мобы ищут место по всей округе вразброс */ private close: (Chunk | null)[] = Array(256).fill(null);
   /** нижний и верхний слой мира: у редактора — 0…1023, у одиночного мира — −64…319 */
@@ -92,8 +95,8 @@ export class World {
   at(x: number, y: number, z: number) { return this.pal[this.idAt(x, y, z)] || undefined; }
   setId(x: number, y: number, z: number, v: number) {
     const cx = x >> 6, cz = z >> 6, k = ck(cx, cz); let c = this.chunks.get(k);
-    if (!c) { if (!v || this.endless) return; this.chunks.set(k, c = blank(cx, cz)); }
-    let l = c.layers.get(y); if (!l) { if (!v) return; lay(c, y, l = new Uint16Array(CH * CH)); c.ln.set(y, 0); }
+    if (!c) { if (!v || this.endless) return; this.chunks.set(k, c = this.born(blank(cx, cz))); }
+    let l = c.layers.get(y); if (!l) { if (!v) return; lay(c, y, l = this.store?.take() ?? new Uint16Array(CH * CH)); c.ln.set(y, 0); }
     const i = (z & 63) << 6 | (x & 63), o = l[i]; if (o === v) return;
     l[i] = v; c.n = ++stamp; this.revs[(y >> 3 & 15) << 10 | (z >> 3 & 31) << 5 | x >> 3 & 31]++; if (this.edits) this.noted(k, y, i, v); this.cnt[o]--; this.cnt[v]++; this.lit?.mark(x, y, z, o, v);
     if (this.rtCols && (this.rt(o) || this.rt(v))) { if (this.rt(o)) this.rtAdd(x, y, z, -1); if (this.rt(v)) this.rtAdd(x, y, z, 1); }
@@ -106,8 +109,8 @@ export class World {
   }
   /** слой куска разом (остров в миллион блоков): runs — [сколько клеток, номер, …], 0 — не трогать, n — pal[n − 1] ('' — воздух) */
   patch(cx: number, cz: number, y: number, runs: number[], pal: string[]) {
-    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) { if (this.endless) return; this.chunks.set(k, c = blank(cx, cz)); }
-    let l = c.layers.get(y); if (!l) lay(c, y, l = new Uint16Array(CH * CH)); c.n = ++stamp; let n = c.ln.get(y) ?? 0, i = 0;
+    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) { if (this.endless) return; this.chunks.set(k, c = this.born(blank(cx, cz))); }
+    let l = c.layers.get(y); if (!l) lay(c, y, l = this.store?.take() ?? new Uint16Array(CH * CH)); c.n = ++stamp; let n = c.ln.get(y) ?? 0, i = 0;
     for (let j = 0; j < runs.length; j += 2) { const to = i + runs[j]; if (!runs[j + 1]) { i = to; continue; } const v = ids[runs[j + 1] - 1];
       for (; i < to; i++) { const o = l[i]; if (o === v) continue; l[i] = v; if (this.edits) this.noted(k, y, i, v); this.cnt[o]--; this.cnt[v]++; this.lit?.mark(cx * CH + (i & 63), y, cz * CH + (i >> 6), o, v); if (!o) { this.size++; n++; } else if (!v) { this.size--; n--; }
         if (this.rtCols) { if (this.rt(o)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), -1); if (this.rt(v)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), 1); } } }
@@ -135,7 +138,7 @@ export class World {
   addBiomes(list: Iterable<[string, string]>) { let n = 0; for (const [q, b] of list) if (b !== this.bioDef && !this.bio.has(q)) { this.bio.set(q, b); n++; } if (n) this.bioVer++; }
   setBiomeDef(b: string) { if (b === this.bioDef) return; this.bioDef = b; for (const [q, v] of [...this.bio]) if (v === b) this.bio.delete(q); this.bioVer++; this.bioDirty = true; for (const k of this.chunks.keys()) this.touch(k); }
   states() { return this.pal.filter((s, i) => i && this.cnt[i] > 0); }
-  clear() { this.lit?.reset(); for (const k of this.chunks.keys()) { this.touch(k); this.unsaved.add(k); } this.chunks.clear(); this.hot = null; this.close.fill(null); this.bulk++; this.size = 0; this.cnt.fill(0); this.rtCols?.clear(); this.ver++; }
+  clear() { this.lit?.reset(); for (const k of this.chunks.keys()) { this.touch(k); this.unsaved.add(k); } if (this.store) { for (const c of this.chunks.values()) this.store.drop(c); this.store.clash = 0; } this.chunks.clear(); this.hot = null; this.close.fill(null); this.bulk++; this.size = 0; this.cnt.fill(0); this.rtCols?.clear(); this.ver++; }
 
   // ключи в коробке — только по кускам и слоям, которые в неё попадают
   *keysIn(a: number[], b: number[]) {
@@ -183,20 +186,20 @@ export class World {
     this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++; this.zones = new Map(d.z || []);
   }
   private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
-    const { cnt } = this, num = new Int32Array(m.length), k = ck(cx, cz), buf = roomFor(ls.length * CH * CH), first = !this.chunks.has(k); let c: Chunk | undefined, at = 0;
+    const { cnt } = this, num = new Int32Array(m.length), k = ck(cx, cz), st = this.store, buf = st ? (st.ready(ls.length + 300), null!) : roomFor(ls.length * CH * CH), first = !this.chunks.has(k); let c: Chunk | undefined, at = 0;
     for (const [y, r] of ls) {
-      const l = buf.subarray(at, at + CH * CH); let i = 0, n = 0;
+      const l = st ? st.take() : buf.subarray(at, at + CH * CH); let i = 0, n = 0;
       for (let j = 0; j < r.length; j += 2) {
         const q = r[j + 1], v = m[q], len = r[j];
         if (v) { if (len < 32) for (let q = i, e = i + len; q < e; q++) l[q] = v; else l.fill(v, i, i + len); /* отрезки короткие, в куске их десятки тысяч: вызов fill дороже самой записи */ n += len; num[q] += len; if (this.rtCols && this.rt(v)) for (let q = i; q < i + len; q++) this.rtAdd(cx * CH + (q & 63), y, cz * CH + (q >> 6), 1); }
         i += len;
       }
-      if (!n) continue; at += CH * CH;
-      if (!c && !(c = this.chunks.get(k))) this.chunks.set(k, c = blank(cx, cz));
+      if (!n) { st?.back(l); continue; } at += CH * CH;
+      if (!c && !(c = this.chunks.get(k))) this.chunks.set(k, c = this.born(blank(cx, cz)));
       lay(c, y, l); c.ln.set(y, n); this.size += n;
     }
     for (let i = 0; i < num.length; i++) if (num[i]) cnt[m[i]] += num[i];
-    if (!c) { SPARE.push(buf); return; } this.touch(k); if (first) { c.sum = { n: c.n, ids: m, num }; c.buf = buf; }
+    if (!c) { if (!st) SPARE.push(buf); return; } this.touch(k); if (first) { c.sum = { n: c.n, ids: m, num }; if (!st) c.buf = buf; }
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
   /** бесконечный мир: пришедшие куски — у соседей пересобрать только край (render/chunks.ts), а не весь кусок */ came = new Set<number>();
@@ -206,6 +209,6 @@ export class World {
     const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
     const { cnt } = this, { sum } = c; if (sum && sum.n === c.n) for (let i = 0; i < sum.ids.length; i++) { cnt[sum.ids[i]] -= sum.num[i]; this.size -= sum.num[i]; } else for (const l of c.layers.values()) for (let i = 0; i < l.length;) { const v = l[i], from = i; while (++i < l.length && l[i] === v); if (v) { cnt[v] -= i - from; this.size -= i - from; } } // подряд чаще всего одно и то же
     if (this.rtCols) for (let q = 0; q < 16; q++) this.rtCols.delete(this.col(c.x * CH + (q & 3) * 16, c.z * CH + (q >> 2) * 16)); // столбцы 16×16 — целиком этого куска
-    if (c.buf && SPARE.length < 8) SPARE.push(c.buf); this.chunks.delete(k); this.hot = null; this.close.fill(null); this.areas.delete(k); this.around(k); this.ver++; this.bulk++;
+    if (c.buf && SPARE.length < 8) SPARE.push(c.buf); this.store?.drop(c); this.chunks.delete(k); this.hot = null; this.close.fill(null); this.areas.delete(k); this.around(k); this.ver++; this.bulk++;
   }
 }

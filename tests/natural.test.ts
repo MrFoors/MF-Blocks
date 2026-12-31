@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
+import { useSpawn } from '../src/core/entity/spawnFast.ts';
 import { GROUPS, herd, lodged, may, roam, slimy, spread, type Pack, type Wild, placed, rests } from '../src/core/entity/natural.ts';
 import { BORN } from '../src/core/entity/spawnRules.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
@@ -77,7 +78,7 @@ test('в хижине ведьмы — только ведьмы и кошки, 
 test('замершие за дальностью симуляции — тоже в счёт: за краем не копятся', () => {
   const one = (g: string) => Object.keys(KIN).find(t => KIN[t] === g)!, full = GROUPS.filter(([g]) => g !== 'water_creature').flatMap(([g, max]) => Array.from({ length: max }, () => ({ type: one(g), x: 0, y: 60, z: 0 })));
   const tries = (still: number) => { let n = 0; const env = { dice: new GameRandom(1n), min: 0, live: () => true, folk: () => undefined, get: () => undefined, wall: () => false, far: () => null, top: () => { n++; return 60; } } as unknown as Wild;
-    roam(env, { x: 0, z: 0 }, 1, false, full, 5, Array.from({ length: still }, () => ({ type: 'squid' }))); return n; };
+    roam(env, { x: 0, y: 60, z: 0 }, 1, false, full, 5, Array.from({ length: still }, () => ({ type: 'squid' }))); return n; };
   assert.ok(tries(0) > 0); assert.ok(tries(4) > 0); assert.equal(tries(5), 0);
 });
 
@@ -91,4 +92,13 @@ test('опора по номерам блоков — та же, что по с�
   const w = new World(), S = ['', 'stone', 'grass_block[snowy=false]', 'water[level=0]', 'lava[level=0]', 'oak_leaves[distance=1,persistent=false,waterlogged=false]', 'powder_snow', 'sweet_berry_bush[age=3]', 'short_grass', 'rail[shape=north_south,waterlogged=false]', 'stone_slab[type=bottom,waterlogged=false]', 'stone_slab[type=bottom,waterlogged=true]', 'fire[age=0,east=false,north=false,south=false,up=false,west=false]', 'wither_rose', 'magma_block', 'ice', 'sand', 'glass', 'bedrock', 'redstone_block'].map(s => s && 'minecraft:' + s);
   S.forEach((a, x) => S.forEach((b, z) => { w.setId(x, 0, z, w.id(a)); w.setId(x, 1, z, w.id(b)); w.setId(x, 2, z, w.id(S[(x * 7 + z * 3) % S.length])); })); const get = (x: number, y: number, z: number) => w.at(x, y, z), env = { get, ids: { at: (x: number, y: number, z: number) => w.idAt(x, y, z), pal: w.pal } } as any;
   let yes = 0; for (const t of Object.keys(MOBS)) for (let x = 0; x < S.length; x++) for (let z = 0; z < S.length; z++) for (const y of [0, 1, 2]) { const r = placed(t, get, x, y, z); assert.equal(rests(t, env, x, y, z), r, `${t}: ${[y - 1, y, y + 1].map(h => get(x, h, z))}`); if (r) yes++; } assert.ok(yes > 1000);
+});
+
+test('перебор мест на Rust — те же мобы на тех же местах', async t => {
+  if (!await biomes(['plains'])) return t.skip('нет сети'); const was = Math.random;
+  const run = (fast: boolean) => { let s = 7; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; useSpawn(fast); const core = land(96), out: string[] = []; core.day.t = 18000;
+    for (let q = 0; q < 6; q++) { step(core, 60, () => { out.push(mobs(core).map(e => [e.type, e.x, e.y, e.z, e.yaw].join()).join(';')); }); // между тиками — навес, яма до дна, новые блоки: верхи столбцов меняются
+      for (let i = 0; i < 40; i++) { const x = (i * 37 + q * 11) % 180 - 90, z = (i * 53 + q * 7) % 180 - 90; core.world.setId(x, 20 + q, z, core.world.id('minecraft:oak_planks')); for (let y = 0; y < 12; y++) core.world.setId(-x, y, z, 0); } }
+    return out; };
+  try { const a = run(false), b = run(true); assert.ok(new Set(a.at(-1)!.split(';')).size > 20, 'мобы есть'); assert.deepEqual(b, a); } finally { Math.random = was; useSpawn(true); }
 });
