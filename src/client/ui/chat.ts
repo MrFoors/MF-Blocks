@@ -15,7 +15,7 @@ import { $, t } from '../text.ts';
 /** сообщение живёт 10 с, последнюю гаснет; помнится 100 строк; команд между запусками — 50 (CommandHistory) */
 const LIFE = 10000, KEEP = 100, PAST = 50, ROWS = 10, ROW = 12, log = document.createElement('div'); log.id = 'chatLog'; $('walkUI').append(log);
 export const chatEl = document.createElement('div'); chatEl.id = 'chat'; chatEl.hidden = true;
-chatEl.innerHTML = '<div class="all"></div><div class="bar"><div class="ink" aria-hidden="true"></div><input type="search" maxlength="256" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></div><div class="use" hidden></div><div class="hints" role="listbox" hidden></div>'; document.body.append(chatEl);
+chatEl.innerHTML = '<div class="all"></div><div class="bar"><div class="ink" aria-hidden="true"></div><input type="search" maxlength="256" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></div><div class="past"><button data-past="-1"><svg viewBox="0 0 7 4"><path d="M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z"/></svg></button><button data-past="1"><svg viewBox="0 0 7 4"><path d="M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z"/></svg></button></div><div class="use" hidden></div><div class="hints" role="listbox" hidden></div>'; document.body.append(chatEl);
 const line = chatEl.querySelector('input')!, all = chatEl.querySelector<HTMLElement>('.all')!, ink = chatEl.querySelector<HTMLElement>('.ink')!, box = chatEl.querySelector<HTMLElement>('.hints')!, use = chatEl.querySelector<HTMLElement>('.use')!;
 /** слова игры с подстановкой */
 export const N = (k: string, d: string, ...v: unknown[]) => { let i = 0; return String((mc.NAMES as Record<string, string>)[k] || d).replace(/%(?:(\d)\$)?s/g, (_, n) => String(v[n ? n - 1 : i++] ?? '')); };
@@ -34,7 +34,9 @@ all.onscroll = () => { if (all.scrollTop >= 0) all.classList.remove('new'); };
 /** история: что писал; номер — где стоит стрелками, buf — что было набрано до них */
 const PASTKEY = 'mfb-commands', past: string[] = (() => { try { const l = JSON.parse(localStorage[PASTKEY] ?? '[]'); return Array.isArray(l) ? l.filter(s => typeof s === 'string') : []; } catch { return []; } })(); let pos = 0, buf = '';
 function remember(s: string) { if (past.at(-1) !== s) past.push(s); if (past.length > KEEP) past.shift(); if (s[0] === '/') try { localStorage[PASTKEY] = JSON.stringify(past.filter(q => q[0] === '/').slice(-PAST)); } catch { /* места нет — история только до выхода */ } }
-function back(d: number) { const to = Math.max(0, Math.min(past.length, pos + d)); if (to === pos) return; if (pos === past.length) buf = line.value; pos = to; put(to === past.length ? buf : past[to]); read(false); }
+function back(d: number) { const to = Math.max(0, Math.min(past.length, pos + d)); if (to === pos) return; if (pos === past.length) buf = line.value; pos = to; put(to === past.length ? buf : past[to]); read(false); worn(); }
+/** стрелки истории в строке — для телефона: у клавиатуры свои стрелки спрятаны, а при пустой строке ещё и выключены (просил пользователь 2026-12-31). Листать некуда — бледные */
+const worn = () => { for (const b of chatEl.querySelectorAll<HTMLButtonElement>('[data-past]')) { const up = b.dataset.past === '-1'; b.classList.toggle('off', up ? pos === 0 : pos === past.length); b.setAttribute('aria-label', t(up ? 'chatPrev' : 'chatNext')); } };
 
 /** что разобрано; list — подсказки, cur — выбранная, off — первая видимая, src — строка, к которой они */
 /** точка, куда смотрит игрок, — если до блока достаёт */ const aimAt = () => { const h = me.seen(); return h && ray.ray.at(h.dist, h.pos.clone()).toArray().map(v => v + .5); };
@@ -77,13 +79,13 @@ function run(text: string) {
 line.oninput = () => read(); line.addEventListener('scroll', () => ink.scrollLeft = line.scrollLeft);
 document.addEventListener('selectionchange', () => { if (!chatEl.hidden && !open) draw(); });
 export function openChat(text = '') {
-  const w = me.w; if (!w || w.life?.dead || !chatEl.hidden) return; line.value = text; line.setAttribute('aria-label', t('chat')); pos = past.length; buf = '';
+  const w = me.w; if (!w || w.life?.dead || !chatEl.hidden) return; line.value = text; line.setAttribute('aria-label', t('chat')); pos = past.length; buf = ''; worn();
   chatEl.hidden = false; fit(); all.scrollTop = 0; all.classList.remove('new'); line.focus(); put(text); read(false); document.exitPointerLock?.();
 }
 export function closeChat() { line.blur(); chatEl.hidden = true; open = false; }
 const enter = () => { const text = line.value.trim().replace(/\s+/g, ' '); closeChat(); if (!text || !me.w) return; remember(text); if (text[0] === '/') run(text); else tell(`<${t('chatMe')}> ${text}`, false, true); };
-box.onpointerdown = e => e.preventDefault(); // клавиатура телефона не прячется
-chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (b) accept(+b.dataset.q!); else if ((e.target as HTMLElement).classList.contains('goto')) { put('/tp @s ' + (e.target as HTMLElement).textContent!.slice(1, -1).replaceAll(',', '')); line.focus(); read(false); } else if (e.target === chatEl) closeChat(); }; // координаты из /locate — сразу командой
+for (const e of [box, chatEl.querySelector<HTMLElement>('.past')!]) e.onpointerdown = e => e.preventDefault(); // клавиатура телефона не прячется
+chatEl.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'), h = (e.target as HTMLElement).closest<HTMLElement>('[data-past]'); if (h) back(+h.dataset.past!); else if (b) accept(+b.dataset.q!); else if ((e.target as HTMLElement).classList.contains('goto')) { put('/tp @s ' + (e.target as HTMLElement).textContent!.slice(1, -1).replaceAll(',', '')); line.focus(); read(false); } else if (e.target === chatEl) closeChat(); }; // координаты из /locate — сразу командой
 box.addEventListener('pointermove', e => { const i = +((e.target as HTMLElement).dataset.q ?? -1); if (e.pointerType === 'mouse' && i >= 0 && i !== cur) { cur = i; draw(); } });
 { // палец листает список подсказок
   let y = 0; box.addEventListener('pointerdown', e => { y = e.clientY; }); box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') return; const d = Math.trunc((e.clientY - y) / (ROW * S)); if (d) { y += d * ROW * S; slide(d); } }); }
