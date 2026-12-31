@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { GROUPS, herd, lodged, may, roam, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
+import { GROUPS, herd, lodged, may, roam, slimy, spread, type Pack, type Wild, placed, rests } from '../src/core/entity/natural.ts';
 import { BORN } from '../src/core/entity/spawnRules.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { KIN } from '../src/core/world/gen/items.ts';
@@ -85,4 +85,10 @@ test('подводная крепость: стражи рождаются в в
   const w = new World(); for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) { for (let y = 40; y < 60; y++) w.set(`${x},${y},${z}`, 'minecraft:water[level=0]'); w.set(`${x},60,${z}`, 'minecraft:prismarine'); }
   const env = { get: (x: number, y: number, z: number) => w.at(x, y, z), sea: 63, spot: ([x, y, z]: number[]) => ({ at: (a: number, b: number, c: number) => w.at(x + a, y + b, z + c), y, top: 60, diff: 2, block: 0, sky: 0, raw: 0, biome: 'deep_ocean' }) } as any, d = new GameRandom(1n);
   assert.ok(may('guardian', env, 8, 50, 8, d)); assert.ok(!may('zombie', env, 8, 50, 8, d), 'зомби на воде не встанет');
+});
+
+test('опора по номерам блоков — та же, что по строкам: все виды мобов', () => {
+  const w = new World(), S = ['', 'stone', 'grass_block[snowy=false]', 'water[level=0]', 'lava[level=0]', 'oak_leaves[distance=1,persistent=false,waterlogged=false]', 'powder_snow', 'sweet_berry_bush[age=3]', 'short_grass', 'rail[shape=north_south,waterlogged=false]', 'stone_slab[type=bottom,waterlogged=false]', 'stone_slab[type=bottom,waterlogged=true]', 'fire[age=0,east=false,north=false,south=false,up=false,west=false]', 'wither_rose', 'magma_block', 'ice', 'sand', 'glass', 'bedrock', 'redstone_block'].map(s => s && 'minecraft:' + s);
+  S.forEach((a, x) => S.forEach((b, z) => { w.setId(x, 0, z, w.id(a)); w.setId(x, 1, z, w.id(b)); w.setId(x, 2, z, w.id(S[(x * 7 + z * 3) % S.length])); })); const get = (x: number, y: number, z: number) => w.at(x, y, z), env = { get, ids: { at: (x: number, y: number, z: number) => w.idAt(x, y, z), pal: w.pal } } as any;
+  let yes = 0; for (const t of Object.keys(MOBS)) for (let x = 0; x < S.length; x++) for (let z = 0; z < S.length; z++) for (const y of [0, 1, 2]) { const r = placed(t, get, x, y, z); assert.equal(rests(t, env, x, y, z), r, `${t}: ${[y - 1, y, y + 1].map(h => get(x, h, z))}`); if (r) yes++; } assert.ok(yes > 1000);
 });

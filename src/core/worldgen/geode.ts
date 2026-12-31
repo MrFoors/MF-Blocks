@@ -1,19 +1,18 @@
 // Аметистовая жеода (GeodeFeature): несколько точек рядом, у каждой клетки — сумма близостей к ним. Чем больше, тем глубже слой: базальт, кальцит, аметист, пустота.
 // Шум чуть мнёт границы, у почти каждой жеоды — трещина наружу. Почки ставятся в конце на отобранных клетках аметиста.
-import type { GameRandom } from '../random.ts';
+import { GameRandom } from '../random.ts';
 import { noise, perlin, type Octave } from '../structure/endTerrain.ts';
 import { fluid } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { int } from './blocks.ts';
 import { dotFast } from './rust.ts';
 import { full } from './ore.ts';
-import { CarveRandom } from './random.ts';
 
 type Point = [number, number, number, number];
 const bare = (s: string) => s.replace(/^#?minecraft:/, '').replace(/\[.*/, ''), DIRS: [string, number, number, number][] = [['down', 0, -1, 0], ['up', 0, 1, 0], ['north', 0, 0, -1], ['south', 0, 0, 1], ['west', -1, 0, 0], ['east', 1, 0, 0]];
 /** NormalNoise с одной октавой −4: два шума, второй чуть чаще. Случайное — от хеша имени октавы (String.hashCode «octave_-4») */
 function rough(seed: bigint) {
-  const r = new CarveRandom(seed), name = BigInt([...'octave_-4'].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 0)), one = (key: bigint, freq: number): Octave => ({ ...perlin(new CarveRandom(name ^ key)), fudge: 1e9, freq, amp: Math.fround(5 / 6) });
+  const r = new GameRandom(seed), name = BigInt([...'octave_-4'].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 0)), one = (key: bigint, freq: number): Octave => ({ ...perlin(new GameRandom(name ^ key)), fudge: 1e9, freq, amp: Math.fround(5 / 6) });
   const a = one(r.long(), 1 / 16), b = one(r.long(), 1.0181268882175227 / 16), at = (o: Octave, x: number, y: number, z: number) => Math.fround(o.amp * noise(o, x * o.freq, y * o.freq, z * o.freq)); const both = [a, b].map(o => ({ ...o, smear: false }));
   return (x: number, y: number, z: number) => { const v = dotFast(both, x, y, z); return v === v ? v : Math.fround(at(a, x, y, z) + at(b, x, y, z)); }; // на жеоду 36 тысяч точек: считает модуль на Rust (rust.ts), нет его — прежний код
 }

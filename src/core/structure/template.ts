@@ -29,8 +29,8 @@ export function spin(p: Pos, r: number, v: Pos, half = 0): Pos { const x = p[0],
 /** зеркало до поворота; half — точка внутри клетки */
 const flipped = ([x, y, z]: Pos, m: Mirror | undefined, half = 0): Pos => [m === 'fb' ? half - x : x, y, m === 'lr' ? half - z : z];
 export function boxOf(t: Template, at: Pos, r: number, pivot: Pos, flip: Mirror = null): Box {
-  const a = spin([0, 0, 0], r, pivot), b = spin(flipped([t.size[0] - 1, t.size[1] - 1, t.size[2] - 1], flip), r, pivot);
-  return [0, 1, 2].map(i => Math.min(a[i], b[i]) + at[i]).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + at[i])) as Box;
+  const a = spin([0, 0, 0], r, pivot), b = spin(flipped([t.size[0] - 1, t.size[1] - 1, t.size[2] - 1], flip), r, pivot), lo = (i: number) => Math.min(a[i], b[i]) + at[i], hi = (i: number) => Math.max(a[i], b[i]) + at[i];
+  return [lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)];
 }
 /** контейнеры со случайной добычей (RandomizableContainer): каждому игра тратит одно число, даже если таблицы нет */
 const RANDOM = /^minecraft:((\w*copper_)?chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
@@ -51,7 +51,7 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
       if (o.still && s?.startsWith('minecraft:jigsaw')) { s = final(cell.nbt?.final_state); if (s === VOID) continue; } if (o.turn) { const v = o.turn(s, ...q); if (v === undefined) continue; s = v; } all.push(cell); now.push(s ? 'minecraft:' + B.parse(s).name : ''); }
     for (const h of hides) { const g = legacyAt(new GameRandom(h.seed).long(), at[0], w.ry(at[1]), at[2]), l = all.map((_, i) => i); for (let i = l.length; i > 1; i--) { const k = g.int(i); [l[i - 1], l[k]] = [l[k], l[i - 1]]; }
       let n = 0; for (const i of l) { if (n >= h.limit) break; if (now[i] === h.from && !found.has(all[i])) { found.set(all[i], h); n++; } } } }
-  for (const cell of cells) { let { p, s, nbt } = cell; const q = move(p); if (!inside(c, ...q) || !s && o.air === false) continue;
+  for (const cell of cells) { let { p, s, nbt } = cell; const q = move(p); if (!inside(c, q[0], q[1], q[2]) || !s && o.air === false) continue;
     if (s?.startsWith('minecraft:jigsaw') && !o.still) { const v = final(nbt?.final_state); if (v !== VOID) joints.push([q, v]); nbt = undefined; } // вне пазла замок сначала встаёт сам, а блоком становится в самом конце
     else if (s?.startsWith('minecraft:jigsaw')) { s = final(nbt?.final_state); nbt = undefined; if (s === VOID || !s && o.air === false) continue; } // замок пазла после сборки — обычный блок
     if (s?.startsWith('minecraft:structure_block')) { if (nbt?.metadata) marks.push({ p: q, what: nbt.metadata }); continue; } // метка — не блок: порча её не трогает
