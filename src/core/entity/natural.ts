@@ -19,13 +19,14 @@ export const reachOf = (type: string) => REACH[KIN[type]] ?? 128;
 /** в постройке — свои жильцы (spawn_overrides): в хижине ведьмы — ведьмы и кошки, у аванпоста — разбойники, в подводной крепости — стражи, в крепости Незера — ифриты и скелеты-иссушители, в древнем городе и камерах испытаний — никого */
 const LODGERS: Record<string, Folk['by']> = { swamp_hut: { monster: [['witch', 1, 1, 1]], creature: [['cat', 1, 1, 1]] }, pillager_outpost: { monster: [['pillager', 1, 1, 1]] }, fortress: { monster: [['blaze', 10, 2, 3], ['zombified_piglin', 5, 4, 4], ['wither_skeleton', 8, 5, 5], ['skeleton', 2, 5, 5], ['magma_cube', 3, 4, 4]] }, monument: { monster: [['guardian', 1, 2, 4]], axolotls: [], underground_water_creature: [] }, ...Object.fromEntries(['ancient_city', 'trial_chambers'].map(k => [k, Object.fromEntries(GROUPS.map(g => [g[0], []]))])) }, INNER = new Map<Folk, Map<string, Folk>>();
 /** вся крепость Незера одной коробкой: на её кирпиче свои мобы появляются и между частями (isInNetherFortressBounds) */ const HULL = new WeakMap<number[][], number[][]>(), whole = (l: number[][]) => { let v = HULL.get(l); if (!v) HULL.set(l, v = [l.reduce((a, b) => a.map((n, i) => i < 3 ? Math.min(n, b[i]) : Math.max(n, b[i])))]); return v; };
+/** есть ли у постройки свои жильцы */ export const hosts = (id: string) => !!LODGERS[id];
 export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] }>, x: number, y: number, z: number, /** что под ногами */ under?: string): Folk {
   for (const q of zones) if (LODGERS[q.id] && (q.id === 'fortress' && under?.startsWith('minecraft:nether_bricks') ? whole(q.boxes) : q.boxes).some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) { let m = INNER.get(f); if (!m) INNER.set(f, m = new Map()); if (!m.has(q.id)) m.set(q.id, { ...f, by: { ...f.by, ...LODGERS[q.id] } }); return m.get(q.id)!; } return f;
 }
 /** из одной стаи: первый и сколько уже есть */
 export type Pack = { n: number, first?: unknown, gang?: { baby?: boolean, camel?: boolean } };
 export type Wild = {
-  get: Get, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
+  get: Get, /** то же номером состояния: правила опоры считаются по одному разу на вид и состояние */ ids?: { at: (x: number, y: number, z: number) => number, pal: string[] }, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
   /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,
   /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice };
 
@@ -44,6 +45,18 @@ export const empty = (type: string, s: string | null | undefined) => !s || !(fla
 export function placed(type: string, get: Get, x: number, y: number, z: number) {
   if (FREE.test(type)) return true; const s = get(x, y, z); if (WATER.test(type)) return wet(s) && !(flags(get(x, y + 1, z)) & FLAG.conductor); if (type === 'strider') return fluidOf(s ?? undefined)?.t === 'lava';
   return soil(type, get(x, y - 1, z)) && empty(type, s) && empty(type, get(x, y + 1, z));
+}
+/** placed по номерам: 1 — считали, 2 — опора, 4 — можно быть внутри, 8 — вода, 16 — лава, 32 — плотный. Палитра только растёт */
+const TRAITS = new WeakMap<string[], Map<string, { how: number, t: Uint8Array }>>();
+function traits(type: string, pal: string[]) {
+  let m = TRAITS.get(pal); if (!m) TRAITS.set(pal, m = new Map()); let k = m.get(type); if (!k) m.set(type, k = { how: FREE.test(type) ? 0 : WATER.test(type) ? 1 : type === 'strider' ? 2 : 3, t: new Uint8Array(0) });
+  if (k.t.length < pal.length) { const n = new Uint8Array(pal.length * 2); n.set(k.t); k.t = n; } return k;
+}
+const trait = (type: string, t: Uint8Array, pal: string[], id: number) => t[id] || (t[id] = 1 | (soil(type, pal[id]) ? 2 : 0) | (empty(type, pal[id]) ? 4 : 0) | (wet(pal[id]) ? 8 : 0) | (fluidOf(pal[id] || undefined)?.t === 'lava' ? 16 : 0) | (flags(pal[id]) & FLAG.conductor ? 32 : 0));
+/** placed по номерам блоков; номеров нет — по строкам */
+export function rests(type: string, w: Wild, x: number, y: number, z: number) {
+  if (!w.ids) return placed(type, w.get, x, y, z); const { at, pal } = w.ids, { how, t } = traits(type, pal), q = (h: number) => trait(type, t, pal, at(x, h, z));
+  return how === 0 || (how === 1 ? !!(q(y) & 8) && !(q(y + 1) & 32) : how === 2 ? !!(q(y) & 16) : !!(q(y - 1) & 2) && !!(q(y) & 4) && !!(q(y + 1) & 4));
 }
 /** слизневый чанк (WorldgenRandom.seedSlimeChunk): в скобках — 32 бита, как int в игре */
 export const slimy = (cx: number, cz: number, seed: bigint) => { const i = Math.imul; return new GameRandom(BigInt.asIntN(64, seed + BigInt(i(i(cx, cx), 4987142)) + BigInt(i(cx, 5947611)) + BigInt(i(cz, cz)) * 4392871n + BigInt(i(cz, 389711))) ^ 987234911n).int(10) === 0; };
@@ -87,12 +100,12 @@ export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (ty
   for (let g = 0; g < 3; g++) {
     let x = sx, z = sz, who: Entry | null = null, /** чей список: в том же биоме искать вид незачем */ from: Entry[] | undefined, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
     for (let i = 0; i < max; i++) {
-      x += r.int(6) - r.int(6); z += r.int(6) - r.int(6); const at = [x + .5, y, z + .5], far = w.far(at[0], y, at[2]); if (far === null || far <= 576) continue;
+      x += r.int(6) - r.int(6); z += r.int(6) - r.int(6); const far = w.far(x + .5, y, z + .5); if (far === null || far <= 576) continue;
       if (w.home && (w.home[0] - x) ** 2 + (w.home[1] + .5 - y) ** 2 + (w.home[2] - z) ** 2 < 576 || (x >> 4 !== sx >> 4 || z >> 4 !== sz >> 4) && !w.live(x >> 4, z >> 4)) continue;
       const here = w.folk(x, y, z)?.by[group];
       if (!who) { if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) break; who = pick(here, r); from = here; if (!who) break; max = count(who, r); }
-      const type = who[0], lim = reachOf(type) ** 2; if (far > lim && !/^(pillager|shulker)$/.test(type) || here !== from && !here?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
-      if (!placed(type, w.get, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) continue;
+      const type = who[0], lim = reachOf(type) ** 2, at = [x + .5, y, z + .5]; if (far > lim && !/^(pillager|shulker)$/.test(type) || here !== from && !here?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
+      if (!rests(type, w, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) continue;
       const yaw = f32(r.float() * 360); if (far > lim && !stays(type) || !likes(type, w.spot([x, y, z])) || obstructed(type, w, at)) continue;
       const lone = w.make(type, at, yaw, pack); pack.n++; all++; done?.(type, x, y, z); if (all >= crowdMax(type)) return; if (lone) break;
     }
@@ -127,16 +140,17 @@ export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
 let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (без кольца импортов) */ export const setWidth = (f: (t: string) => number) => { widthOf = f; };
 
 /** виды, которым где-нибудь (в Незере) бывает тесно по цене: остальных о биоме не спрашиваем */ let pricey = new Set<string>(), pricedAt = -1; const dear = () => { if (pricedAt !== BIOMES.size) { pricedAt = BIOMES.size; pricey = new Set([...BIOMES.values()].flatMap(b => Object.keys(b.mobs?.cost ?? {}))); } return pricey; };
+/** чанки вокруг игрока, парами */ const LIST = new Int32Array(2 * 17 * 17);
 /** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
 export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8, /** кто замер за дальностью симуляции: в счёт идут и они (createState), но по полному пределу — иначе за краем копились бы без конца */ still: { type: string }[] = []) {
   const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
   const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = dear().has(type) && w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
   for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
   const share = Math.min(1, ((range * 2 + 1) / 17) ** 2), caps = GROUPS.map(([g, max, d]): [string, number, number] => [g, Math.ceil(max * share), d]), now = caps.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max && (!still.length || (all[g] ?? 0) + still.filter(e => KIN[e.type] === g).length < GROUPS.find(q => q[0] === g)![1])); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
-  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
-  for (let i = list.length; i > 1; i--) { const j = r.int(i); [list[i - 1], list[j]] = [list[j], list[i - 1]]; } // Util.shuffle
+  const hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; let len = 0; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) { LIST[len++] = cx; LIST[len++] = cz; } len >>= 1;
+  for (let i = len; i > 1; i--) { const a = i * 2 - 2, b = r.int(i) * 2, x = LIST[a], z = LIST[a + 1]; LIST[a] = LIST[b]; LIST[a + 1] = LIST[b + 1]; LIST[b] = x; LIST[b + 1] = z; } // Util.shuffle
   const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
-  for (const [cx, cz] of list) for (const [g, max] of now) {
-    if ((near[g] ?? 0) >= max) continue; const x = cx * 16 + r.int(16), z = cz * 16 + r.int(16), y = w.min + r.int(w.top(x, z) + 1 - w.min + 1); if (y >= w.min + 1) spread(g, w, [x, y, z], test, add);
+  for (let i = 0; i < len; i++) for (const [g, max] of now) {
+    if (near[g]! >= max) continue; const x = LIST[i * 2] * 16 + r.int(16), z = LIST[i * 2 + 1] * 16 + r.int(16), y = w.min + r.int(w.top(x, z) + 1 - w.min + 1); if (y >= w.min + 1 && !(w.wall?.(x, y, z))) spread(g, w, [x, y, z], test, add); // в стене — сразу мимо: таких почти все
   }
 }
