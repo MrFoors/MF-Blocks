@@ -54,16 +54,6 @@ export class Spot {
 /** nextInt из 31 бита: 0…n−1 */
 function below(n: number, bits: () => number) { if ((n & n - 1) === 0) return Math.floor(n * bits() / 2147483648); for (;;) { const v = bits(), m = v % n; if (v - m + n - 1 < 2147483648) return m; } }
 
-/** старое случайное (LegacyRandomSource) — те же числа, что у GameRandom, но 48 бит двумя половинами: туннелям их нужны сотни тысяч */
-export class CarveRandom extends GameRandom {
-  private declare hi: number; private declare lo: number;
-  override seed(v: bigint) { super.seed(v); const s = BigInt.asUintN(48, v ^ 0x5deece66dn); this.hi = Number(s >> 24n); this.lo = Number(s & 0xffffffn); }
-  protected override next(bits: number) {
-    const l = this.lo * 0xece66d + 11, c = Math.floor(l / 16777216); this.hi = (this.hi * 0xece66d + this.lo * 0x5de + c) % 16777216; this.lo = l % 16777216;
-    return bits <= 24 ? this.hi >>> 24 - bits : this.hi * 2 ** (bits - 24) + (this.lo >>> 48 - bits);
-  }
-  override int(n: number) { return below(n, () => this.next(31)); }
-}
 /** число украшений чанка (setDecorationSeed); к нему прибавляется номер украшения и 10000 × шаг */
 export function decorationSeed(seed: bigint, cx: number, cz: number) {
   const r = new WorldRandom(seed), a = r.long() | 1n, b = r.long() | 1n; return BigInt.asIntN(64, BigInt(cx * 16) * a + BigInt(cz * 16) * b ^ seed);
