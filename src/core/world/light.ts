@@ -8,7 +8,7 @@ import { damp, emits, occludes } from './support.ts';
 import { FLAG, info } from './game.ts';
 
 const N = CH * CH, SKY = 4, BLOCK = 0;
-const FULL = new Uint8Array(N).fill(240), DARK = new Uint8Array(N); // общие: перед записью — копия
+const FULL = new Uint8Array(N).fill(240); export const DARK = new Uint8Array(N); // общие: перед записью — копия
 type LC = { x: number, z: number, L: Uint8Array[], low: Int16Array, nb: (LC | null)[] }; // low — нижняя светлая клетка столбца; nb — соседи: восток, запад, юг, север
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]; // по порядку nb
 const DIRS = ['east', 'west', 'south', 'north', 'up', 'down'];
