@@ -8,8 +8,9 @@ export function mend(pal: string[], data: Dump['c'][number], states: string[], c
   if (!cells.length) return { pal, data }; const p = [...pal], num = new Map(p.map((s, i) => [s, i])), id = states.map(s => { let n = num.get(s); if (n === undefined) num.set(s, n = p.push(s) - 1); return n; }), by = new Map<number, number[]>();
   for (let j = 0; j < cells.length; j += 2) { const y = Math.floor(cells[j] / 4096) - 2048; let l = by.get(y); if (!l) by.set(y, l = []); l.push(cells[j] % 4096, id[cells[j + 1]]); }
   const layers = new Map<number, ArrayLike<number>>(data[2] as unknown as [number, ArrayLike<number>][]);
-  for (const [y, l] of by) { const full = new Uint16Array(4096), r = layers.get(y); if (r) for (let i = 0, j = 0; j < r.length; j += 2) { full.fill(r[j + 1], i, i + r[j]); i += r[j]; } for (let j = 0; j < l.length; j += 2) full[l[j]] = l[j + 1]; layers.set(y, runs(full)); }
+  for (const [y, l] of by) { const full = FULL, r = layers.get(y); if (!r) full.fill(0); else { let i = 0; for (let j = 0; j < r.length; j += 2) { const v = r[j + 1], e = i + r[j]; if (e - i < 32) for (; i < e; i++) full[i] = v; else full.fill(v, i, i = e); } full.fill(0, i); } for (let j = 0; j < l.length; j += 2) full[l[j]] = l[j + 1]; layers.set(y, runs(full)); }
   return { pal: p, data: [data[0], data[1], [...layers]] as unknown as Dump['c'][number] };
 }
+/** черновики: слой целиком и его отрезки — раньше новые на каждый правленый слой */ const FULL = new Uint16Array(4096), OUT = new Uint16Array(8192);
 /** слой 64×64 → [сколько подряд, номер, …] */
-export function runs(l: Uint16Array): Uint16Array { const o: number[] = []; for (let i = 0; i < l.length;) { let j = i + 1; while (j < l.length && l[j] === l[i]) j++; o.push(j - i, l[i]); i = j; } return Uint16Array.from(o); }
+export function runs(l: Uint16Array): Uint16Array { let n = 0; for (let i = 0; i < l.length;) { const v = l[i]; let j = i + 1; while (j < l.length && l[j] === v) j++; OUT[n++] = j - i; OUT[n++] = v; i = j; } return OUT.slice(0, n); }

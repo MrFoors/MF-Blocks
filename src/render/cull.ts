@@ -49,8 +49,7 @@ export function shows(m: THREE.Mesh, on: Uint8Array | null) { if (!on || sunOn()
 /** кусок склеивают: какие клетки видны сейчас. Нового в карте ещё нет — ставим его туда и смотрим; null — не узнать (карту пора строить заново) */
 export function seenNow(k: number, x: number, z: number, cells: number[]): ((cell: number) => boolean) | null {
   const v = views.get(k); if (blind || cullOff.on || sunOn()) return null;
-  if (!v || v.raw) { if (!a || x * 4 <= a[0] || x * 4 + 3 >= b[0] || z * 4 <= a[2] || z * 4 + 3 >= b[2]) return null; const cache = slabCache.get(k), X = x * 4, Z = z * 4; for (let y = a[1]; y <= b[1]; y++) for (let q = 0; q < 16; q++) sight.set(X + (q & 3), y, Z + (q >> 2), OPEN);
-    for (const c of cells) { const y = Math.floor(c / 16); if (y <= a[1] || y >= b[1]) return null; sight.set(X + (c & 3), y, Z + (c >> 2 & 3), cache?.get(c)?.see ?? OPEN); }
+  if (!v || v.raw) { if (!a || x * 4 <= a[0] || x * 4 + 3 >= b[0] || z * 4 <= a[2] || z * 4 + 3 >= b[2]) return null; const X = x * 4, Z = z * 4; for (const c of cells) { const y = Math.floor(c / 16); if (y <= a[1] || y >= b[1]) return null; } column(x, z, cells, slabCache.get(k), true);
     const p = cam.position; sight.look(Math.floor(p.x + .5) >> 4, Math.floor(Math.floor(p.y + .5) / SLAB), Math.floor(p.z + .5) >> 4); const l = new Set(cells.filter(c => sight.sees(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3)))); return c => l.has(c); }
   if (!v.on) return () => true; const s = new Set<number>(), all = new Set(v.cells); v.cells.forEach((c, i) => { if (v.on![i]) s.add(c); }); return c => s.has(c) || !all.has(c); }
 // ОТКРЫЛОСЬ СРАЗУ МНОГО. Вылетел из-за холма или к каньону — всё, что было спрятано, уходило видеокарте в одном кадре: до 7 МБ при пределе 0,4 (замер 2026-12-29), и через кадр-два телефон замирал на 100 мс.
@@ -101,10 +100,16 @@ function boxOf(x: number, z: number, cells: number[], on: Uint8Array | null) { /
 }
 const V = new THREE.Vector3();
 
+/** клетки куска — на карту; clear — остальные в его столбцах пустые. Каждая пишется один раз, сразу верной: тогда видно, что карта прежняя, и искать видимое заново не нужно (Sight.look) */
+let col = new Uint16Array(0);
+function column(x: number, z: number, cells: number[], cache: { get(c: number): { see: number } | undefined } | undefined, clear: boolean) {
+  const X = x * 4, Z = z * 4, y0 = a![1], n = (b[1] - y0 + 1) * 16; if (clear) { if (col.length < n) col = new Uint16Array(n); col.fill(OPEN, 0, n); }
+  for (const c of cells) { const see = cache?.get(c)?.see ?? OPEN; if (clear) col[c - y0 * 16] = see; else sight.set(X + (c & 3), Math.floor(c / 16), Z + (c >> 2 & 3), see); }
+  if (clear) for (let i = 0; i < n; i++) sight.set(X + (i & 3), y0 + (i >> 4), Z + (i >> 2 & 3), col[i]);
+}
 /** карта клеток: новые и ушедшие куски; вышли за границы — вся заново. false — мир слишком велик */
 function fill() {
-  const put = (k: number, clear: boolean) => { const [x, z] = ckXZ(k), cache = slabCache.get(k); if (clear) for (let y = a![1]; y <= b[1]; y++) for (let q = 0; q < 16; q++) sight.set(x * 4 + (q & 3), y, z * 4 + (q >> 2), OPEN);
-    for (const c of views.get(k)?.cells ?? []) sight.set(x * 4 + (c & 3), Math.floor(c / 16), z * 4 + (c >> 2 & 3), cache?.get(c)?.see ?? OPEN); };
+  const put = (k: number, clear: boolean) => { column(...ckXZ(k) as [number, number], views.get(k)?.cells ?? [], slabCache.get(k), clear); };
   const fits = (k: number) => { const [x, z] = ckXZ(k), v = views.get(k); return x * 4 > a![0] && x * 4 + 3 < b[0] && z * 4 > a![2] && z * 4 + 3 < b[2] && (!v || !v.cells.length || Math.floor(v.cells[0] / 16) > a![1] && Math.floor(v.cells[v.cells.length - 1] / 16) < b[1]); };
   if (a && [...fresh].every(k => !views.has(k) || fits(k))) { for (const k of fresh) if (fits(k)) put(k, true); fresh.clear(); return true; }
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -120,15 +125,16 @@ let thinKey = ''; /** куски, где ещё не пересчитали, и 
 /** сколько растений нужно в клетках: по расстоянию от камеры до клетки. Место камеры — с шагом 4 блока: пока она рядом с ним, растаявшее не понадобится, а ещё 4 блока — запас на то, что считаем не сразу. Поэтому не спешим: считаем по куску, перекладываем по сетке, пока есть время.
  *  Раньше считали от клетки до клетки, с запасом до 24 блоков, и половина граней растений в кадре уже растаяла (джунгли: 5,6 тыс. из 12,2, замер 2026-12-30).
  *  Раньше все куски считались в одном кадре, и на Redmi это бывало 14 мс (запись главного, 2026-12-26) */
+/** черновики: чаще всего ничего не сменилось, и новые массивы на каждый кусок были лишними */ let cutS = new Uint8Array(0), baldS = new Uint8Array(0);
 function thin(p: THREE.Vector3, all: boolean, whole: boolean) {
   const x = Math.round(p.x / 4) * 4, y = Math.round(p.y / 4) * 4, z = Math.round(p.z / 4) * 4, k = all ? 'all' : `${x},${y},${z}`, end = whole ? Infinity : performance.now() + 2, bush = gfx.leaves === 'pack' ? TWIG : LUSH;
   if (k !== thinKey) { thinKey = k; for (const c of views.keys()) thins.add(c); }
   /** от камеры до клетки по оси: номер клетки, её размер */ const gap = (c: number, s: number, at: number) => Math.max(0, c * s - .5 - at, at - c * s + .5 - s);
   for (const c of thins) { thins.delete(c); const v = views.get(c), l = chunkMeshes.get(c); if (!v || !l?.some(m => m.userData.deco || m.userData.twig)) continue;
-    const n = v.cells.length, cut = new Uint8Array(n), bald = new Uint8Array(n); let deco = !v.cut, moult = !v.bald; const h = [0, 1, 2, 3].map(i => gap(v.x * 4 + i, 16, x) ** 2), w = [0, 1, 2, 3].map(i => gap(v.z * 4 + i, 16, z) ** 2);
+    const n = v.cells.length; if (cutS.length < n) { cutS = new Uint8Array(n * 2); baldS = new Uint8Array(n * 2); } const cut = cutS, bald = baldS; let deco = !v.cut, moult = !v.bald; const h = [0, 1, 2, 3].map(i => gap(v.x * 4 + i, 16, x) ** 2), w = [0, 1, 2, 3].map(i => gap(v.z * 4 + i, 16, z) ** 2);
     for (let i = 0; i < n; i++) { const q = v.cells[i], up = gap(Math.floor(q / 16), SLAB, y), r = Math.max(0, Math.sqrt(h[q & 3] + up * up + w[q >> 2 & 3]) - 7.5), d = all ? 0 : r;
       bald[i] = r >= bush ? 1 : 0; cut[i] = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.bald && v.bald[i] !== bald[i]) moult = true; if (v.cut && v.cut[i] !== cut[i]) deco = true; }
-    if (deco) v.cut = cut; if (moult) v.bald = bald; if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
+    if (deco) v.cut = cut.slice(0, n); if (moult) v.bald = bald.slice(0, n); if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
     if (performance.now() > end) break; }
   for (const [m, c] of thinM) { thinM.delete(m); const v = views.get(c); if (!v || !chunkMeshes.get(c)?.includes(m)) continue; /* кусок собран заново */ m.userData.part.cut = m.userData.deco ? v.cut : v.bald; if (!m.userData.raw) order(m, v.on); if (performance.now() > end || laden()) break; }
 }
