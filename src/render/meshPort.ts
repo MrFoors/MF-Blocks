@@ -3,16 +3,16 @@
 import { blendColor, setColors, type Colors, type Tint } from '../core/world/biomes.ts';
 import { softly } from '../core/world/soft.ts';
 import { CH, SLAB, type Area } from '../core/world/world.ts';
-import { mesher, type Env, type G, type Info, type Slab, type Tables } from './mesh.ts';
+import { mesher, seeOf, type Env, type G, type Info, type Slab, type Tables } from './mesh.ts';
 
 /** слой снимка: 64×64 своих блоков и край соседей — z −1 и z 64 (x −1…64), x −1 и x 64 (z 0…63) */
 export const RIM = 260, LAYER = CH * CH + RIM;
 /** прибавка к таблицам (from — с какого номера; 0 — всё заново) */
 export type More = { from: number, tabs: Record<Exclude<keyof Tables, 'T' | 'Lk'> | 'fall', Uint8Array>, T: any[], stamps: any[], Lk: Int32Array, infos: [number, Info][], colors?: Colors, leaves: string, /** сглаживание биомов */ blend: number, water: any };
-export type Job = { id: number, x: number, z: number, y0: number, min: number, cutY: number, /** y0…: есть ли слой */ has: Uint8Array, buf: Uint16Array, cells: number[], areas: (Area | undefined)[], bare: [number, number, number, number][] };
+export type Job = { id: number, x: number, z: number, y0: number, min: number, cutY: number, /** y0…: есть ли слой */ has: Uint8Array, buf: Uint16Array, cells: number[], /** из этих клеток нужно только, сквозь что видно */ deep?: number[], areas: (Area | undefined)[], bare: [number, number, number, number][] };
 /** часть — один материал одного вида (0 — земля, 1…4 — веточки по четвертям, 5 — растения): клетки и сколько в каждой вершин; d — грани по сторонам, подряд */
 export type Part = { kind: number, mat: number, two: boolean, cells: number[], v: number[], d: number };
-export type Done = { id: number, buf: Uint16Array, /** сколько собирал поток */ ms?: number, /** есть то, что умеет только страница */ odd?: boolean, cells?: [cell: number, see: number, inst: Map<number, number[]>][], parts?: Part[], p?: Uint16Array, u?: Uint16Array, c?: Uint8Array, n?: Int8Array, d?: Uint32Array };
+export type Done = { id: number, buf: Uint16Array, /** сколько собирал поток */ ms?: number, /** есть то, что умеет только страница */ odd?: boolean, cells?: [cell: number, see: number, inst: Map<number, number[]>, deep?: boolean][], parts?: Part[], p?: Uint16Array, u?: Uint16Array, c?: Uint8Array, n?: Int8Array, d?: Uint32Array };
 
 /** собранные клетки — в общие массивы: по виду, материалу (в порядке появления, как в chunks.ts) и клетке */
 export function pack(list: [number, Slab][]) {
@@ -24,7 +24,7 @@ export function pack(list: [number, Slab][]) {
 }
 /** обратно в клетки: куски общих массивов, без копий */
 export function unpack(m: Done): Map<number, Slab> {
-  const out = new Map<number, Slab>(m.cells!.map(([q, see, inst]) => [q, { groups: new Map(), twigs: [0, 1, 2, 3].map(() => new Map()), deco: new Map(), inst, see }])); let o = 0, q = 0;
+  const out = new Map<number, Slab>(m.cells!.map(([q, see, inst, deep]) => [q, { groups: new Map(), twigs: [0, 1, 2, 3].map(() => new Map()), deco: new Map(), inst, see, ...deep && { deep } }])); let o = 0, q = 0;
   for (const a of m.parts!) a.cells.forEach((cell, i) => { const v = a.v[i], s = out.get(cell)!; (a.kind === 5 ? s.deco : a.kind ? s.twigs[a.kind - 1] : s.groups).set(a.mat, { p: m.p!.subarray(o * 4, (o + v) * 4), u: m.u!.subarray(o * 2, (o + v) * 2), c: m.c!.subarray(o * 4, (o + v) * 4), n: m.n!.subarray(o * 4, (o + v) * 4), v, two: a.two, d: m.d!.subarray(q, q + a.d) }); o += v; q += a.d; });
   return out;
 }
@@ -44,7 +44,7 @@ export function meshServer() {
     const make = mesher({ ...tab, idAt, min: m.min, cutY: m.cutY, leaves, water, info: (mat, leaf) => leaf && infos[mat * 2 + 1] || infos[mat * 2] /* у воды вокруг листвы своей «лиственной» картинки нет */, stamp: id => stamps[id], lushOf: t => t.lush, fall: id => !!tab.fall[id], moving: () => odd.size > 0, bare: (x, y, z) => odd.size && odd.get(x + ',' + y + ',' + z) || 0,
       rgb: (kind, x, y, z) => { let k = ((y - m.min >> 2) * 4 + KIND[kind]) * 4096 + (z - Z) * 64 + x - X, c = rgb.get(k); if (c === null || c === undefined && soft.near(x, y, z, blend)) { rgb.set(k, null); k = -1 - (((y - m.min) * 4 + KIND[kind]) * 4096 + (z - Z) * 64 + x - X); c = rgb.get(k); } /* у границы биомов цвет свой на каждой высоте, а не один на четыре слоя */ if (!c) { const v = blendColor(kind, biomeAt, x, y, z, soft.mixed, blend); rgb.set(k, c = [0, 0, 0, v >> 16, v >> 8 & 255, v & 255]); } return c; } });
     const list: [number, Slab][] = []; for (const q of m.cells) { const s = make({ x: m.x, z: m.z, layers }, q); if (!s) return { id: m.id, buf, odd: true }; list.push([q, s]); }
-    return { id: m.id, buf, cells: list.map(([q, s]) => [q, s.see, s.inst]), ...pack(list) };
+    return { id: m.id, buf, cells: [...list.map(([q, s]): NonNullable<Done['cells']>[0] => [q, s.see, s.inst]), ...(m.deep ?? []).map((q): NonNullable<Done['cells']>[0] => [q, seeOf(layers, q, tab.Hd), new Map(), true])], ...pack(list) };
   };
   return (m: { more?: More, job?: Job }): [Done, ArrayBuffer[]] | null => { if (m.more) learn(m.more); if (!m.job) return null; const r = build(m.job); return [r, [r.buf, r.p, r.u, r.c, r.n, r.d].flatMap(a => a ? [a.buffer as ArrayBuffer] : [])]; };
 }
