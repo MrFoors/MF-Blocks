@@ -2,7 +2,7 @@
 import { cacheOpen } from '../core/assets/mc.ts';
 import { GEN } from '../core/worldgen/gen.ts';
 import { parseSeed } from '../core/worldgen/seed.ts';
-import { soloKeys, soloList, soloSave, type SoloWorld } from './state.ts';
+import { soloKey, soloKeys, soloList, soloSave, type SoloWorld } from './state.ts';
 
 /** хранилище миров, построек и картинок — общее для всех версий игры. Ждём дольше, чем файлы игры: их можно взять из сети, а мир — только здесь */
 export const dataBox = cacheOpen('mfb-data', 20000);
@@ -14,8 +14,11 @@ export function makeWorld(name: string, seed: string, how: Pick<SoloWorld, 'mode
 }
 export const renameWorld = (id: string, name: string) => soloSave(soloList().map(w => w.id === id ? { ...w, name } : w));
 export async function dropWorld(w: SoloWorld) {
-  soloSave(soloList().filter(x => x.id !== w.id)); try { for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
-  // и записи миров, которых в списке уже нет: прошлое удаление могли прервать
+  soloSave(soloList().filter(x => x.id !== w.id)); let own: string[] | null = null;
+  // какие у мира записи, известно и так; перебор всего хранилища на телефоне — секунды, и соседний мир в это время не открыть (projects.ts, dKeys)
+  try { const list = (k: string) => JSON.parse(localStorage.getItem(soloKey(k, w.id)) || 'null') as number[] | null, d = list('mfb-edits'), g = list('mfb-gen'), at = soloUrl(w.id); if (w.gen && d) own = [...['/s', '/e', '/b', '/i', '/v'].map(q => at + q), ...d.map(k => at + '/d/' + k), ...(g ?? []).map(k => at + '/g' + w.gen + '/' + k)]; for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
+  if (own) { const box = await dataBox; for (const u of own) await box?.delete(u); return; }
+  // мир прежней версии, без списка правок: по именам; заодно записи миров, которых в списке уже нет — прошлое удаление могли прервать
   const box = await dataBox, all = soloUrl(''), left = new Set(soloList().map(x => x.id)); for (const r of await box?.keys() ?? []) if (r.url.startsWith(all) && !left.has(r.url.slice(all.length).split('/')[0])) await box!.delete(r);
 }
 /** уже уходим на другой адрес: кнопка «Назад» и касания ничего не делают */
