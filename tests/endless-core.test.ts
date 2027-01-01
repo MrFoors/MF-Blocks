@@ -44,3 +44,12 @@ test('жители деревни: профессия, детёныш, зомб�
   const a = make(), { pal, data } = stone(0, 0); a.c.handle({ t: 'chunk', pal, data, mobs }); a.c.stop(); all((x, z) => { if (x || z) put(a.c, x, z); }); const l = a.c.sim as any[], of = (t: string) => l.filter(e => e.type === t);
   assert.deepEqual(of('villager').map(e => [e.vil.job, e.vil.type, e.age < 0, e.keep]), [['nitwit', 'taiga', false, true], ['none', 'taiga', true, true]]); assert.equal(of('zombie_villager')[0].vil.type, 'taiga'); assert.equal(of('armor_stand')[0].worn[3].id, M + 'iron_helmet'); assert.ok(new Set(of('horse').map(e => e.skin)).size > 1, 'масти разные');
 });
+
+test('рамка с элитрами в куске (корабль Края): висит, второй раз не появляется; сломал стену — падают и рамка, и элитры', () => {
+  const a = make(), { pal, data } = stone(0, 0, [[10, 6, 10, 'minecraft:stone']]), frame = { pos: [10, 6, 11], facing: 'south', item: 'elytra' };
+  a.c.handle({ t: 'chunk', pal, data, mobs: [{ type: 'item_frame', x: 10.5, y: 6.5, z: 11.03, yaw: 0, frame }] }); a.c.stop(); all((x, z) => { if (x || z) put(a.c, x, z); }); ticks(a.c, 5);
+  assert.deepEqual([...a.c.ents.values()], [{ id: 1, type: 'item_frame', ...frame }]);
+  const kept = a.c.world.chunkData(ck(0, 0)), names = [...a.c.world.pal]; a.c.handle({ t: 'drop', k: ck(0, 0) }); a.c.handle({ t: 'chunk', pal: names, data: kept! }); a.c.stop(); ticks(a.c, 5); assert.equal(a.c.ents.size, 1);
+  (a.c as any).rules.drops = true; a.c.handle({ t: 'edit', cells: [['10,6,10', null]] }); a.c.stop(); assert.equal(a.c.ents.size, 0);
+  assert.ok(['minecraft:item_frame', 'minecraft:elytra'].every(id => a.c.sim.some((e: any) => e.kind === 'item' && e.item.id === id)));
+});
