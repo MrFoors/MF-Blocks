@@ -17,6 +17,7 @@ import { monument } from './monument.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
 import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
+import { CITY, CITY_LOOT, endCity } from './endCity.ts';
 import { jigsaw, type Pools } from './jigsaw.ts';
 import { lootTable } from './chest.ts';
 import { template, type Template } from './template.ts';
@@ -99,6 +100,8 @@ export const KINDS: Record<string, Kind> = {
   fortress: { step: 7, index: 1, loot: ['chests/nether_bridge'], build: fortress, main: p => p[0], zone: 'piece' },
   // жилой, конюшня хоглинов, сокровищница или мост — какой выпадет
   bastion_remnant: { step: 4, index: 18, crawl: 'bastion/starts', loot: ['bridge', 'hoglin_stable', 'other', 'treasure'].map(n => 'chests/bastion_' + n), build: jigsaw({ start: 'bastion/starts', depth: 6, reach: 80, nether: 33 }), main: p => p[0] },
+  // башни, мосты, иногда корабль; главная часть — первый дом
+  end_city: { step: 4, index: 20, templates: CITY, loot: CITY_LOOT, build: endCity, main: p => p[0], ground: p => p[0].box[1] },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 

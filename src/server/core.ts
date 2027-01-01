@@ -118,7 +118,7 @@ import { brokenBanner, type Banner } from '../core/world/banner.ts';
 import { faceOf, isSign, press, write, type Sign } from '../core/world/sign.ts';
 import { BlockEntities, ticking } from '../core/world/blockEntities.ts';
 import { CHESTS, containerSignal, maxStack, packItems, type Container, type Stack } from '../core/world/containers.ts';
-import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
+import { cells, supports, spill, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
 import { ORE_XP } from '../core/world/gen/items.ts';
@@ -356,7 +356,7 @@ export class Core {
       bullet: (e, t, axis) => { this.xp.bullet(e, t, axis); }, blink: (a, b) => { this.fx.push(['blink', ...a, ...b]); },
       gust: (e, at, d) => { this.xp.puff(e, at, d, this.guard?.diff ?? 2); }, clip: (a, b) => this.xp.clip(a, b),
       fangs: (e, x, y, z, a, warm) => { this.xp.fangs(e, x, y, z, a, warm); }, potion: (e, t, id) => { this.xp.lob(e, eyeH(e), t, t.kind === 'mob' ? eyeH(t as Mob) : f32(this.guard?.eye ?? 1.62), id); }, spell: e => { this.fx.push(['witch', e.id]); },
-      chime: c => { this.bells.ring(c); }, rocket: (e, comps) => { this.xp.launch([e.x, e.y + eyeH(e), e.z], comps); }, heroic: () => this.guard?.hero ?? 0,
+      hang: f => { const id = 1 + Math.max(0, ...this.ents.keys()); this.setData('e:' + id, JSON.stringify({ id, type: 'item_frame', ...f })); }, chime: c => { this.bells.ring(c); }, rocket: (e, comps) => { this.xp.launch([e.x, e.y + eyeH(e), e.z], comps); }, heroic: () => this.guard?.hero ?? 0,
       vitals: t => t.kind === 'mob' ? { hp: (t as Mob).hp, fx: id => !!(t as Mob).fx?.has(id) } : { hp: this.guard?.hp ?? 20, fx: id => !!this.guard?.fx?.includes(id) },
       perch: e => this.perch(e),
       loose: (e, w0, h, any) => { const a = box(e); return this.items.inBox([a[0] - w0, a[1] - h, a[2] - w0, a[3] + w0, a[4] + h, a[5] + w0]).filter(i => any || i.pickupDelay === 0); },
@@ -901,7 +901,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     const gone = new Set(ch.filter(([k, , a]) => isE(k) && !a).map(([k]) => k));
     for (const [id, e] of this.ents) {
       if (gone.has('e:' + id) || ![...cells(e, vs), ...supports(e, vs)].some(c => after.has(c.join(',')))) continue;
-      if (!survives(e, c => { const s = get(c); return !!s && !free(s); }, c => { const s = get(c); return !s || free(s); }, vs, this.world.min)) out.push(['e:' + id, JSON.stringify(e), null]);
+      if (!survives(e, c => { const s = get(c); return !!s && !free(s); }, c => { const s = get(c); return !s || free(s); }, vs, this.world.min)) { out.push(['e:' + id, JSON.stringify(e), null]); if (this.rules.drops) { const { at, items } = spill(e, true); for (const it of items) this.items.spawn(at[0], at[1], at[2], it); } }
     }
     return out;
   }
