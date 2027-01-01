@@ -79,7 +79,7 @@ export class Site {
     for (const [x, y, z] of this.marks) { const s = this.get(x, y, z); if (!s) continue;
       if (/_door\[/.test(s)) { const low = s.includes('half=lower'), o = this.get(x, low ? y + 1 : y - 1, z), n = o?.replace(low ? 'half=upper' : 'half=lower', low ? 'half=lower' : 'half=upper'); if (n && n !== o && n !== s && /_door\[/.test(n)) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       if (s.includes('snowy=')) { const n = s.replace(/snowy=\w+/, 'snowy=' + /^minecraft:(snow|snow_block|powder_snow)\b/.test(this.get(x, y + 1, z) ?? '')); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
-      if (/^minecraft:(ladder|(wall_)?torch)\b/.test(s)) { if (!survives(s, (a, b, c) => this.get(x + a, y + b, z + c), y - this.land.min + 1)) this.cells.set(x + ',' + y + ',' + z, null); continue; } // стены нет — в пещере
+      if (/^minecraft:(ladder|(wall_)?torch|\w+_wall_banner)\b/.test(s)) { if (!survives(s, (a, b, c) => this.get(x + a, y + b, z + c), y - this.land.min + 1)) this.set(x, y, z, null); continue; } // стены нет — в пещере или в ещё не поставленном чанке: флаг на стыке пропадает, как в игре
       if (/^minecraft:(red|brown)_mushroom\b/.test(s)) { if (!/^minecraft:(mycelium|podzol|\w+_nylium)\b/.test(this.get(x, y - 1, z) ?? '')) this.cells.set(x + ',' + y + ',' + z, null); continue; } // пока света в чанке нет, игра считает его полным: гриб остаётся только на своей земле
       if (/^minecraft:\w*chest\[.*type=/.test(s)) { const n = this.chest(s, x, y, z); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       const n = B.connect(s, { north: this.get(x, y, z - 1), south: this.get(x, y, z + 1), west: this.get(x - 1, y, z), east: this.get(x + 1, y, z), up: this.get(x, y + 1, z) });
