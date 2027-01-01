@@ -33,6 +33,7 @@ import { spawnEgg } from './spawnEgg.ts';
 import { spear } from './spear.ts';
 import { spyglass } from './spyglass.ts';
 import { pearl, throwable, wind } from './throwable.ts';
+import { enderEye } from './enderEye.ts';
 import { tool } from './tool.ts';
 import { trident } from './trident.ts';
 import { waterPlant } from './waterPlant.ts';
@@ -40,7 +41,7 @@ import { waterPlant } from './waterPlant.ts';
 const ONE: Record<string, Item> = {
   warped_fungus_on_a_stick: onStick, carrot_on_a_stick: onStick,  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
   potion, splash_potion: flask, lingering_potion: flask, shears, glass_bottle: bottle, honeycomb, spyglass, goat_horn: goatHorn, lily_pad: waterPlant, frogspawn: waterPlant,
-  map: emptyMap, compass, armor_stand: armorStand, firework_rocket: firework, brush, writable_book: book, written_book: book, end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
+  ender_eye: enderEye, map: emptyMap, compass, armor_stand: armorStand, firework_rocket: firework, brush, writable_book: book, written_book: book, end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
   [n => n.endsWith('_map'), map],

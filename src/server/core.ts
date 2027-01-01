@@ -15,6 +15,7 @@ import { type Area, P3, World, ck, ckXZ, pack } from '../core/world/world.ts';
 import { Ends, isL, patch } from './end.ts';
 import { at as hour, creaks, dark, darken, MARKS, sunAngle, moonPhase, moveTo, type Clock, type Sky } from '../core/world/day.ts';
 import { chorus } from '../core/player/chorus.ts';
+import { opened } from '../core/world/endPortal.ts';
 import { blast, starsOf, type Rocket } from '../core/entity/projectile/fireworkRocket.ts';
 import { dress, stand } from '../core/entity/decoration/armorStand.ts';
 import { lay, shoved } from '../core/entity/decoration/cushion.ts';
@@ -525,6 +526,7 @@ export class Core {
       case 'taken': { this.asked.delete(a.id); const e = this.sim.find(e => e.id === a.id && !e.removed); if (!e) break;
         if (a.left <= 0) e.kind === 'arrow' ? this.xp.remove(e) : this.items.remove(e as ItemEnt); else { if (e.kind === 'item' && a.left < (e as ItemEnt).item.count) this.items.setItem(e as ItemEnt, { ...(e as ItemEnt).item, count: a.left }); this.asked.set(a.id, this.level.time + 20); } break; } // не влезло — спросим снова через секунду
       case 'dropItem': { const e = this.items.spawn(a.pos[0], a.pos[1], a.pos[2], a.item, a.v as [number, number, number] | undefined, a.v ? 40 : 10); if (a.v) e.mine = true; this.wake(); break; }
+      case 'eye': this.xp.eye(a.pos, a.to); this.wake(); break;
       case 'rocket': if (a.mid) blast(this.xp, { ...this.xp.base(0, a.pos[0], a.pos[1], a.pos[2], a.mid), kind: 'bottle', mine: true } as Rocket, starsOf(a.item), a.mid); else this.xp.launch(a.pos, a.item); this.wake(); break;
       case 'throw': { const s = this.xp.volley(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held, a.item, a.charms) as (Arrow | null)[]; for (const q of s) if (q?.kind === 'arrow' && (a.free || this.guard?.inv && !q.trident)) q.free = true; } this.wake(); break;
       case 'stab': this.stab(a); break;
@@ -1059,6 +1061,10 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
       if (p.level === '8') this.unload(x, y, z);
       else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); this.filled(x, y, z, this.world.at(x, y, z) !== s); }
     } else if (n.endsWith('cauldron')) { if (did.sound) this.snd(x + .5, y + .5, z + .5, did.sound); if (did.to) this.red.setBlockAndUpdate(x, y, z, did.to); }
+    else if (n === 'end_portal_frame') { // EnderEyeItem.useOn
+      this.level.setBlock(x, y, z, this.level.id(s.replace('eye=false', 'eye=true')), 2); this.red.dataChanged(x, y, z); this.fx.push(['socket', x, y, z]); const gate = opened((a, b, c) => this.world.at(a, b, c), [x, y, z]);
+      if (gate) { for (const q of gate) { this.level.destroyBlock(...q, true); this.level.setBlock(...q, this.level.id('minecraft:end_portal'), 2); }
+        const h = this.hero() ?? { x: x + .5, y, z: z + .5 }, [a, b, c] = gate[4], d = [a + .5 - h.x, b - h.y, c + .5 - h.z], l = Math.hypot(...d) || 1; this.snd(h.x + d[0] / l * 2, h.y + 1 + d[1] / l * 2, h.z + d[2] / l * 2, 'block.end_portal.spawn'); } /* 1038: слышно всюду */ }
     else if (n === 'vault') this.hop.key(x, y, z, { id: 'minecraft:' + item, count: 64, ...(comps ? { components: comps } : {}) }); // хватает ли — уже проверил клиент
     else if (/campfire$/.test(n)) this.hop.roast(x, y, z, { id: 'minecraft:' + item, count: 1, ...(comps ? { components: comps } : {}) });
     else if (n === 'sweet_berry_bush') {

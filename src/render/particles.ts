@@ -259,6 +259,9 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'hit') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[3]; i++) particle('damage', m.x + gauss() * .1, m.y + m.h / 2, m.z + gauss() * .1, gauss() * .2, gauss() * .2, gauss() * .2); if (f[2]) crits.push([f[1], 3, 0]); if (f[4]) crits.push([f[1], 3, 1]); continue; }
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
   if (f[0] === 'rocket') { burst([f[1], f[2], f[3]], [f[4], f[5], f[6]], f[7] as Star[]); continue; }
+  if (f[0] === 'eye') { const [, x, y, z, a, b, c, wet] = f, p = [x - a * .25, y - b * .25, z - c * .25]; if (wet) for (let i = 0; i < 4; i++) particle('bubble', p[0], p[1], p[2], a, b, c); else particle('portal', p[0] + r() * .6 - .3, p[1] - .5, p[2] + r() * .6 - .3, a, b, c); continue; } // EyeOfEnder.spawnParticles
+  if (f[0] === 'eyeBreak') { const x = f[1] + .5, y = f[2], z = f[3] + .5; void eyeBits(x, y, z); for (let i = 0; i < 40; i++) { const a = Math.cos(i * Math.PI / 20), b = Math.sin(i * Math.PI / 20); for (const k of [-5, -7]) particle('portal', x + a * 5, y - .4, z + b * 5, a * k, 0, b * k); } continue; } // 2003
+  if (f[0] === 'socket') { sound('block.end_portal_frame.fill', 1, 1, [f[1] + .5, f[2] + .5, f[3] + .5]); for (let i = 0; i < 16; i++) particle('smoke', f[1] + (5 + r() * 6) / 16, f[2] + .8125, f[3] + (5 + r() * 6) / 16, 0, 0, 0); continue; } // 1503
   if (f[0] === 'trail') { particle('spark', f[1], f[2], f[3], gauss() * .05, -f[4] * .5, gauss() * .05); continue; }
   if (f[0] === 'swept') { breakParticles(f[4], f[1], f[2], f[3]); sound(`item.brush.brushing.${f[4].includes('gravel') ? 'gravel' : 'sand'}.complete`, 1, 1, [f[1] + .5, f[2] + .5, f[3] + .5]); continue; } // 3008
   if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
@@ -306,6 +309,11 @@ export async function eatParticles(item: string, x: number, y: number, z: number
     const d = turn([(r() - .5) * .1, r() * .1 + .1, 0]), p = turn([(r() - .5) * .3, -r() * .6 - .3, .6]), b = baseVel(0, 0, 0);
     add({ k: 'terrain', tex: base, cut: [r() * .75, r() * .75], op: base.userData.alpha === 2 ? 1 : undefined, c: [1, 1, 1], frames: null, x: x + p[0], y: y + p[1], z: z + p[2], xd: b[0] * .1 + d[0], yd: b[1] * .1 + d[1] + .05, zd: b[2] * .1 + d[2], life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5), grav: 1, fric: .98, phys: true, speedUp: false }); // BreakingItemParticle
   }
+}
+/** осколки ока (BreakingItemParticle со своей скоростью) */
+async function eyeBits(x: number, y: number, z: number) {
+  const t = await foodTex('ender_eye').catch(() => null); if (!t) return;
+  for (let i = 0; i < 8 && list.length < MAX; i++) { const b = baseVel(0, 0, 0); add({ k: 'terrain', tex: t, cut: [r() * .75, r() * .75], c: [1, 1, 1], frames: null, x, y, z, xd: b[0] * .1 + gauss() * .15, yd: b[1] * .1 + r() * .2, zd: b[2] * .1 + gauss() * .15, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5), grav: 1, fric: .98, phys: true, speedUp: false }); }
 }
 const shapeOf = (state: string) => info(state)?.outline?.length ? info(state)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
 /** блок сломан: x, y, z — клетка (координаты редактора) */
