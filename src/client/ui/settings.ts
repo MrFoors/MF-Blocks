@@ -51,7 +51,7 @@ async function apply(key: string, v: any) {
     const n = prompt(t('skNickQ'), store.get('mfb-skin-nick') || '')?.trim(); if (!n) return;
     toast(t('skNickWait')); const r = await skinByNick(n); if (!r) return toast(t('skNickBad'));
     store.set('mfb-skin-nick', n); if (r.data) store.set('mfb-skin-own', r.data); gfx.skin = r.data ? 'nick' : 'steve'; gfx.arms = r.slim ? 'slim' : 'wide'; }
-  else { const was = [gfx.leaves, gfx.blend ?? 2].join(), sim = simNow(); put(key, key === 'dist' && v > 512 ? 0 : v); if ([gfx.leaves, gfx.blend ?? 2].join() !== was) dirtyAll(); if (simNow() !== sim) sendSim(simNow()); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } }
+  else { const was = [gfx.leaves, gfx.cutout, gfx.blend ?? 2].join(), sim = simNow(); put(key, key === 'dist' && v > 512 ? 0 : v); if ([gfx.leaves, gfx.cutout, gfx.blend ?? 2].join() !== was) dirtyAll(); if (simNow() !== sim) sendSim(simNow()); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } }
   saveGfx(); applyGfx(); setSkin(mySkin()).catch(() => {});
 }
 // свой скин: картинка 64×64 или старая 64×32 — переделывается, как в игре (fixSkin)
