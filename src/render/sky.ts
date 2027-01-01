@@ -6,6 +6,7 @@ import { GameRandom } from '../core/random.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { CLOUD_Y, FOG_COLOR, look, moonPhase, skyColor, skyShine } from '../core/world/day.ts';
 import { me } from '../client/item/item.ts';
+import { DIM } from '../client/state.ts';
 import { dayTime } from '../client/day.ts';
 import { levels } from '../client/weather.ts';
 import { world } from '../editor/edit.ts';
@@ -105,7 +106,8 @@ frameHooks.push(Object.assign(now => {
   // дымка у горизонта: в сторону заката — его цвета; немного цвета самого неба (AtmosphericFogEnvironment)
   cam.getWorldDirection(fwd); let F = l.fog; const west = Math.sin(l.sun * D) > 0 ? -1 : 1, face = fwd.x * west * l.glow[3], mix = (k: number, a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k); if (face > 0) F = mix(face, F, l.glow);
   const near = Math.max(0, Math.min(1, Math.min(512, dist() || 256) / 16 / 32)), S = wet ? l.sky.map((v, i) => v * (1 - wet * (i < 2 ? .5 : .4))) : l.sky; F = mix(1 - (.25 + .75 * near) ** .25, F, S);
-  const deep = tone.water; if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
+  const hell = DIM === 'the_nether'; if (hell) { F = mix(1 - (.25 + .75 * near) ** .25, biome.fog, [0, 0, 0]); mood.k = mood.sun = 0; } // Skybox.NONE: ни неба, ни света от него, вокруг — туман биома
+  const deep = tone.water ?? (hell ? F : null); if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
   backdrop.setRGB(F[0], F[1], F[2], THREE.SRGBColorSpace); (scene.background as THREE.Color).copy(backdrop); scene.fog?.color.copy(backdrop);
   dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
   const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }

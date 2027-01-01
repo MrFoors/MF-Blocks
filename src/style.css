@@ -426,6 +426,9 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 #deathOv button { display: block; min-width: 0; min-height: 0; width: 200px; height: 20px; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font-size: 8px; line-height: 20px; }
 #deathOv button.hot, #deathOv button:active:enabled, #deathOv button:focus-visible { background-image: var(--b_highlighted); }
 #deathOv { touch-action: none; }
+/* в портале Незера: картинка блока на весь экран, кадры — по два тика */
+#gateOv { position: fixed; inset: 0; pointer-events: none; background-size: 100% 3200%; image-rendering: pixelated; animation: gate 3.2s steps(32) infinite; }
+@keyframes gate { to { background-position-y: 103.2258%; } }
 #napOv { position: fixed; inset: 0; z-index: 30; touch-action: none; }
 #napOv > div { position: absolute; inset: 0; }
 #napOv button { position: absolute; left: 50%; bottom: calc(20px * var(--s) + env(safe-area-inset-bottom)); width: 200px; height: 20px; min-height: 0; margin-left: -100px; padding: 0; border: 0; border-radius: 0; transform: scale(var(--s)); transform-origin: 50% 100%; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font-size: 8px; line-height: 20px; text-shadow: 1px 1px 0 #3f3f3f; }

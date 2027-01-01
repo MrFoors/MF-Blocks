@@ -10,7 +10,8 @@ import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
 import { type Area, World, type Zone } from '../core/world/world.ts';
 import type { Mob } from '../core/structure/site.ts';
-import { SOLO, st, store } from '../client/state.ts';
+import type { Gate } from '../core/world/portal.ts';
+import { SOLO, st, store, type Dim } from '../client/state.ts';
 import { dirty, stale } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
 import * as THREE from 'three';
@@ -84,6 +85,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
+  arrived?: (g: Gate) => void,
   chart?: (e: Extract<Event, { t: 'chart' }>) => void,
   /** мир или кусок загружен */ loaded?: () => void,
   /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
@@ -109,6 +111,7 @@ export const coreHooks: { // по одному в строке — чаты до
 } = {};
 /** остановить мир: ядро не тикает, пока не отпустят; время паузы не навёрстывается */ export const sendPause = (on: boolean) => send({ t: 'pause', on });
 export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
+export const sendArrive = (at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number]) => send({ t: 'arrive', at, axis, gate });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -242,6 +245,7 @@ function onEvent(e: Event) {
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'sleep': coreHooks.sleep?.(e); break;
+    case 'arrived': coreHooks.arrived?.(e.gate); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
@@ -271,7 +275,7 @@ function onEvent(e: Event) {
 function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
   for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless }); coreHooks.loaded?.(); }
+export function loadCore(live?: Live, flow: [string, number][] = [], dim?: Dim) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless, dim }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[], area?: Area, mobs?: Mob[], zones?: [string, Zone][]) => { send({ t: 'chunk', pal, data, bes: b, flow, area, mobs, zones }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });

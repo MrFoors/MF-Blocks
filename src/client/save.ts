@@ -1,13 +1,13 @@
 import '../render/chunks.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
-import { SOLO, st, store } from './state.ts';
-import { flushEndless, flushFast, openEndless } from './tiles.ts';
+import { DIM, SOLO, setDim, st, store, type Dim } from './state.ts';
+import { closeEndless, flushEndless, flushFast, openEndless } from './tiles.ts';
 import { liveDump, liveText, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
-import { soloUrl } from './worlds.ts';
+import { dimUrl } from './worlds.ts';
 import { cam, controls } from '../render/scene.ts';
 import { dumpEnts, hooks, loadEnts } from '../render/ents.ts';
 import { beHooks, dumpBes, loadBes } from '../core/world/bes.ts';
@@ -18,7 +18,7 @@ simHooks.change = () => saveWorld(); // вагонетки, предметы н�
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout> | undefined;
-export const WKEY = SOLO ? soloUrl(SOLO.id) : 'https://mfb.local/world';
+export let WKEY = SOLO ? dimUrl(SOLO.id, DIM) : 'https://mfb.local/world';
 let since = 0, own = 0, saving: Promise<void> | null = null;
 /** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с.
  *  Одиночный мир меняется всегда (мобы, вода, рост), и так выходила запись почти в мегабайт каждые 3 с. Быстро пишем только то, что сделал игрок; остальное — раз в 5 минут, как в игре (просил пользователь 2026-12-29), на паузе и когда игру свернули */
@@ -61,11 +61,13 @@ export function loadCam() { try { const c = JSON.parse(store.get('mfb-cam')); if
 addEventListener('pagehide', saveCam); document.addEventListener('visibilitychange', () => document.hidden && saveCam()); setInterval(saveCam, 3000); // телефон может убить вкладку и без событий
 type Saved = { live?: Live, i?: string, c?: [number, string][] };
 /** мир — ядру; вода, огонь, редстоун, вагонетки — с того же места */
-export async function loadWorld(step: (done: number) => void = () => { }) {
-  if (SOLO?.gen) { try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); } entsDirty = false; await openEndless(step); loaded = true; return; }
+export async function loadWorld(step: (done: number) => void = () => { }, /** часы, погода и бессонница — общие у измерений: из прежнего */ carry?: Partial<Live>) {
+  if (SOLO?.gen) { try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); } entsDirty = false; await openEndless(step, carry); loaded = true; return; }
   let s: Saved = {}, flow = []; try { s = JSON.parse(await dGet(WKEY + '/s') || '{}'); flow = JSON.parse(store.get('mfb-flow') || '[]'); } catch {}
   await loadWorld0(s); loaded = true; loadCore(s.live, flow);
 }
+/** уйти в другое измерение: прежний мир уже записан — закрыть его, дальше — loadWorld. Пока новый не открылся, не пишем ничего: пустой мир лёг бы поверх настоящего */
+export function leaveDim(to: Dim) { loaded = false; clearTimeout(wSaveT); since = own = 0; closeEndless(); entsDirty = besDirty = false; setDim(to); WKEY = dimUrl(SOLO!.id, to); }
 async function loadWorld0(s: Saved) {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }

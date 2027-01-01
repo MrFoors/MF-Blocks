@@ -10,11 +10,11 @@ import { gfx } from '../render/scene.ts';
 import { pinv, spend, toBar } from './inv.ts';
 import { me } from './item/item.ts';
 import { sound } from './sound.ts';
-import { SOLO, st, store } from './state.ts';
+import { DIM, SOLO, st, store, type Dim } from './state.ts';
 import { G } from './ui/hotbar.ts';
 import { L } from './ui/slots.ts';
 
-type Home = { k: string, yaw: number, /** поставлена командой: кровать не нужна */ forced?: boolean };
+type Home = { k: string, yaw: number, /** поставлена командой: кровать не нужна */ forced?: boolean, /** измерение; нет — обычный мир */ dim?: Dim };
 const home = (): Home | null => { try { return JSON.parse(store.get('mfb-bed') || 'null'); } catch { return null; } };
 /** лежит: куда головой и где; n — сколько тиков (sleepTimer: 0…100 темнеет, 100…110 светлеет) */
 export const nap = { side: null as string | null, at: [0, 0, 0], n: 0, /** слезть с езды, мышь отпустить; встал — мышь обратно */ lie: () => { }, up: () => { }, /** возродился: место и поворот; null — кровати нет */ born: (_p: number[] | null, _yaw: number) => { }, /** взорвалась кровать или якорь — от него и смерть */ blast: -1e9 };
@@ -29,7 +29,9 @@ export function bedUse(k: string, s: string): boolean {
   sendSleep({ do: 'anchor', k, item, home: home()?.k }); if (feeds) { if (!off) spend(); else if (me.w?.life) { pinv.shrink(40, 1); toBar(); } } return true;
 }
 /** точка возрождения командой (/spawnpoint) */
-export const setHome = (at: number[], yaw: number) => store.set('mfb-bed', JSON.stringify({ k: at.join(), yaw, forced: true }));
+export const setHome = (at: number[], yaw: number) => store.set('mfb-bed', JSON.stringify({ k: at.join(), yaw, forced: true, dim: DIM }));
+/** где возродится: измерение и клетка; точки нет — обычный мир, место появления */
+export const homeAt = (): { dim: Dim, at: number[] | null } => { const h = home(); return { dim: h?.dim ?? 'overworld', at: h && h.k.split(',').map(Number) }; };
 /** вернуться к кровати или якорю; false — точки нет, на обычное место */
 export function goHome(): boolean {
   const h = home(), w = me.w; if (!h || !w) return false; const [x, y, z] = h.k.split(',').map(Number), here = () => !world.endless || world.chunks.has(ck(x >> 6, z >> 6));
@@ -52,7 +54,7 @@ export function napFrame(scale: number) {
 export const napYaw = () => { const [x, z] = SIDE[nap.side!]; return Math.atan2(-x, z) * 180 / Math.PI - 180; };
 export const napEnd = () => { nap.side = null; nap.n = 0; el.hidden = true; };
 coreHooks.sleep = (e: Extract<Event, { t: 'sleep' }>) => {
-  if (e.what === 'blast') { nap.blast = performance.now(); return; } if (e.what === 'home') { store.set('mfb-bed', JSON.stringify({ k: e.k, yaw: e.yaw })); say('block.minecraft.set_spawn'); return; }
+  if (e.what === 'blast') { nap.blast = performance.now(); return; } if (e.what === 'home') { store.set('mfb-bed', JSON.stringify({ k: e.k, yaw: e.yaw, dim: DIM })); say('block.minecraft.set_spawn'); return; }
   const w = me.w; if (!w) return; if (e.what === 'say') return say(e.key);
   if (e.what === 'born') { if (!e.pos) { store.set('mfb-bed', ''); say('block.minecraft.spawn.not_valid'); } nap.born(e.pos && e.pos.map(v => v - .5), e.yaw); return; }
   if (e.what === 'lie') { nap.lie(); nap.side = e.side; nap.at = e.pos.map(v => v - .5); nap.n = 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.flying = false; return; }

@@ -34,7 +34,7 @@ function ticks1(s: string) {
   const { name: n, props: p } = parse(s), age = +p.age || 0;
   if (n in CROPS) return age < CROPS[n];
   if (n in HEADS) return age < 25;
-  if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3;
+  if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3; if (n === 'nether_portal') return true;
   if (n === 'cocoa') return age < 2;
   if (n === 'bamboo') return p.stage !== '1';
   if (n === 'mangrove_propagule' && p.hanging === 'true') return age < 4; // висящий росток только взрослеет
@@ -150,6 +150,7 @@ export class Growth {
   }
   /** яйца черепахи: шанс треснуть за случайный тик; лопнули — сколько черепашат */
   hatch: () => number = () => .002; onHatch: ((x: number, y: number, z: number, n: number, s: string) => void) | null = null;
+  /** случайный тик портала */ onPortal: ((x: number, y: number, z: number) => void) | null = null;
   /** листва опала — добыча */ onDecay: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** сосулька капает (drip.ts): v — случайное число */
   drip(x: number, y: number, z: number, v: number) { const d = drip(this.get, [x, y, z], v); if (!d) return; if ('clay' in d) this.set(...d.clay, 'minecraft:clay'); else this.onDrip?.(...d.pot, d.delay); }
@@ -163,6 +164,7 @@ export class Growth {
   private get ager(): Ager { return { get: this.get, set: (x, y, z, s) => { this.set(x, y, z, s); if (s?.startsWith('minecraft:chorus_flower')) this.onSound?.(x, y, z, s.includes('age=5') ? 'death' : 'grow'); }, dice: this.dice ?? this.own_, light: (x, y, z, need) => this.light(x, y, z, need), pace: (x, y, z, n) => this.speedOf(x, y, z, n), open: this.ajar, night: this.night, wait: this.later, bloomed: this.bloomed }; }
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
+    if (n === 'nether_portal') return void this.onPortal?.(x, y, z);
     if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
       if (!(this.rF() < this.hatch()) || !SAND.test(parse(this.get(x, y - 1, z) ?? 'air').name)) return;
       if (+(p.hatch ?? 0) < 2) this.set(x, y, z, str(n, { ...p, hatch: String(+(p.hatch ?? 0) + 1) })); else { this.set(x, y, z, null); this.onHatch?.(x, y, z, +(p.eggs ?? 1), s); }

@@ -167,6 +167,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') core.day.t = +a[2];
       else if (a[1] === 'untame') core.fading = true;
+      else if (a[1] === 'forge') core.handle({ t: 'arrive', at: [+a[2], +a[3], +a[4]], axis: a[5] as 'x' | 'z' });
       else if (a[1] === 'bolt') { (core as any).rules.fire = !!(sc as any).blaze; /* без игрока рядом игра огонь не разводит */ core.bolt(+a[2], +a[3], +a[4], BigInt(a[5])); }
       else if (a[1] === 'scrub') { const r = new GameRandom(BigInt(a[5])); scrub(+a[2], +a[3], +a[4], r, { get: (x, y, z) => core.world.at(x, y, z), set: (x, y, z, s) => { core.level.setBlock(x, y, z, core.level.id(s), 3); } }); }
       else if (a[1] === 'slay') { const e = core.sim.find(e => e.kind === 'mob' && 'minecraft:' + (e as any).type === a[2]) as any, env = core.mobs.env, R = env.random, rolls = [...(a[3] as any ?? [])]; env.random = () => rolls.shift() ?? R(); core.mobs.hurt(e, 1000); env.random = R; }

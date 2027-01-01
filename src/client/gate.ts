@@ -1,0 +1,76 @@
+// Портал Незера у игрока: постоял в нём — переход в другое измерение (Entity.handlePortal, PortalProcessor). Открыт один мир из двух; правила рамки и выхода — core/world/portal.ts
+import * as mc from '../core/assets/mc.ts';
+import { gateAt, out, within, type Axis, type Gate } from '../core/world/portal.ts';
+import type { Walker } from '../core/player/physics.ts';
+import type { Live } from '../server/protocol.ts';
+import { ckXZ } from '../core/world/world.ts';
+import { coreHooks, liveDump, sendArrive, sendPause, sendPlayer, world } from '../editor/edit.ts';
+import { rule } from '../render/gfx.ts';
+import { grid, shadowFloor } from '../render/scene.ts';
+import { landDrawn, viewReady } from './appear.ts';
+import { loadStep, openLoading } from './loading.ts';
+import { flushWorld, leaveDim, loadWorld } from './save.ts';
+import { sound } from './sound.ts';
+import { DIM, SOLO, dimKey, soloKey, store, type Dim } from './state.ts';
+import { $, t } from './text.ts';
+import { lookHome } from './tiles.ts';
+import { dimUrl } from './worlds.ts';
+import { dGet } from './ui/projects.ts';
+import { me } from './item/item.ts';
+import { boxesAt, leave } from './walk.ts';
+
+/** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false };
+/** сколько тиков в портале; пауза после перехода, пока не вышел; сила картинки; клетка, где вошёл */ let time = 0, rest = 10, haze = 0, cell: [number, number, number] = [0, 0, 0];
+const veil = document.createElement('div'); veil.id = 'gateOv'; veil.hidden = true; $('walkUI').prepend(veil);
+
+/** клетка портала, которой касается игрок (полотно — 4 пикселя по середине клетки) */
+function touched(w: Walker): [number, number, number] | null {
+  const X = w.x + .5, Y = w.y + .5, Z = w.z + .5; for (let y = Math.floor(Y); y <= Math.floor(Y + w.height()); y++) for (let x = Math.floor(X - .3); x <= Math.floor(X + .3); x++) for (let z = Math.floor(Z - .3); z <= Math.floor(Z + .3); z++) {
+    const s = world.at(x, y, z); if (s?.startsWith('minecraft:nether_portal') && Math.abs(s.includes('axis=z') ? X - x - .5 : Z - z - .5) < .425) return [x, y, z]; } return null;
+}
+/** тик игрока: true — пора идти */
+export function gateTick(w: Walker) {
+  if (trip.on) return; const at = touched(w), was = haze; haze = Math.max(0, Math.min(1, haze + (at && !rest ? .0125 : -.05))); if (haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (haze || was) { veil.hidden = !haze; veil.style.opacity = String(haze < 1 ? haze ** 4 * .8 + .2 : 1); }
+  if (rest) { if (at) rest = 10; else rest--; return; } // getDimensionChangingDelay: у игрока 10 тиков, и они не идут, пока он в портале
+  if (!at) { time = Math.max(0, time - 4); return; } if (!time) cell = at;
+  if (!SOLO || !world.endless || me.riding() || w.life?.dead || DIM === 'overworld' && !rule('allow_entering_nether_using_portals')) return;
+  if (time++ >= +rule(w.life ? 'players_nether_portal_default_delay' : 'players_nether_portal_creative_delay')) { time = 0; void cross(w, cell); }
+}
+/** портал на весь экран (Hud.extractPortalOverlay): картинка блока, кадры — как у него */
+function paint() { if (!veil.style.backgroundImage) veil.style.backgroundImage = `url("${mc.texUrl('block/nether_portal')}")`; }
+
+/** сохранённый портал другого измерения ближе всего к точке: его клетка. Сам он там не появляется — значит, он в записях правок; читаем только куски в пределах поиска */
+async function known(to: Dim, at: number[], r: number): Promise<number[] | null> {
+  let list: number[] = []; try { list = JSON.parse(localStorage.getItem(soloKey(dimKey('mfb-edits', to), SOLO!.id)) || '[]'); } catch { }
+  let best: number[] | null = null, least = Infinity; for (const k of list) { const [cx, cz] = ckXZ(k); if (cx * 64 > at[0] + r || cx * 64 + 63 < at[0] - r || cz * 64 > at[2] + r || cz * 64 + 63 < at[2] - r) continue;
+    const s = await dGet(dimUrl(SOLO!.id, to) + '/d/' + k); if (!s?.includes('nether_portal')) continue; const { p, c } = JSON.parse(s) as { p: string[], c: number[] }, mine = new Set(p.flatMap((s, i) => s.startsWith('minecraft:nether_portal') ? [i] : []));
+    for (let i = 0; i < c.length; i += 2) if (mine.has(c[i + 1])) { const n = c[i] % 4096, q = [cx * 64 + (n & 63), Math.floor(c[i] / 4096) - 2048, cz * 64 + (n >> 6)], d = (q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2 + (q[2] - at[2]) ** 2; if (Math.abs(q[0] - at[0]) <= r && Math.abs(q[2] - at[2]) <= r && (d < least || d === least && q[1] < best![1])) { least = d; best = q; } } }
+  return best;
+}
+/** что осталось сделать после выхода; лежит в записи: вкладку закрыли посреди перехода — доделаем при входе в мир */
+type Due = { at: [number, number, number], gate?: [number, number, number], axis: Axis, rel: [number, number, number], carry?: Partial<Live> };
+const due = (): Due | null => { try { return JSON.parse(store.get('mfb-gate') || 'null'); } catch { return null; } };
+
+async function cross(w: Walker, at: [number, number, number]) {
+  const to: Dim = DIM === 'the_nether' ? 'overworld' : 'the_nether', k = to === 'the_nether' ? 1 / 8 : 8, g = gateAt((x, y, z) => world.at(x, y, z), at), goal = [w.x + .5, w.y + .5, w.z + .5].map((v, i) => Math.floor(i === 1 ? v : v * k)) as [number, number, number];
+  await goThere(w, to, goal, async () => ({ at: goal, gate: (await known(to, goal, to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: g?.axis ?? 'x', rel: g ? within(g, [w.x + .5, w.y + .5, w.z + .5], .6, w.height()) : [.5, 0, 0] }));
+  sound('block.portal.travel', .25, Math.random() * .4 + .8);
+}
+/** открыть другое измерение у точки (координаты игры); due — ещё и найти там портал. Возродиться дома — без портала */
+export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
+  if (trip.on) return; trip.on = true; haze = time = 0; veil.hidden = true;
+  try {
+    openLoading(); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake } = await liveDump(), carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
+    leaveDim(to); store.set('mfb-gate', task ? JSON.stringify(task) : ''); w.place(p[0], p[1] - .5, p[2]); w.vx = w.vy = w.vz = 0; w.fallDist = 0; store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); // одним махом: закрыли вкладку — откроется уже здесь
+    sendPause(false); await loadWorld(done => loadStep('land', done), carry); w.min = world.min; shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499; lookHome();
+    await arrive(w); await landDrawn(k => loadStep('draw', k)); await viewReady(); $('load').hidden = true;
+  } catch (e) { mc.noteErr(e); console.error(e); $('loadT').textContent = t('fail') + ' [' + ((e as Error)?.message || e) + ']'; const b = $('retry'); b.hidden = false; b.onclick = () => { leave.ok = true; location.reload(); }; return; } // мир записан, место — тоже: после перезагрузки продолжится отсюда
+  trip.on = false;
+}
+/** задевает блок */ const stuck = (w: Walker) => { for (let x = Math.round(w.x - .3); x <= Math.round(w.x + .3); x++) for (let z = Math.round(w.z - .3); z <= Math.round(w.z + .3); z++) for (let y = Math.round(w.y); y <= Math.round(w.y + w.height()); y++) if (boxesAt(x, y, z)?.some(b => b[0] < w.x + .3 && b[3] > w.x - .3 && b[1] < w.y + w.height() && b[4] > w.y && b[2] < w.z + .3 && b[5] > w.z - .3)) return true; return false; };
+/** встать в портал, куда вёл переход; зовут и при входе в мир */
+export async function arrive(w: Walker) {
+  const d = due(); if (!d) return; rest = 10; const g = await new Promise<Gate>(ok => { coreHooks.arrived = ok; sendArrive(d.at, d.axis, d.gate); }), to = out(g, d.axis, d.rel, .6, w.height());
+  w.place(to.at[0] - .5, to.at[1] - .5, to.at[2] - .5); if (stuck(w)) w.place(...(out(g, d.axis, [d.rel[0], d.rel[1], 0], .6, w.height()).at.map(v => v - .5) as [number, number, number])); // ponytail: упёрся в соседний блок — на середину портала, а не поиск свободного места (findFreePosition)
+  w.yaw += to.turn; store.set('mfb-gate', ''); store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying]));
+}

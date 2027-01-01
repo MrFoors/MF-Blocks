@@ -91,7 +91,7 @@ for (const endless of [false, true]) test('свет: куски приходят
   for (const k of [...w.chunks.keys()]) w.dropChunk(k); l.settle(); assert.equal(l.chunks.size, 0);
 });
 test('свет: таблица цветов — полдень, полночь, факел', () => {
-  const day: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 }, at = (g: Glow, s: number, b: number) => [...lightmap(g, new Uint8Array(1024)).slice((s * 16 + b) * 4, (s * 16 + b) * 4 + 4)];
+  const day: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: [10, 10, 10].map(v => v / 255), dark: 0, boss: 0, bright: .5 }, at = (g: Glow, s: number, b: number) => [...lightmap(g, new Uint8Array(1024)).slice((s * 16 + b) * 4, (s * 16 + b) * 4 + 4)];
   assert.deepEqual(at(day, 15, 0).slice(0, 3), [255, 255, 255]); assert.equal(at({ ...day, sun: 0 }, 15, 0)[3], 0); assert.equal(at(day, 0, 14)[3], 0); // в пещере солнца нет
   const n = at({ ...day, sky: [122 / 255, 122 / 255, 1], k: .24, sun: 0 }, 15, 0), t = at(day, 0, 7), z = at(day, 0, 0); assert.ok(n[2] > n[0] && n[2] < 150, 'ночь синяя ' + n); assert.ok(t[0] > t[1] && t[1] > t[2], 'факел тёплый ' + t); assert.ok(z[0] > 0 && z[0] < 30, 'темнота ' + z);
 });

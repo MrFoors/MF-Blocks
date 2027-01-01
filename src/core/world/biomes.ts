@@ -6,7 +6,9 @@
 import { patch } from './cold.ts';
 import type { Folk } from '../entity/natural.ts';
 
-export type BiomeInfo = { /** кто здесь появляется сам */ mobs?: Folk, t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean, /** тёплые пятна замёрзшего океана */ patches?: boolean };
+/** фоновые звуки биома (AmbientSounds): гул по кругу, редкие добавки [звук, шанс за тик] и «настроение» — чем дольше в темноте, тем ближе */
+export type Hum = { loop?: string, more: [string, number][], mood?: { ev: string, wait: number, span: number, off: number } };
+export type BiomeInfo = { /** кто здесь появляется сам */ mobs?: Folk, t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** что летает в воздухе: частица и шанс на клетку */ air?: [string, number][], /** фоновые звуки */ hum?: Hum, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean, /** тёплые пятна замёрзшего океана */ patches?: boolean };
 export const BIOMES = new Map<string, BiomeInfo>();
 export const DEFAULT_BIOME = 'plains';
 const hex = (s?: string) => s == null ? undefined : parseInt(s.replace('#', ''), 16) & 0xffffff;
@@ -17,12 +19,18 @@ function folkOf(a: Record<string, any>): Folk | undefined {
   const by = Object.fromEntries(Object.entries(q.spawns_by_category as Record<string, any[]>).map(([g, l]) => [g, l.map(e => [short(e.type), e.weight, e.count?.min_inclusive ?? e.count, e.count?.max_inclusive ?? e.count] as [string, number, number, number])]));
   return { by, chance: a['minecraft:gameplay/creature_world_gen_spawn_probability'], ...(c.length ? { cost: Object.fromEntries(c.map(([t, v]) => [short(t), [v.charge, v.energy_budget] as [number, number]])) } : {}) };
 }
+const list = (v: any) => v == null ? [] : Array.isArray(v) ? v : [v];
+/** visual/ambient_particles, audio/ambient_sounds */
+function airOf(a: Record<string, any>): { air?: [string, number][], hum?: Hum } {
+  const P = a['minecraft:visual/ambient_particles'], air = list(P?.argument ?? P).map((p: any) => [short(p.particle?.type ?? p.particle), p.probability] as [string, number]), S = a['minecraft:audio/ambient_sounds'], s = S?.argument ?? S, ev = (v: any) => short(typeof v === 'string' ? v : v.sound_id);
+  return { ...air.length ? { air } : {}, ...s ? { hum: { ...s.loop ? { loop: ev(s.loop) } : {}, more: list(s.additions).map((q: any) => [ev(q.sound), q.tick_chance] as [string, number]), ...s.mood ? { mood: { ev: ev(s.mood.sound), wait: s.mood.tick_delay, span: s.mood.block_search_extent, off: s.mood.offset } } : {} } } : {} };
+}
 /** данные биомов из игры (summary: worldgen/biome/data.min.json) */
 export function setBiomeData(json: Record<string, any>) {
   BIOMES.clear();
   for (const [id, b] of Object.entries(json)) {
     const e = b.effects || {}, a = b.attributes || {}, c = (k: string) => { const v = a['minecraft:visual/' + k] ?? e[k]; return typeof v === 'string' ? hex(v) : typeof v === 'number' ? v & 0xffffff : undefined; };
-    BIOMES.set(id, { mobs: folkOf(a), t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color), sky: c('sky_color'), fog: c('fog_color'),
+    BIOMES.set(id, { ...airOf(a), mobs: folkOf(a), t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color), sky: c('sky_color'), fog: c('fog_color'),
       mod: e.grass_color_modifier === 'swamp' || e.grass_color_modifier === 'dark_forest' ? e.grass_color_modifier : undefined, snow: b.temperature_modifier === 'frozen' || b.temperature < .15 });
   }
 }

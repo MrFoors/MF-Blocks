@@ -5,11 +5,9 @@ import * as mc from '../core/assets/mc.ts';
 import { SOLO, st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
-import { undone, rebuild, setBudget, warmUp } from '../render/chunks.ts';
+import { warmUp } from '../render/chunks.ts';
 import { flushWorld, loadCam, loadWorld, saveCam } from './save.ts';
-import { gfx, renderer, shown, veiled, wake } from '../render/scene.ts';
-import { bare } from '../render/cull.ts';
-import { lit } from '../render/lit.ts';
+import { renderer, wake } from '../render/scene.ts';
 import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
@@ -19,7 +17,8 @@ import { preload } from './preload.ts';
 import { toast } from '../editor/tools.ts';
 import './ui/rotate.ts';
 import { soloStart } from './ui/solo.ts';
-import { drawn, lookHome } from './tiles.ts';
+import { lookHome } from './tiles.ts';
+import { landDrawn, viewReady } from './appear.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 // не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
@@ -83,14 +82,8 @@ export async function start() {
   await Promise.all([mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm')),
     mc.timed(preload(), 20000, () => mc.noteErr('preload'))]); // то, что видно не сразу: оружие в руках, трещины, частицы, броня…
   await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
-  stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
-  // бесконечный мир: ждём землю вокруг игрока и ещё чуть-чуть — вдруг успеет вся; остальное дорисуется в игре, от ближнего к дальнему
-  if (world.endless) for (let t0 = 0, on = 1, end = performance.now() + 60000; on;) { const n = drawn(); if (n === 9) t0 ||= performance.now(); show('draw', n / 9, `${t('bWorld')} ${n} / 9`); if (t0 && (!undone() || performance.now() - t0 > 700) || performance.now() > end) on = 0; else await new Promise(r => requestAnimationFrame(r)); }
-  const total = Math.max(1, undone());
-  await new Promise<void>(r => { const chk = () => { show('draw', 1 - undone() / total, `${t('bWorld')} ${total - undone()} / ${total}`); undone() && !world.endless ? requestAnimationFrame(chk) : r(); }; chk(); });
-  setBudget(8);
-  if (SOLO && gfx.light !== false) await mc.timed((async () => { while (lit.litOn.value < 1) await new Promise(r => setTimeout(r, 30)); })(), 8000); // сперва темнота, потом мир: раньше он показывался светлым и темнел на глазах
-  if (SOLO) { resumeWalk(); soloStart(); veiled.on = true; try { await mc.timed((async () => { const n = shown.n; while (shown.n < n + 2 || bare()) await new Promise(r => setTimeout(r, 15)); })(), 5000); } finally { veiled.on = false; } } // игрок уже на своём месте, и всё, что оттуда видно, — у видеокарты. Раньше экран убирали сразу, и земля под ногами ещё секунду, а то и дольше, была прозрачной (заметил пользователь 2026-12-30)
+  stage = 'world'; clearTimeout(dog); await landDrawn((k, n, of) => show('draw', k, `${t('bWorld')} ${n} / ${of}`));
+  if (SOLO) { resumeWalk(); soloStart(); await viewReady(); }
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   if (!SOLO) { resumeWalk(); soloStart(); }
