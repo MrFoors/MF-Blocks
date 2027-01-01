@@ -126,6 +126,7 @@ export class Fluids {
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   /** горит ли здесь: огонь только рядом с игроком (правило игры); null — везде */ fireNear: ((x: number, y: number, z: number) => boolean) | null = null;
   /** зажигаются ли рамки: в обычном мире и Незере (inPortalDimension) */ portals = true; private cell = (x: number, y: number, z: number) => this.get(x, y, z);
+  /** губка высохла */ onDry?: (x: number, y: number, z: number) => void;
   /** числа течения: в Незере свои */ private pace = COLD; set hell(on: boolean) { this.pace = on ? HOT : COLD; }
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
@@ -174,6 +175,7 @@ export class Fluids {
   private update(x: number, y: number, z: number) {
     const s = this.get(x, y, z);
     if (s === 'minecraft:sponge') this.sponge(x, y, z); // SpongeBlock.onPlace
+    if (s === 'minecraft:wet_sponge' && this.pace === HOT) { this.put(x, y, z, 'minecraft:sponge'); this.changed.add(K(x, y, z)); this.onDry?.(x, y, z); return; } // WetSpongeBlock.onPlace: в Незере сохнет сразу
     this.fireUpdate(x, y, z, s);
     if (!this.enabled) { this.spongesNear(x, y, z, s); return; }
     this.bubbleCheck(x, y, z); this.bubbleCheck(x, y + 1, z); // пузырьковый столб: основание или вода над ним поменялись

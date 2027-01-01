@@ -19,5 +19,6 @@ test('выход из портала: место внутри сохраняет
   const got: any[] = [], c = new Core(makeEnv(() => undefined, () => [], () => new Map()), m => got.push(m)), w = new World(); for (let x = -20; x <= 20; x++) for (let z = -20; z <= 20; z++) { w.set(`${x},126,${z}`, 'minecraft:bedrock'); w.set(`${x},30,${z}`, 'minecraft:netherrack'); }
   const d = w.dump(); d.h = [0, 255]; c.handle({ t: 'load', world: d, dim: 'the_nether' } as any); c.handle({ t: 'arrive', at: [0, 200, 0], axis: 'z' }); const g = got.find(m => m.t === 'arrived').gate as Gate; assert.equal(g.at[1], 31); assert.ok(c.world.at(...g.at)?.includes('nether_portal[axis=z]'));
   c.handle({ t: 'arrive', at: [0, 40, 0], axis: 'x', gate: [g.at[0], g.at[1] + 1, g.at[2]] }); assert.deepEqual(got.filter(m => m.t === 'arrived')[1].gate, g);
-  c.handle({ t: 'edit', cells: [['-15,31,-15', 'minecraft:lava[level=0]']] } as any); c.tick(90); assert.ok(c.world.at(-9, 31, -15)?.startsWith('minecraft:lava'), 'лава дошла за 6 клеток'); c.stop();
+  c.handle({ t: 'edit', cells: [['-15,31,-15', 'minecraft:lava[level=0]']] } as any); c.tick(90); assert.ok(c.world.at(-9, 31, -15)?.startsWith('minecraft:lava'), 'лава дошла за 6 клеток');
+  c.handle({ t: 'edit', cells: [['15,31,15', 'minecraft:wet_sponge']] } as any); c.tick(2); assert.equal(c.world.at(15, 31, 15), 'minecraft:sponge'); c.stop();
 });
