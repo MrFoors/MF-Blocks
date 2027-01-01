@@ -38,6 +38,7 @@ import { DIM, SOLO, soloPatch, store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray, canvasBox } from './input.ts';
 import { signUse } from './ui/sign.ts';
+import { ambience } from './ambience.ts';
 import { gateTick, goThere, trip } from './gate.ts';
 import { bedUse, getUp, goHome, homeAt, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
 import { lying } from '../render/player.ts';
@@ -184,7 +185,7 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 /** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
 let stepped: Walker | null = null;
 function stepFx() {
-  gateTick(walker!); if (trip.on) return;
+  gateTick(walker!); if (trip.on) return; ambience(walker!);
   walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); { const b = [w.x + .5, w.y + .5, w.z + .5].map(Math.floor), up = b[1] + .5; if (w.onGround && up - w.y > .0624 && up - w.y < .0626 && world.get(b.join()) === 'minecraft:dirt') w.y = up; } /* грядка под ногами стала землёй — поднялся */ w.tick(walkInput());
   if (w.spin > 0 && (--w.spin === 0 || w.hcol)) { w.spin = 0; sendSpin(0); } // упёрся в стену — перестал крутиться
   if (fell > .5 && w.onGround) { const c = [w.x + .5, w.y + .3, w.z + .5].map(Math.floor); if (world.get(c.join())?.startsWith('minecraft:farmland')) sendLand(c, fell); }
