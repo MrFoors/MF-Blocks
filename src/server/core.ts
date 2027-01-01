@@ -236,7 +236,7 @@ export class Core {
         charge: (x, y, z, n, faces) => { this.fx.push(['charge', x, y, z, n, faces]); }, lift: (x, y, z, was) => { const h = Math.max(0, ...(info(was)?.collision ?? []).map(b => b[4] + .5)); if (h < 1) for (const e of this.entitiesIn([x, y, z, x + 1, y + 1, z + 1])) e.y = Math.max(e.y, y + 1); } },
       hands: { head: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.red.emit(x, y, z, s, true); this.wake(); }, calm: () => this.guard?.diff === 0, sound: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, ev),
         light: (x, y, z) => { const k = K(x, y, z), s = w.at(x, y, z); if (this.mobsIn(x, y, z).some(e => e.type === 'sulfur_cube' && this.mobs.use(e, 'flint_and_steel') === 'lit')) return true;
-          if (/^minecraft:tnt\b/.test(s ?? '')) this.prime(k); else if (s && unlit(s)) this.red.setBlockAndUpdate(x, y, z, s.replace('lit=false', 'lit=true')); else if (!s) { const f = this.fluids.placeFire(x, y, z); if (f) this.red.setBlockAndUpdate(x, y, z, f); } this.wake(); return true; },
+          if (/^minecraft:tnt\b/.test(s ?? '')) this.prime(k); else if (s && unlit(s)) this.red.setBlockAndUpdate(x, y, z, s.replace('lit=false', 'lit=true')); else if (!s) this.setFire(x, y, z); this.wake(); return true; },
         wear: (x, y, z, it) => { if (dressed(this.mobs, this.mobsIn(x, y, z), it)) { this.wake(); return true; }
           const n = equipSlot(it.id) - 36, g = this.guard; if (n < 0 || !g || g.dead || !((g.bare ?? 0) >> n & 1) || !this.hitsPlayer([x, y, z, x + 1, y + 1, z + 1]).length) return false; g.bare! &= ~(1 << n); this.send({ t: 'wear', slot: 36 + n, it: { ...it, count: 1 } }); return true; },
         hatch: (x, y, z, type, it, up) => { const e = this.mobs.egg(type, x, y, z, [0, 0, 0], up ? 'up' : 'down'); if (!e) return false; const n = customOf(it); if (n) e.name = n; this.noise('entity_place', [x + .5, y + .5, z + .5]); this.wake(); return true; },
@@ -285,7 +285,7 @@ export class Core {
     this.red.entityCount = (b, living) => (living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling' && e.kind !== 'mob').length) + this.entitiesIn(b).filter(e => e.kind === 'mob' && (e as Mob).hp > 0).length + hitP(b); // живые — игрок «Прогулки» и мобы
     this.boltEnv = { get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => { this.level.setBlock(x, y, z, this.level.id(s), 3); this.wake(); }, random: () => (env.random || Math.random)(), burns: () => this.rules.fire, fire: (x, y, z) => kindle(x, y, z), sparks: () => (this.guard?.diff ?? 2) >= 2 ? 4 : 0,
       rod: (x, y, z) => { if (chargeRod(this.red, x, y, z)) this.wake(); }, show: (x, y, z, seed, first) => { this.fx.push(['bolt', x, y, z, seed, first ? 1 : 0]); if (first) this.noise('lightning_strike', [x, y, z]); }, strike: (b, hit) => this.thunderHit(b, hit) };
-    const kindle = (x: number, y: number, z: number) => { const f = this.fluids.placeFire(x, y, z); if (f) { this.level.setBlock(x, y, z, this.level.id(f), 11); this.wake(); } };
+    const kindle = (x: number, y: number, z: number) => this.setFire(x, y, z);
     this.tnt = new TntEntities({ on, noise: (ev, at, who) => this.noise(ev, at, who), fire: kindle, get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId,
       poke: (x, y, z, s) => this.poke(x, y, z, s),
       destroy: (x, y, z) => { const k = K(x, y, z), hive = !!this.hop.evict(x, y, z).length; this.hop.heart(x, y, z)?.smash(); this.empty(x, y, z, w.get(k) ?? ''); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); if (hive) this.enrage(x, y, z); },
@@ -466,8 +466,7 @@ export class Core {
         if (a.tnt && n === 'tnt') { this.prime(a.k); this.wake(); break; } // TntBlock.useItemOn: поджечь, блок убрать
         if (/^(soul_)?campfire$/.test(n) && p.lit === 'false' && p.waterlogged !== 'true' || /(^|_)candle$/.test(n) && p.lit === 'false' && p.waterlogged !== 'true' || /candle_cake$/.test(n) && p.lit === 'false') {
           this.red.setBlockAndUpdate(x, y, z, s.replace('lit=false', 'lit=true')); this.wake(); break; } // CampfireBlock / CandleBlock / CandleCakeBlock.canLight — зажечь
-        const X = x + a.face[0], Y = y + a.face[1], Z = z + a.face[2], f = this.fluids.placeFire(X, Y, Z); // иначе — огонь на соседнюю клетку, если держится
-        if (f) { this.level.setBlock(X, Y, Z, this.level.id(f), 11); this.wake(); } break; }
+        const X = x + a.face[0], Y = y + a.face[1], Z = z + a.face[2]; this.setFire(X, Y, Z); break; } // иначе — огонь на соседнюю клетку, если держится
       case 'bucket': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
         if (a.fill) { if (/waterlogged=false/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=false', 'waterlogged=true')); if (this.rules.flow) this.fluids.liquidChanged(x, y, z); this.wake(); } break; }
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
@@ -841,7 +840,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
       for (const k of front) { const [x, y, z] = P(k);
         for (const q of [k, K(x, y + 1, z), K(x, y - 1, z), K(x + 1, y, z), K(x - 1, y, z), K(x, y, z + 1), K(x, y, z - 1)]) {
           if (seen.has(q)) continue; seen.add(q);
-          const s = get(q); if (!s || !needsSupport(s)) continue;
+          const s = get(q); if (!s || !needsSupport(s) || q === k && s.startsWith('minecraft:nether_portal')) continue; // портал смотрит на рамку, только когда сменился сосед
           const [qx, qy, qz] = P(q); if (top < 0) top = this.world.maxY() + 1 - this.world.min; // грибам — до какой высоты смотреть небо
           const ns = settleSupport(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy - this.world.min, top); if (ns === s) continue;
           if (!ns) { this.broke(qx, qy, qz, s); this.dropLoot(qx, qy, qz, s, get); } // Block.updateOrDestroy → destroyBlock: без опоры — роняет добычу
@@ -850,6 +849,8 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
       front = next;
     }
   }
+  /** поставить огонь, если держится; в рамке из обсидиана — портал. Раньше огонь от огнива не заводил своего тика: не разгорался и не гас */
+  private setFire(x: number, y: number, z: number) { const f = this.fluids.placeFire(x, y, z); if (!f) return; if (!this.fluids.gate(x, y, z)) { this.level.setBlock(x, y, z, this.level.id(f), 11); this.fluids.fireUpdate(x, y, z, f); } this.wake(); }
   // течение и огонь меняют мир сами (без истории) — то, что держалось на смытом или сгоревшем, ломается так же
   private looseAfterFluids(keys: string[]) {
     const ch: string[] = [];

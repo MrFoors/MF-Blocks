@@ -15,6 +15,7 @@
 // Без интерфейса — проверка: npm test (tests/fluid.test.ts). Клетки — целые x,y,z; ниже y = 0 — пол (твёрдый).
 
 import { flammable } from './fire.ts';
+import { PORTAL, cells, kindles, unlit } from './portal.ts';
 import { pack } from './world.ts';
 
 export type Get = (x: number, y: number, z: number) => string | undefined;
@@ -123,6 +124,7 @@ export class Fluids {
   get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   /** горит ли здесь: огонь только рядом с игроком (правило игры); null — везде */ fireNear: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** зажигаются ли рамки: в обычном мире и Незере (inPortalDimension) */ portals = true; private cell = (x: number, y: number, z: number) => this.get(x, y, z);
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
@@ -231,11 +233,14 @@ export class Fluids {
   placeFire(x: number, y: number, z: number) {
     if (this.get(x, y, z)) return null;
     if (this.soulBase(this.g(x, y - 1, z))) return 'minecraft:soul_fire';
-    return this.fireSurvives(x, y, z) ? this.fireState(x, y, z, 0) : null;
+    return this.fireSurvives(x, y, z) || this.portals && kindles(this.cell, [x, y, z]) ? this.fireState(x, y, z, 0) : null;
   }
-  private fireUpdate(x: number, y: number, z: number, s: string | undefined) {
+  /** BaseFireBlock.onPlace: огонь внутри пустой рамки — портал; соседям не говорим (флаг 18) */
+  gate(x: number, y: number, z: number) { const p = this.portals && unlit(this.cell, [x, y, z]); if (!p) return false; for (const [X, Y, Z] of cells(p)) this.put(X, Y, Z, PORTAL(p.axis)); return true; }
+  fireUpdate(x: number, y: number, z: number, s: string | undefined) {
     if (s && /^minecraft:lava\[/.test(s)) this.lava.set(K(x, y, z), [x, y, z]);
     const n0 = s ? nm(s) : '';
+    if ((n0 === 'fire' || n0 === 'soul_fire') && this.gate(x, y, z)) return;
     if (n0 === 'fire') { if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; } if (this.fireOn) this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); } // onPlace
     if (n0 === 'soul_fire' && !this.soulBase(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
     for (const d of SHAPE_ORDER) { // updateShape соседнего огня: опора пропала — гаснет, иначе — стороны заново

@@ -4,6 +4,7 @@ import { parse, peek, str } from './blocks.ts';
 import { FV, centerSupport, faceFull, shapeOf } from './shapes.ts';
 import { FLAG, info } from './game.ts';
 import { fluidOf } from './fluid.ts';
+import { holds } from './portal.ts';
 
 
 export const needsFloor = (n: string) => /_door$/.test(n); // ставится только на целый верх (в игре — дверь)
@@ -115,6 +116,7 @@ export function bright(nb: (dx: number, dy: number, dz: number) => string | unde
  */
 export function settle(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top = y + 64): string | null {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
+  if (n === 'nether_portal') return holds(nb, p.axis) ? state : null; // рамка цела; поставить портал сам по себе можно — рассыплется, когда рядом что-то сменится
   if (n === 'vine') {
     const q = { ...p }; if (q.up === 'true') q.up = String(attaches(at('up'), 'up')); // так в коде игры: isAcceptableNeighbour(сверху, DOWN) — грань, обращённая вверх
     const above = at('up'), ap = above && parse(above).name === 'vine' ? parse(above).props : null;
@@ -134,7 +136,7 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
 }
 const needC = new Map<string, boolean>();
 /** у блока есть правило опоры (быстро, по имени — для больших правок) */
-export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || NEEDS3.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
+export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || n === 'nether_portal' || NEEDS3.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
 /** опавшие листья и низкая трава — четыре пятых всех вопросов об опоре при создании мира: им нужен только блок снизу, остальные правила для них не перебираем */
 export const LITTER = new Set(['leaf_litter', 'short_grass']);
 export const lies = (n: string, below: string | undefined, y = 1) => n === 'leaf_litter' ? floorOk(n, y) || faceFull(below, 'up') : !!below && DIRT.test(peek(below).name);
