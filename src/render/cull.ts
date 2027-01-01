@@ -132,7 +132,7 @@ let thinKey = ''; /** куски, где ещё не пересчитали, и 
  *  Раньше все куски считались в одном кадре, и на Redmi это бывало 14 мс (запись главного, 2026-12-26) */
 /** черновики: чаще всего ничего не сменилось, и новые массивы на каждый кусок были лишними */ let cutS = new Uint8Array(0), baldS = new Uint8Array(0);
 function thin(p: THREE.Vector3, all: boolean, whole: boolean) {
-  const x = Math.round(p.x / 4) * 4, y = Math.round(p.y / 4) * 4, z = Math.round(p.z / 4) * 4, k = all ? 'all' : `${x},${y},${z}`, end = whole ? Infinity : performance.now() + 2, bush = gfx.leaves === 'pack' ? TWIG : LUSH;
+  const x = Math.round(p.x / 4) * 4, y = Math.round(p.y / 4) * 4, z = Math.round(p.z / 4) * 4, k = all ? 'all' : `${x},${y},${z}`, end = whole ? Infinity : performance.now() + 2, bush = gfx.leaves === 'own' ? LUSH : TWIG;
   if (k !== thinKey) { thinKey = k; for (const c of views.keys()) thins.add(c); }
   /** от камеры до клетки по оси: номер клетки, её размер */ const gap = (c: number, s: number, at: number) => Math.max(0, c * s - .5 - at, at - c * s + .5 - s);
   for (const c of thins) { thins.delete(c); const v = views.get(c), l = chunkMeshes.get(c); if (!v) continue; const past = !all && v.past && v.cut && v.bald && Math.hypot(gap(v.x, 64, x), gap(v.z, 64, z)) - 7.5 >= FAR; if (past || !l?.some(m => m.userData.deco || m.userData.twig)) continue; // весь кусок и был, и остался за краем растений

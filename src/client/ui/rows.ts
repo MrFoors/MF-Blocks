@@ -5,13 +5,12 @@ import { st } from '../state.ts';
 import { version } from '../text.ts';
 
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
-/** наборы игры (GraphicsPreset.apply): «Быстро», «Детально», «Превосходно»; на телефоне дальность меньше. Наше (res, shadow, deco) — заодно, но на название набора не влияет */
+/** наборы игры (GraphicsPreset.apply): «Быстро», «Детально», «Превосходно»; на телефоне дальность меньше. Нашего (страница «MF-Blocks») не трогают — решено пользователем 2027-01-02 */
 const near = matchMedia('(pointer:coarse)').matches, set = (chunks: number, sim: number, o: Partial<Gfx>): Partial<Gfx> => ({ dist: chunks * 16, sim, ...o });
 export const PRESETS: Record<string, Partial<Gfx>> = {
   fast: set(8, near ? 5 : 6, { blend: 1, ao: false, shades: false, clouds: 'fast', parts: 'less', mips: 2, beasts: .75, blur: 2, cloudFar: 32, rain: 5, aniso: 1, cutout: false }),
   fancy: set(near ? 10 : 16, near ? 5 : 12, { blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1, blur: 5, cloudFar: near ? 40 : 64, rain: 10, aniso: near ? 1 : 4 /* RGSS у нас нет */, cutout: true }),
   fabulous: set(near ? 16 : 32, near ? 8 : 12, { blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1.25, blur: 5, cloudFar: 128, rain: 10, aniso: 4, cutout: true }) };
-const OURS: Record<string, Partial<Gfx>> = { fast: { res: .75, shadow: 'off', deco: 'near' }, fancy: { res: 0, shadow: 'auto', deco: 'near' }, fabulous: { res: 1, shadow: 'on', deco: 'all' } };
 /** какой набор сейчас; свои значения — custom */
 export const presetNow = () => Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => (k === 'dist' ? distSolo() : k === 'sim' ? simNow() : k === 'aniso' ? anisoNow() : k === 'rain' ? rainFar() : gfx[k] ?? FRESH[k]) === v))?.[0] ?? 'custom';
 export const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
@@ -19,10 +18,10 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
   ['sVer', 'ver', VERSIONS.map(v => [v, v])],
   ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
-  ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
+  ['sShadow', 'sunShade', [[false, 'off'], [true, 'on']]],
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
   ['sDyn', 'dyn', [[true, 'on'], [false, 'off']]],
-  ['sLeaves', 'leaves', [['plain', 'lFast'], ['own', 'lOwn'], ['pack', 'lPack']]],
+  ['sLeaves', 'leaves', [['plain', 'lFast'], ['own', 'lOwn']]],
   ['sGui', 'gui', [[0, 'auto']]], // номера — сколько влезает: scale.ts, choices
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
@@ -47,11 +46,11 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sSkin3d', 'skin3d', [[true, 'on'], [false, 'off']]], // объёмный второй слой (как мод 3D Skin Layers)
 ];
 /** пояснения */
-export const HINT = { light: 'sLightH', glow: 'sGlowH', gui: 'sGuiH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', dragon: 'sDragonH', grow: 'sGrowH', weather: 'sWeatherH', turns: 'sTurnsH', time: 'sTimeH', cycle: 'sCycleH', mode: 'sModeH', diff: 'sDiffH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
+export const HINT = { light: 'sLightH', glow: 'sGlowH', gui: 'sGuiH', ver: 'sVerH', leaves: 'sLeavesH', sunShade: 'sShadowH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', dragon: 'sDragonH', grow: 'sGrowH', weather: 'sWeatherH', turns: 'sTurnsH', time: 'sTimeH', cycle: 'sCycleH', mode: 'sModeH', diff: 'sDiffH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
 /** набор графики */
-export const preset = (k: string) => { if (PRESETS[k]) Object.assign(gfx, PRESETS[k], OURS[k]); };
+export const preset = (k: string) => { if (PRESETS[k]) Object.assign(gfx, PRESETS[k]); };
 /** значение, пока игрок ничего не выбрал */
-const FRESH: Partial<Gfx> = { limit: 260, idle: 'afk', gamma: .5, blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1, blur: 5, cloudFar: 40, fadeIn: 1.8, atk: 'cross', savei: true };
+const FRESH: Partial<Gfx> = { limit: 260, idle: 'afk', gamma: .5, blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1, blur: 5, cloudFar: 40, fadeIn: 1.8, sunShade: false, atk: 'cross', savei: true };
 /** запомнить выбор: строка экрана → поле настроек */
 export function put(key: string, v: any) {
   if (key === 'pre') preset(v); else if (key === 'filter') gfx.aniso = v ? 4 : 1; else if (key === 'anis') gfx.aniso = v; else gfx[key] = v;
