@@ -103,6 +103,7 @@ const KINDS: Record<string, (o: any) => Carver> = { cave, canyon };
 /** ходы мира: списки — по биомам, номер в списке прибавляется к числу мира */
 export class Carvers {
   private byBiome: Map<string, Carver[]>; constructor(byBiome: Map<string, Carver[]>) { this.byBiome = byBiome; }
+  /** ходы у всех биомов измерения одни: первый — за всех */ same = () => this.byBiome.keys().next().value!;
   /** get — прочитать файл данных игры */
   static async load(biomes: string[], get: (path: string) => Promise<any>) {
     const made = new Map<string, Promise<Carver>>(), one = (n: string) => { let c = made.get(n); if (!c) made.set(n, c = get(`worldgen/carver/${n}.json`).then(o => KINDS[bare(o.type)](o))); return c; };

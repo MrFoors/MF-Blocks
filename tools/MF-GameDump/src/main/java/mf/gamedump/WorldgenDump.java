@@ -74,6 +74,7 @@ import java.util.zip.CRC32;
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
+// "dim": "the_nether" — другое измерение, только вместе с "want" (настоящие чанки). Порядок штук Незера — _features.nether.json.
 // Запись: сколько клеток поменяла каждая штука и их сумма, счёт блоков, сумма каждого изменённого слоя 16×16. _features.json — порядок штук по шагам.
 public class WorldgenDump implements ModInitializer {
 	@Override
@@ -96,15 +97,19 @@ public class WorldgenDump implements ModInitializer {
 		var f = ChunkGenerator.class.getDeclaredField("featuresPerStep"); f.setAccessible(true); return ((Supplier<List<FeatureSorter.StepFeatureData>>) f.get(g)).get();
 	}
 
+	private static JsonObject order(Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps) {
+		JsonObject all = new JsonObject(); JsonArray order = new JsonArray();
+		for (var s : steps) { JsonArray a = new JsonArray(); for (PlacedFeature f : s.features()) a.add(String.valueOf(reg.getKey(f))); order.add(a); }
+		all.add("steps", order); return all;
+	}
 	static void dump(MinecraftServer server, Path in, Path out) throws Exception {
 		ServerLevel level = server.overworld(); ChunkGenerator gen = level.getChunkSource().getGenerator(); var access = level.registryAccess();
 		Files.createDirectories(out); Registry<PlacedFeature> reg = access.lookupOrThrow(Registries.PLACED_FEATURE); var steps = steps(gen);
-		JsonObject all = new JsonObject(); JsonArray order = new JsonArray();
-		for (var s : steps) { JsonArray a = new JsonArray(); for (PlacedFeature f : s.features()) a.add(String.valueOf(reg.getKey(f))); order.add(a); }
-		all.add("steps", order); write(out.resolve("_features.json"), all); write(out.resolve("_climate.json"), new WorldgenReal(level, true).climate());
+		ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER); ChunkGenerator netherGen = nether.getChunkSource().getGenerator(); var netherSteps = steps(netherGen);
+		write(out.resolve("_features.json"), order(reg, steps)); write(out.resolve("_features.nether.json"), order(reg, netherSteps)); write(out.resolve("_climate.json"), new WorldgenReal(level, true).climate());
 		List<Path> files; try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
 		for (Path f : files) { String name = f.getFileName().toString().replace(".json", "");
-			try { run(level, gen, reg, steps, JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(), out, name); System.out.println("MF-GameDump: генерация " + name); }
+			try { JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(); boolean down = sc.has("dim") && sc.get("dim").getAsString().equals("the_nether"); run(down ? nether : level, down ? netherGen : gen, reg, down ? netherSteps : steps, sc, out, name); System.out.println("MF-GameDump: генерация " + name); }
 			catch (Throwable e) { System.out.println("MF-GameDump: генерация " + name + " — ошибка " + e); e.printStackTrace(); } }
 	}
 

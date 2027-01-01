@@ -1,5 +1,6 @@
 // Чем ставят и где можно ставить украшения: условия на клетку (BlockPredicate) и выбор состояния (BlockStateProvider) — по файлам игры.
 import { GameRandom } from '../random.ts';
+import { hash } from './random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
@@ -82,7 +83,6 @@ export function num(v: any, r: GameRandom): number {
 const LISTS = new WeakMap<object, (r: GameRandom) => any>();
 
 /** шум цветов: зерно своё, от числа мира не зависит */
-const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0; return BigInt(h); };
 function flowers(seed: number, p: any) { const r = new GameRandom(BigInt(seed)), a = r.long(), b = r.long(); return normalNoise(p, null!, o => [new GameRandom(hash(o) ^ a), new GameRandom(hash(o) ^ b)]); }
 const from = (l: string[], v: number) => l[Math.trunc(f(Math.max(0, Math.min(f(.9999), f(f(1 + v) / 2))) * l.length))];
 

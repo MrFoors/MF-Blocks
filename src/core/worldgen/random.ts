@@ -1,6 +1,7 @@
 // Случайное генерации — быстро, без BigInt: на чанк уходят десятки тысяч чисел. Числа те же, что у структур (structure/random.ts, сверено с игрой);
 // откуда берётся зерно — там же, раздел «Случайность» в docs/worldgen.md.
 import { GameRandom } from '../random.ts';
+import { posSeed } from '../structure/random.ts';
 
 const M64 = (1n << 64n) - 1n, GOLD = 0x9e3779b97f4a7c15n, SILVER = 0x6a09e667f3bcc909n;
 const mix = (z: bigint) => { z = (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n & M64; z = (z ^ z >> 27n) * 0x94d049bb133111ebn & M64; return z ^ z >> 31n; };
@@ -51,6 +52,12 @@ export class Spot {
   double() { const h = this.next(); return (h * 2097152 + (this.low >>> 11)) * DB; }
   int(n: number) { for (;;) { this.next(); const v = this.low * n, rest = v % 4294967296; if (rest >= n || rest >= (4294967296 - n) % n) return Math.floor(v / 4294967296); } }
 }
+/** String.hashCode */ export const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0; return BigInt(h); };
+/** старое случайное мира (LegacyRandomSource): им по-прежнему считается Незер */
+export class OldRandom extends GameRandom { positional() { return oldPlaces(this.long()); } }
+export const oldPlaces = (old: bigint) => ({ old, at: (x: number, y: number, z: number) => new OldRandom(posSeed(x, y, z) ^ old), named: (name: string) => new OldRandom(hash(name) ^ old) });
+/** случайное клетки: у обычного мира — быстрый Spot */ export type Cells = { at(x: number, y: number, z: number): { float(): number, double(): number, int(n: number): number } };
+export const cells = (p: { lo: bigint, hi: bigint } | ReturnType<typeof oldPlaces>): Cells => 'old' in p ? p : new Spot(p);
 /** nextInt из 31 бита: 0…n−1 */
 function below(n: number, bits: () => number) { if ((n & n - 1) === 0) return Math.floor(n * bits() / 2147483648); for (;;) { const v = bits(), m = v % n; if (v - m + n - 1 < 2147483648) return m; } }
 

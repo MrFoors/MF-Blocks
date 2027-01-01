@@ -1,0 +1,1 @@
+{"only": "all", "dim": "the_nether", "want": [[64, "nether_wastes"], [64, "soul_sand_valley"], [64, "crimson_forest"], [64, "warped_forest"], [64, "basalt_deltas"], [64, "nether_wastes", "soul_sand_valley"], [64, "crimson_forest", "nether_wastes"], [64, "basalt_deltas", "soul_sand_valley"]], "also": [[90, 40], [-120, 75], [61, -143]]}
