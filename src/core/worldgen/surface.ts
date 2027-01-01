@@ -4,14 +4,14 @@ import type { Chunk } from './chunk.ts';
 import { cold, warmth } from '../world/cold.ts';
 import { volume, type Density, type Files } from './density.ts';
 import { full } from './ore.ts';
-import { Spot } from './random.ts';
+import { cells, type Cells } from './random.ts';
 import { ground, lay, R } from './rust.ts';
 
 const M = 'minecraft:', bare = (s: string) => s.replace(M, ''), f = Math.fround, DRY = -Infinity;
 /** шумы, которые система берёт сама, без правил */
 const OWN = ['surface', 'surface_secondary', 'clay_bands_offset', 'badlands_pillar', 'badlands_pillar_roof', 'badlands_surface', 'iceberg_pillar', 'iceberg_pillar_roof', 'iceberg_surface'];
 /** температура биома: холод решает снег */ export type Warm = { t: number, patches: boolean };
-type Test = () => boolean; type Rule = (() => number) & { /** работает только от lo до hi (hi — уже нет) */ lo?: number, hi?: number, /** только у поверхности */ up?: boolean, /** жила: коробка, x, y и z — от и до */ box?: number[], /** смотрит, сколько камня над и под клеткой и где вода */ asks?: boolean, /** правило — просто блок; не выше sure он будет наверняка */ id?: number, sure?: number, /** правила по порядку */ list?: Rule[] }; // номер состояния; −1 — правило молчит
+/** зерно обычного мира: модуль на Rust считает только его */ type Xoro = { lo: bigint, hi: bigint }; type Test = () => boolean; type Rule = (() => number) & { /** работает только от lo до hi (hi — уже нет) */ lo?: number, hi?: number, /** только у поверхности */ up?: boolean, /** жила: коробка, x, y и z — от и до */ box?: number[], /** смотрит, сколько камня над и под клеткой и где вода */ asks?: boolean, /** правило — просто блок; не выше sure он будет наверняка */ id?: number, sure?: number, /** правила по порядку */ list?: Rule[] }; // номер состояния; −1 — правило молчит
 /** правила, прочитанные из файлов: всё, на что они ссылаются, уже здесь */
 export type Rules = { json: Map<string, any>, noises: string[], parts: string[] };
 
@@ -26,12 +26,12 @@ export async function loadRules(files: Files, root = 'overworld'): Promise<Rules
 /** «какой верх в этой клетке»; module — чанк ещё лежит в памяти модуля на Rust */ export type Look = ((x: number, y: number, z: number, under: boolean) => number) & { module?: boolean };
 
 export class Surface {
-  private d: Density; private spot: Spot; private rules: Rules; private sea: number; private level: any; private bands: string[]; private warm: Record<string, Warm>; private root: any;
+  private d: Density; private spot: Cells; private rules: Rules; private sea: number; private level: any; private bands: string[]; private warm: Record<string, Warm>; private root: any;
   // где сейчас идём
   private c!: Chunk; private x = 0; private y = 0; private z = 0; private above = 0; private asks = false; private wet = DRY; private depth = 0; private gx = 0; private gz = 0; private column = 0; private cell = 0;
   private who: string | null = null; private set = new Set<string>(); private floors: Float32Array | null = null;
   /** settings — noise_settings мира; warm — температура биомов */
-  constructor(d: Density, rules: Rules, settings: any, warm: Record<string, Warm>, root: any = 'overworld') { this.d = d; this.spot = new Spot(d.random); this.rules = rules; this.sea = settings.sea_level; this.level = settings.noise_router.chunk_surface_level; this.warm = warm; this.root = root; this.bands = this.stripes(); }
+  constructor(d: Density, rules: Rules, settings: any, warm: Record<string, Warm>, root: any = 'overworld') { this.d = d; this.spot = cells(d.random); this.rules = rules; this.sea = settings.sea_level; this.level = settings.noise_router.chunk_surface_level; this.warm = warm; this.root = root; this.bands = this.stripes(); }
 
   /** полосы глины бедленда: 192 слоя, повторяются по высоте */
   private stripes() {
@@ -68,7 +68,7 @@ export class Surface {
       ax = Math.min(ax, x); bx = Math.max(bx, x + 1); ay = Math.min(ay, y); by = Math.max(by, y + 1); az = Math.min(az, z); bz = Math.max(bz, z + 1); }
     if (!bx) return SILENT; const X = c.cx * 16 + ax * 4, Y = c.min + ay * 8, Z = c.cz * 16 + az * 4, W = (bx - ax) * 4, H = (by - ay) * 8, D = (bz - az) * 4, box = volume(W, H, D, X, Y, Z), part = (p: string) => this.d.sample(p, box), d = part(o.density);
     let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT;
-    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, Y, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
+    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, Y, this.z)))[i % H], rnd = cells(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
     const q: Rule = () => { const x = this.x - X, y = this.y - Y, z = this.z - Z; if (y < 0 || y >= H || x < 0 || x >= W || z < 0 || z >= D) return -1; const i = (z * W + x) * H + y; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + Y; q.hi = hi + Y; q.box = [X, X + W, q.lo, q.hi, Z, Z + D]; return q;
   }
   /** число шума в клетке или столбике — одно на все условия чанка: полосы серных пещер спрашивали одно и то же три раза */ private points = new Map<string, () => number>();
@@ -85,7 +85,7 @@ export class Surface {
       case 'water': this.asks = true; return () => this.wet === DRY || this.y + (add ? this.above : 0) >= this.wet + off + this.depth * k;
       case 'y_above': { if (add) this.asks = true; const y = at(o.anchor); return () => this.y + (add ? this.above : 0) >= y + this.depth * k; }
       case 'noise_threshold': { const n = bare(o.noise), lo = o.min_threshold, hi = o.max_threshold, key = n + (o.is_3d ? ' 3d' : ''), v = this.points.get(key) ?? (o.is_3d ? this.lazy3(() => this.d.point(n, this.x, this.y, this.z)) : this.lazy2(() => this.noise(n))); this.points.set(key, v); return () => { const q = v(); return q >= lo && q <= hi; }; }
-      case 'vertical_gradient': { const lo = at(o.true_at_and_below), hi = at(o.false_at_and_above), r = new Spot(this.d.named(o.random_name).positional()); return this.lazy3(() => this.y <= lo || this.y < hi && r.at(this.x, this.y, this.z).float() < 1 - (this.y - lo) / (hi - lo)); }
+      case 'vertical_gradient': { const lo = at(o.true_at_and_below), hi = at(o.false_at_and_above), r = cells(this.d.named(o.random_name).positional()); return this.lazy3(() => this.y <= lo || this.y < hi && r.at(this.x, this.y, this.z).float() < 1 - (this.y - lo) / (hi - lo)); }
     }
     throw new Error('условие материала ' + o.type);
   }
@@ -141,7 +141,7 @@ export class Surface {
   /** правила — в команды для surface.rs; биомы, которых в чанке нет, выброшены. null — есть шум, который в память модуля не вошёл */
   private compile(names: string[]): Program | null {
     const { c, rules } = this, code: number[][] = [], masks: number[] = [], veins: any[] = [], { min, height, pal } = c, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? min + a.above_bottom : min + height - 1 - a.below_top); let asks = false;
-    const slot = (n: string) => { let k = this.slots.indexOf(n = bare(n)); if (k < 0) k = this.slots.push(n) - 1; return k; }, seed = (p: { lo: bigint, hi: bigint }) => { let k = 0; while (k < this.seeds.length && (this.seeds[k] !== p.lo || this.seeds[k + 1] !== p.hi)) k += 2; if (k === this.seeds.length) this.seeds.push(p.lo, p.hi); return k / 2; }; slot('surface'); seed(this.d.random);
+    const slot = (n: string) => { let k = this.slots.indexOf(n = bare(n)); if (k < 0) k = this.slots.push(n) - 1; return k; }, seed = (p: { lo: bigint, hi: bigint }) => { let k = 0; while (k < this.seeds.length && (this.seeds[k] !== p.lo || this.seeds[k + 1] !== p.hi)) k += 2; if (k === this.seeds.length) this.seeds.push(p.lo, p.hi); return k / 2; }; slot('surface'); seed(this.d.random as Xoro);
     const rule = (o: any) => typeof o === 'string' ? rules.json.get('material_rule/' + bare(o)) : o, cond = (o: any) => typeof o === 'string' ? rules.json.get('material_condition/' + bare(o)) : o;
     /** проверка: true и false — ответ известен заранее, иначе [номер, a, b, c, u, v] и «наоборот» */
     const test = (o: any): boolean | { q: number[], neg: boolean } => { o = cond(o); const k = o.surface_depth_multiplier ?? 0, add = +!!o.add_stone_depth, off = o.offset ?? 0, is = (...q: number[]) => ({ q, neg: false });
@@ -152,7 +152,7 @@ export class Surface {
         case 'stone_depth': { asks = true; const wide = o.secondary_depth_range ?? 0; return is(6, +(o.surface_type === 'ceiling') | +!!o.add_surface_depth << 1, off, wide ? slot('surface_secondary') : -1, wide); }
         case 'water': asks = true; return is(7, add, 0, 0, off, k); case 'y_above': if (add) asks = true; return is(8, add, 0, 0, at(o.anchor), k);
         case 'noise_threshold': return is(o.is_3d ? 10 : 9, slot(o.noise + (o.is_3d ? ' 3d' : '')), 0, 0, o.min_threshold, o.max_threshold);
-        case 'vertical_gradient': return is(11, seed(this.d.named(o.random_name).positional()), at(o.true_at_and_below), at(o.false_at_and_above));
+        case 'vertical_gradient': return is(11, seed(this.d.named(o.random_name).positional() as Xoro), at(o.true_at_and_below), at(o.false_at_and_above));
       }
       throw new Error('условие материала ' + o.type); };
     const emit = (q: number[], neg = false) => code.push([q[0], +neg, 0, q[1] ?? 0, q[2] ?? 0, q[3] ?? 0, q[4] ?? 0, q[5] ?? 0]) - 1;
