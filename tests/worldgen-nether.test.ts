@@ -8,7 +8,8 @@ import { Region, type Chunk } from '../src/core/worldgen/chunk.ts';
 import { HELL } from '../src/core/worldgen/dims.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { ORDER_NETHER } from '../src/core/worldgen/gen/order.ts';
-import { D, gameFile, placedOf, read, sums } from './worldgenData.ts';
+import { Places } from '../src/core/worldgen/places.ts';
+import { D, gameFile, placedOf, read, sameBuilds, samePlaces, sums } from './worldgenData.ts';
 
 const file = new URL('real-nether.json', D), plain = (o: any) => JSON.parse(JSON.stringify(o));
 test('чанки Незера — как в игре', { skip: !existsSync(file) }, async t => {
@@ -24,7 +25,13 @@ test('чанки Незера — как в игре', { skip: !existsSync(file)
 });
 test('кусок Незера: бедрок снизу и сверху, лава, биомы на всю высоту мира', async t => {
   let e: Endless; try { e = await Endless.load(1n, gameFile, undefined, undefined, undefined, 'the_nether'); } catch (x) { console.error(String(x)); return t.skip('нет сети'); }
-  const q = await e.tile(-1, 2), ys = (q.data[2] as unknown as [number, unknown][]).map(l => l[0]); assert.equal(Math.min(...ys), 0); assert.ok(Math.max(...ys) >= 127 && Math.max(...ys) < 132, 'выше бедрока — только грибы'); assert.equal(q.area!.ids.length, 64 * 256); assert.ok(q.pal.includes('minecraft:lava[level=0]') && q.pal.includes('minecraft:netherrack') && !/water|minecraft:(stone|deepslate|grass)/.test(q.pal.join()), q.pal.join());
+  const q = await e.tile(-1, 2), ys = (q.data[2] as unknown as [number, unknown][]).map(l => l[0]); assert.equal(Math.min(...ys), 0); assert.ok(Math.max(...ys) >= 127 && Math.max(...ys) < 132, 'выше бедрока — только грибы'); assert.equal(q.area!.ids.length, 64 * 256); assert.ok(q.pal.includes('minecraft:lava[level=0]') && q.pal.includes('minecraft:netherrack') && !/minecraft:(water|stone|deepslate|grass_block)\b/.test(q.pal.join()), q.pal.join());
   // то же через потоки: пул и его сторона знают, какое это измерение
   const work = serve(1n, gameFile, 99, 'the_nether'), pool: Pool = new Pool(1n, [m => void work(m).then(([r]) => pool.got(0, r))], 'the_nether'), e2 = await Endless.load(1n, gameFile, undefined, pool, undefined, 'the_nether'), q2 = await e2.tile(-1, 2); assert.deepEqual(q2, q);
+});
+const homes = new URL('nether-places.json', D);
+test('постройки Незера — как в игре: где стоят, из чего собраны, каждая клетка, земля под окаменелостями', { skip: !existsSync(homes) }, async t => {
+  const g = read(homes), seed = BigInt(g.seed); let l: Lands, all: [string, Places][]; try { l = await Lands.load(seed, gameFile, undefined, undefined, 'the_nether'); all = await Promise.all(Object.keys(g.seeds).map(async (s): Promise<[string, Places]> => [s, await Places.load(BigInt(s), gameFile, undefined, 'the_nether')])); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  for (const [s, p] of all) await samePlaces(p, g.seeds[s], 70, s);
+  await sameBuilds(t, g.builds, seed, l, all.find(a => a[0] === g.seed)![1]);
 });

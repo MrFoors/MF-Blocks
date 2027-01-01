@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setBlocks } from '../src/core/world/blocks.ts';
 import { Chunk, Palette, Region } from '../src/core/worldgen/chunk.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
@@ -12,6 +12,10 @@ import { zoomSeed } from '../src/core/worldgen/random.ts';
 import { Zoom } from '../src/core/worldgen/zoom.ts';
 import { state } from '../src/core/structure/site.ts';
 import { chest } from '../src/core/structure/chest.ts';
+import { Site, place } from '../src/core/structure/list.ts';
+import { around, landOf, split } from '../src/core/worldgen/built.ts';
+import type { Lands } from '../src/core/worldgen/endless.ts';
+import type { Places } from '../src/core/worldgen/places.ts';
 import { load } from '../tools/gamedata.ts';
 
 const saved = async (path: string) => {
@@ -72,4 +76,29 @@ export function sums(c: Chunk) {
   const count: Record<string, number> = {}, layers: Record<string, [number, number]> = {}, flow = [...new Set(c.marks.map(m => m.join()))].sort();
   for (let y = 0; y < c.height; y++) { let n = 0, s = ''; for (let i = 0; i < 256; i++) { const v = c.ids[y << 8 | i]; if (!v) continue; const name = c.pal.list[v]; n++; s += i + ',' + name + ';'; count[name] = (count[name] ?? 0) + 1; } if (n) layers[c.min + y] = [n, crc32(s)]; }
   return { count, ...flow.length && { flow: [flow.length, crc32(flow.join(';') + ';')] }, layers };
+}
+/** места построек в круге R чанков — против записи: вид, чанк, коробка, части */
+export async function samePlaces(p: Places, list: any[][], R: number, seed: string) {
+  const want = list.map(l => JSON.stringify(l)).sort(), got: string[] = [], t0 = performance.now();
+  for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) for (const s of await p.at(x, z)) got.push(JSON.stringify([s.kind, x, z, s.box, s.pieces.length, crc32(s.pieces.map(q => `[${q.box.join(',')}];`).join(''))]));
+  got.sort(); console.log(`${seed}: ${got.length} построек, ${Math.round(performance.now() - t0)} мс`);
+  const w = new Set(want), h = new Set(got), miss = want.filter(x => !h.has(x)), extra = got.filter(x => !w.has(x)); if (miss.length + extra.length) console.log('нет', miss.length, miss.slice(0, 12), '\nлишние', extra.length, extra.slice(0, 12));
+  assert.deepEqual(got, want);
+}
+/** поставленные постройки — против записи: земля под ними, блоки, сундуки, жильцы */
+export async function sameBuilds(t: TestContext, builds: any[], seed: bigint, l: Lands, p: Places) {
+  const full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']');
+  for (const b of builds) await t.test(b.kind + ' ' + b.chunk, async () => {
+    const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, alone: Places = Object.create(p, { over: { value: async () => b.ground ? [s] : [] } }), lands = new Map<string, Chunk>(), // земля — только под эту постройку, как в записи
+      get = async (x: number, z: number) => { const k = x + ',' + z; let c = lands.get(k); if (!c) lands.set(k, c = l.chunk(x, z, await alone.beard(x, z))); return c; }, [x0, , z0, x1, , z1] = s.box.map(v => v >> 4), ground = await around(get, x0 - 1, z0 - 1, x1 + 1, z1 + 1), w = new Site(landOf(p, ground)), parts = s.again();
+    let fitted = 0; for (const [k, want] of Object.entries(b.ground ?? {}) as [string, number[]][]) { const [x, z] = k.split(',').map(Number), c = await get(x, z), names = c.pal.list.map(s => full(s || 'minecraft:air')); if (!await alone.beard(x, z)) continue; fitted++; // за краем подгонки — обычная земля, её сверяет worldgen-biomes
+      for (let h = 0; h < c.height / 16; h++) assert.equal(crc32(Array.from(c.ids.subarray(h * 4096, (h + 1) * 4096), v => names[v] + ';').join('')), want[h], `земля чанка ${k}, слои от ${h * 16 + c.min}`); } if (b.ground) assert.ok(fitted > 4, `подогнано чанков ${fitted}`);
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (const _ of place(b.kind, seed, parts, w, [x, z])); // без подгонки под соседей: в записи её нет
+    const cells = new Map<string, [number, string][]>(), count: Record<string, number> = {}, data: any[] = [], mobs: any[] = [];
+    for (const [cx, q] of split(s, w)) for (const [x, y, z, st] of q.cells) { const c = ground.get(cx)!, was = c.pal.list[c.idAt(x, y, z)] || 'minecraft:air', now = full(st ?? 'minecraft:air'); if (full(was) === now) continue; count[now] = (count[now] ?? 0) + 1; const k = cx + '|' + y, a = cells.get(k); const e: [number, string] = [(z & 15) << 4 | x & 15, now]; if (a) a.push(e); else cells.set(k, [e]); }
+    const layers: any = {}; for (const [k, a] of cells) { const [c, y] = k.split('|'); (layers[c] ??= {})[y] = [a.length, crc32(a.sort((a, b) => a[0] - b[0]).map(e => e.join() + ';').join(''))]; }
+    assert.deepEqual(count, b.count, 'сколько каких блоков'); assert.deepEqual(layers, b.layers, 'каждая клетка');
+    for (const [k, d] of w.data) data.push([k, d.id.replace('minecraft:', ''), d.LootTable ? 'minecraft:' + d.LootTable : '', d.LootTableSeed ?? '0']); for (const m of w.mobs) mobs.push([m.type.replace(/^(minecraft:)?/, 'minecraft:'), m.x, m.y, m.z, m.loot ? 'minecraft:' + m.loot.table : '', m.loot?.seed ?? '0']);
+    assert.deepEqual(data.filter(d => d[2]).sort(), b.data.filter((d: any) => d[2]).sort(), 'сундуки'); const once = (l: any[]) => l.sort().filter((m, i) => !i || m[0] !== 'minecraft:allay' || m.join() !== l[i - 1].join()); assert.deepEqual(once(mobs), once(b.mobs), 'жильцы'); // число тихонь — из случайного мира
+  });
 }
