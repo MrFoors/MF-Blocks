@@ -1062,7 +1062,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
       else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); this.filled(x, y, z, this.world.at(x, y, z) !== s); }
     } else if (n.endsWith('cauldron')) { if (did.sound) this.snd(x + .5, y + .5, z + .5, did.sound); if (did.to) this.red.setBlockAndUpdate(x, y, z, did.to); }
     else if (n === 'end_portal_frame') { // EnderEyeItem.useOn
-      this.level.setBlock(x, y, z, this.level.id(s.replace('eye=false', 'eye=true')), 2); this.fx.push(['socket', x, y, z]); const gate = opened((a, b, c) => this.world.at(a, b, c), [x, y, z]);
+      this.level.setBlock(x, y, z, this.level.id(s.replace('eye=false', 'eye=true')), 2); this.red.dataChanged(x, y, z); this.fx.push(['socket', x, y, z]); const gate = opened((a, b, c) => this.world.at(a, b, c), [x, y, z]);
       if (gate) { for (const q of gate) { this.level.destroyBlock(...q, true); this.level.setBlock(...q, this.level.id('minecraft:end_portal'), 2); }
         const h = this.hero() ?? { x: x + .5, y, z: z + .5 }, [a, b, c] = gate[4], d = [a + .5 - h.x, b - h.y, c + .5 - h.z], l = Math.hypot(...d) || 1; this.snd(h.x + d[0] / l * 2, h.y + 1 + d[1] / l * 2, h.z + d[2] / l * 2, 'block.end_portal.spawn'); } /* 1038: слышно всюду */ }
     else if (n === 'vault') this.hop.key(x, y, z, { id: 'minecraft:' + item, count: 64, ...(comps ? { components: comps } : {}) }); // хватает ли — уже проверил клиент
