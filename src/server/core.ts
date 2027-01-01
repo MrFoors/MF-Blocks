@@ -755,7 +755,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
     this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.odd = odd(a.live?.rest); this.raids.load(a.live?.raids); this.bells.clear(); this.omenAt = null; this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
-    this.dim = a.dim ?? 'overworld'; this.fluids.hell = this.hell; if (a.live?.ticks) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
+    this.dim = a.dim ?? 'overworld'; this.fluids.hell = this.hell; this.light.mask = this.hell ? 15 : 255; if (a.live?.ticks) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
     if (a.endless) for (const [k, n] of this.naps) if (!n.red && !n.ticks) { this.awake.add(k); this.lull(k); } // при записи эти куски жили: их дела — им, а не в пустой мир
     // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
     const ids = new Set<number>(); this.world.pal.forEach((s, i) => { if (s?.startsWith('minecraft:lava[')) ids.add(i); });

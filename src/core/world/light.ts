@@ -57,8 +57,9 @@ export class Light {
     if (this.track) { const k = ck(c.x, c.z), q = 1 << ((i >> 10) * 4 + (i >> 4 & 3)); let t = this.touched.get(k); if (!t) this.touched.set(k, t = new Map()); y += this.min; t.set(y, (t.get(y) ?? 0) | q); }
   }
 
+  /** в Незере света неба нет нигде, даже над крышей: 15 — только блоки */ mask = 255;
   /** байт клетки: небо << 4 | блоки; вне мира — открытое небо, под полом — темно */
-  at(x: number, y: number, z: number) { if (this.stale || this.gone.size || this.dirty.size) this.settle(); y -= this.min; if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
+  at(x: number, y: number, z: number) { if (this.stale || this.gone.size || this.dirty.size) this.settle(); y -= this.min; if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return (l ? l[(z & 63) << 6 | (x & 63)] : 240) & this.mask; }
 
   /** нижняя светлая клетка столбца (findLowestSourceY) */
   private lowest(c: LC, i: number) {
