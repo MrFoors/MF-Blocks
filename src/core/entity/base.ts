@@ -144,13 +144,13 @@ export const dims = (e: Ent): readonly [number, number] => [e.wide ?? SIZE[e.kin
 export const box = (e: Ent): number[] => { if (e.hull) return e.hull.map((v, i) => v + (i % 3 === 0 ? e.x : i % 3 === 1 ? e.y : e.z)); const [h, ht] = dims(e); return [e.x - h, e.y, e.z - h, e.x + h, e.y + ht, e.z + h]; };
 
 /** CollisionGetter.findFreePosition: ближайшая к c середина, где коробка size (ширина, высота) ничего не задевает; искать — в пределах room (в ширину и в высоту) */
-export function freePosition(get: Get, minY: number, c: number[], room: number[], size: number[]): number[] | null {
+export function freePosition(get: Get, minY: number, c: number[], room: number[], size: number[], /** к чему ближе: нет — к середине */ near = c): number[] | null {
   const R = [room[0], room[1], room[0]], Z = [size[0], size[1], size[0]], lo = c.map((v, i) => v - R[i] / 2), hi = c.map((v, i) => v + R[i] / 2);
   const bad = boxesNear(get, minY, [...lo.map((v, i) => v - Z[i]), ...hi.map((v, i) => v + Z[i])], [0, 0, 0]).map(b => b.slice(0, 6).map((v, i) => i < 3 ? v - Z[i] / 2 : v + Z[i - 3] / 2));
   const cuts = [0, 1, 2].map(i => [...new Set([lo[i], hi[i], ...bad.flatMap(b => [b[i], b[i + 3]]).filter(v => v > lo[i] && v < hi[i])])].sort((p, q) => p - q)); let best: number[] | null = null, d = Infinity;
   for (let x = 1; x < cuts[0].length; x++) for (let y = 1; y < cuts[1].length; y++) for (let z = 1; z < cuts[2].length; z++) {
     const a = [cuts[0][x - 1], cuts[1][y - 1], cuts[2][z - 1]], b = [cuts[0][x], cuts[1][y], cuts[2][z]], m = a.map((v, i) => (v + b[i]) / 2); if (a.some((v, i) => b[i] - v < 1e-7) || bad.some(q => m.every((v, i) => v > q[i] && v < q[i + 3]))) continue;
-    const p = c.map((v, i) => Math.max(a[i], Math.min(b[i], v))), n = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2; if (n < d) { d = n; best = p; }
+    const p = near.map((v, i) => Math.max(a[i], Math.min(b[i], v))), n = (p[0] - near[0]) ** 2 + (p[1] - near[1]) ** 2 + (p[2] - near[2]) ** 2; if (n < d) { d = n; best = p; }
   }
   return best;
 }

@@ -4,7 +4,7 @@ import { gateAt, out, within, type Axis, type Gate } from '../core/world/portal.
 import type { Walker } from '../core/player/physics.ts';
 import type { Live } from '../server/protocol.ts';
 import { ckXZ } from '../core/world/world.ts';
-import { coreHooks, liveDump, sendArrive, sendPause, sendPlayer, world } from '../editor/edit.ts';
+import { coreHooks, liveDump, sendArrive, sendDepart, sendGate, sendPause, sendSentOff, sendPlayer, world } from '../editor/edit.ts';
 import { rule } from '../render/gfx.ts';
 import { grid, shadowFloor } from '../render/scene.ts';
 import { landDrawn, viewReady } from './appear.ts';
@@ -15,9 +15,10 @@ import { DIM, SOLO, dimKey, soloKey, store, type Dim } from './state.ts';
 import { $, t } from './text.ts';
 import { lookHome } from './tiles.ts';
 import { dimUrl } from './worlds.ts';
-import { dGet } from './ui/projects.ts';
+import { dGet, dPut } from './ui/projects.ts';
 import { me } from './item/item.ts';
-import { boxesAt, leave } from './walk.ts';
+import { boxesAt, leave, remount } from './walk.ts';
+import type { Guest } from '../server/passage.ts';
 
 /** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false };
 /** сколько тиков в портале; пауза после перехода, пока не вышел; сила картинки; клетка, где вошёл */ let time = 0, rest = 10, haze = 0, cell: [number, number, number] = [0, 0, 0];
@@ -51,6 +52,14 @@ async function known(to: Dim, at: number[], r: number): Promise<number[] | null>
 type Due = { at: [number, number, number], gate?: [number, number, number], axis: Axis, rel: [number, number, number], carry?: Partial<Live> };
 const due = (): Due | null => { try { return JSON.parse(store.get('mfb-gate') || 'null'); } catch { return null; } };
 
+coreHooks.askGate = async (at, r) => sendGate((SOLO && await known(DIM, at, r) || undefined) as [number, number, number] | undefined);
+/** вошёл верхом: конь или вагонетка уже уходят, игрок — с ними */
+coreHooks.carried = async e => { const w = me.w; if (!w || trip.on) return; await goThere(w, e.to, e.at, async () => ({ at: e.at, gate: (await known(e.to, e.at, e.to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: e.axis, rel: e.rel })); sound('block.portal.travel', .25, Math.random() * .4 + .8); };
+/** кто ушёл через портал, пока игрок был здесь, — в запись того мира; там подождут */
+async function sendOff(to: Dim, l: Guest[]) {
+  if (!l.length) return; const k = dimUrl(SOLO!.id, to) + '/q', was = JSON.parse(await dGet(k) || '[]') as Guest[], n = new Set(was.map(g => g.n)); if (await dPut(k, JSON.stringify([...was, ...l.filter(g => !n.has(g.n))]))) sendSentOff(l.map(g => g.n));
+}
+
 async function cross(w: Walker, at: [number, number, number]) {
   const to: Dim = DIM === 'the_nether' ? 'overworld' : 'the_nether', k = to === 'the_nether' ? 1 / 8 : 8, g = gateAt((x, y, z) => world.at(x, y, z), at), goal = [w.x + .5, w.y + .5, w.z + .5].map((v, i) => Math.floor(i === 1 ? v : v * k)) as [number, number, number];
   await goThere(w, to, goal, async () => ({ at: goal, gate: (await known(to, goal, to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: g?.axis ?? 'x', rel: g ? within(g, [w.x + .5, w.y + .5, w.z + .5], .6, w.height()) : [.5, 0, 0] }));
@@ -60,7 +69,7 @@ async function cross(w: Walker, at: [number, number, number]) {
 export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
   if (trip.on) return; trip.on = true; haze = time = 0; veil.hidden = true;
   try {
-    openLoading(); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake } = await liveDump(), carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
+    openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
     leaveDim(to); store.set('mfb-gate', task ? JSON.stringify(task) : ''); w.place(p[0], p[1] - .5, p[2]); w.vx = w.vy = w.vz = 0; w.fallDist = 0; store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); // одним махом: закрыли вкладку — откроется уже здесь
     sendPause(false); await loadWorld(done => loadStep('land', done), carry); w.min = world.min; shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499; lookHome();
     await arrive(w); await landDrawn(k => loadStep('draw', k)); await viewReady(); $('load').hidden = true;
@@ -70,7 +79,8 @@ export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Pro
 /** задевает блок */ const stuck = (w: Walker) => { for (let x = Math.round(w.x - .3); x <= Math.round(w.x + .3); x++) for (let z = Math.round(w.z - .3); z <= Math.round(w.z + .3); z++) for (let y = Math.round(w.y); y <= Math.round(w.y + w.height()); y++) if (boxesAt(x, y, z)?.some(b => b[0] < w.x + .3 && b[3] > w.x - .3 && b[1] < w.y + w.height() && b[4] > w.y && b[2] < w.z + .3 && b[5] > w.z - .3)) return true; return false; };
 /** встать в портал, куда вёл переход; зовут и при входе в мир */
 export async function arrive(w: Walker) {
-  const d = due(); if (!d) return; rest = 10; const g = await new Promise<Gate>(ok => { coreHooks.arrived = ok; sendArrive(d.at, d.axis, d.gate); }), to = out(g, d.axis, d.rel, .6, w.height());
+  const d = due(); if (!d) return; rest = 10; const [g, steed] = await new Promise<[Gate, number | undefined]>(ok => { coreHooks.arrived = (g, s) => ok([g, s]); sendArrive(d.at, d.axis, d.gate); }), to = out(g, d.axis, d.rel, .6, w.height());
   w.place(to.at[0] - .5, to.at[1] - .5, to.at[2] - .5); if (stuck(w)) w.place(...(out(g, d.axis, [d.rel[0], d.rel[1], 0], .6, w.height()).at.map(v => v - .5) as [number, number, number])); // ponytail: упёрся в соседний блок — на середину портала, а не поиск свободного места (findFreePosition)
-  w.yaw += to.turn; store.set('mfb-gate', ''); store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying]));
+  w.yaw += to.turn; if (steed !== undefined) for (let i = 0; i < 60 && !remount(steed); i++) await new Promise(f => setTimeout(f, 50)); // появится на экране со следующим тиком ядра
+  store.set('mfb-gate', ''); store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying]));
 }
