@@ -32,7 +32,7 @@ export const ORDER_END: string[][] = [
   [],
   [],
   [],
-  ["end_spike","end_gateway_return"],
+  ["end_gateway_return","end_spike"],
   [],
   [],
   [],
