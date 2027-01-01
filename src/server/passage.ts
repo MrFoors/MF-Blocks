@@ -1,0 +1,80 @@
+// Портал Незера для мобов, предметов, вагонеток, снарядов (Entity.setAsInsidePortal, handlePortal, teleportCrossDimension).
+// Открыт один мир из двух, поэтому ушедший ждёт игрока на той стороне: в записи того мира (в игре — замирает вместе с куском, если рядом никого).
+// Правила рамки и выхода — core/world/portal.ts; сам игрок — client/gate.ts
+import { box, dims, freePosition, sweptHits, type Ent, type Get } from '../core/entity/base.ts';
+import { gateAt, out, within, type Axis, type Gate } from '../core/world/portal.ts';
+import type { Dim } from '../core/worldgen/dims.ts';
+type Pos = [number, number, number];
+/** ушедшие: кто (первый — на ком сидят), куда; at — точка на той стороне, rel — место в портале; cell — портал, к которому решили выйти; with — вместе с игроком: под седлом или на плечах; n — номер, только растёт */
+export type Guest = { n: number, to: Dim, ents: Ent[], at: Pos, axis: Axis, rel: Pos, cell?: Pos, with?: 'ride' | 'birds' };
+type Traveller = Ent & { type?: string, what?: string, hp?: number, aboard?: number, crew?: number[], rider?: unknown, bed?: unknown, heart?: unknown, leash?: unknown, raid?: unknown, yaw?: number, rot?: number, head?: number,
+  /** вошёл в портал: клетка; сколько тиков после перехода ждать (portalCooldown) */ door?: Pos, wait?: number };
+type Env = {
+  dim: () => Dim, sim: () => Ent[], get: Get, minY: () => number, id: (x: number, y: number, z: number) => number, pal: () => (string | null)[],
+  /** убрать из мира живым: что от него сохранить */ take: (e: Ent) => Ent, /** вернуть в мир */ put: (l: Ent[]) => Ent[], awake: (x: number, z: number) => boolean,
+  /** портал у клетки cell или новый рядом с at */ forge: (at: Pos, axis: Axis, cell?: Pos) => Gate, open: (to: Dim) => boolean,
+  /** есть ли портал рядом с at: ответ — answer() */ ask: (at: Pos, r: number) => void, /** игрок верхом вошёл в портал */ carry: (g: Guest) => void };
+/** getDimensionChangingDelay */ const DELAY = (e: Traveller) => e.rider || e.kind === 'minecart' || /_(boat|raft)$/.test(e.type ?? '') ? 10 : e.kind === 'arrow' || e.kind === 'bottle' ? 2 : 300;
+/** canUsePortal. ponytail: жемчуг остаётся — в игре он забрал бы в другой мир и хозяина */
+const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === undefined && (e.kind !== 'mob' || e.hp! > 0 && !e.bed && !e.heart) && !/^(wither|ender_dragon)$/.test(e.type ?? '') && !/^(ender_pearl|area_effect_cloud|evoker_fangs)$/.test(e.what ?? '');
+
+export class Passage {
+  /** пришли сюда и ждут места; ушли отсюда и ждут, пока откроют тот мир */ guests: Guest[] = []; gone: Guest[] = []; /** номер последнего, кого взяли из записи */ seen = 0;
+  /** в этом мире есть куда идти */ on = false; private env: Env; private asked: Guest | null = null; /** порталы, построенные только что: в записях их ещё нет */ private fresh: Pos[] = []; private late = 0;
+  private ids = new Set<number>(); private known = 0;
+  constructor(env: Env) { this.env = env; }
+  load(on: boolean, l?: { guests?: Guest[], gone?: Guest[], seen?: number }) { this.on = on; this.guests = [...l?.guests ?? []]; this.gone = [...l?.gone ?? []]; this.seen = Math.max(l?.seen ?? 0, ...this.guests.map(g => g.n)); this.asked = null; this.fresh = []; this.late = this.known = 0; this.ids.clear(); }
+  save() { return { guests: this.guests, gone: this.gone, seen: this.seen }; }
+
+  /** начало тика сущности: вошла тиком раньше — уходит. true — её здесь больше нет */
+  before(e: Traveller) { if (!this.on) return false; if (e.wait) e.wait--; if (!e.door) return false; const at = e.door; e.door = undefined; return this.leave(e, at); }
+  /** конец тика: задела портал по пути из from */
+  after(e: Traveller, from: number[]) {
+    if (!this.on) return; const pal = this.env.pal(); for (; this.known < pal.length; this.known++) if (pal[this.known]?.startsWith('minecraft:nether_portal')) this.ids.add(this.known);
+    if (!this.ids.size || !may(e)) return; const at = this.touched(e, from); if (!at) return;
+    if (e.wait) { e.wait = DELAY(e); return; } if (e.kind === 'falling' || e.kind === 'arrow' || e.kind === 'bottle' && e.what !== 'firework_rocket') this.leave(e, at); else e.door = at; // эти зовут handlePortal после движения, остальные — в начале следующего тика
+  }
+  private touched(e: Traveller, from: number[]): Pos | null {
+    const b = box(e), d = [from[0] - e.x, from[1] - e.y, from[2] - e.z]; if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) > 16) d.fill(0); // перенёсся, а не прошёл
+    const lo = [0, 1, 2].map(i => Math.floor(b[i] + Math.min(0, d[i]))), hi = [3, 4, 5].map((i, j) => Math.floor(b[i] + Math.max(0, d[j])));
+    for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) { const n = this.env.id(x, y, z); if (!this.ids.has(n)) continue;
+      if (sweptHits(e, [e.x + d[0], e.y + d[1], e.z + d[2]], [e.x, e.y, e.z], [x, y, z, x + 1, y + 1, z + 1])) return [x, y, z]; } // вся клетка, а не тонкое полотно: своей формы для вошедших у портала нет (сцена nether-go)
+    return null;
+  }
+  private leave(e: Traveller, at: Pos) {
+    if (!may(e)) return false; e.wait = DELAY(e); const to: Dim = this.env.dim() === 'the_nether' ? 'overworld' : 'the_nether'; if (!this.env.open(to)) return false;
+    const g = gateAt(this.env.get, at), k = to === 'the_nether' ? 1 / 8 : 8, [h, tall] = dims(e), crew: Ent[] = [], add = (v: Traveller) => { for (const o of this.env.sim() as Traveller[]) if (!o.removed && o.aboard === v.id) { crew.push(o); add(o); } }; add(e);
+    const guest: Guest = { n: this.next(), to, at: [Math.floor(e.x * k), Math.floor(e.y), Math.floor(e.z * k)], axis: g?.axis ?? 'x', rel: g ? within(g, [e.x, e.y, e.z], h * 2, tall) : [.5, 0, 0], ...e.rider ? { with: 'ride' as const } : {}, ents: [] };
+    guest.ents = [e, ...crew].map(o => { const s = this.env.take(o) as Traveller; s.leash = s.raid = undefined; return s; }); this.gone.push(guest); if (guest.with) this.env.carry(guest); return true;
+  }
+  /** попугаи с плеч — за игроком */
+  birds(to: Dim, l: Ent[], at: Pos) { if (l.length) this.gone.push({ n: this.next(), to, ents: l, at, axis: 'x', rel: [.5, 0, 0], with: 'birds' }); }
+  /** растёт и после перезагрузки: по нему видно, кого уже приняли */ private next() { return Math.max(Date.now() * 1000, (this.gone.at(-1)?.n ?? 0) + 1); }
+
+  /** раз в секунду: чей кусок проснулся — поставить. Спутники игрока ждут его самого, но не вечно: вкладку могли закрыть посреди перехода */
+  greet() {
+    if (this.asked || !this.guests.length) return; this.late++; const g = this.guests.find(g => (!g.with || this.late > 10) && this.env.awake(...this.spot(g))); if (!g) return;
+    if (g.cell) return void this.land(g, g.cell); this.asked = g; this.env.ask(g.at, this.env.dim() === 'the_nether' ? 16 : 128);
+  }
+  private spot(g: Guest): [number, number] { const p = g.cell ?? g.at; return [p[0], p[2]]; }
+  /** ответ на ask: ближайший портал из записей */
+  answer(cell?: Pos) {
+    const g = this.asked; this.asked = null; if (!g) return; const r = this.env.dim() === 'the_nether' ? 16 : 128, far = (p: Pos) => (p[0] - g.at[0]) ** 2 + (p[1] - g.at[1]) ** 2 + (p[2] - g.at[2]) ** 2;
+    for (const p of this.fresh) if (Math.abs(p[0] - g.at[0]) <= r && Math.abs(p[2] - g.at[2]) <= r && (!cell || far(p) < far(cell)) && gateAt(this.env.get, p)) cell = p;
+    for (const q of this.guests.filter(q => q === g || !q.with && q.at.join() === g.at.join())) { q.cell = cell; this.land(q, cell); cell ??= this.fresh.at(-1); } // толпа — в один портал
+  }
+  private land(g: Guest, cell?: Pos) {
+    if (!this.env.awake(...this.spot(g))) return; if (cell && !gateAt(this.env.get, cell) && !this.env.awake(g.at[0], g.at[2])) { g.cell = undefined; return; } // портал погас, а на месте нового земли ещё нет
+    const gate = this.env.forge(g.at, g.axis, cell); this.settle(g, gate);
+  }
+  /** только что встал новый портал */ made(g: Gate) { this.fresh.push(g.at); }
+  /** поставить у выхода (createDimensionTransition): скорость и взгляд поворачиваются вместе с порталом */
+  settle(g: Guest, gate: Gate): Ent[] {
+    this.guests.splice(this.guests.indexOf(g), 1); const lead = g.ents[0], [h, tall] = dims(lead), { at, turn } = out(gate, g.axis, g.rel, h * 2, tall);
+    const p = h > 2 || tall > 4 ? null : freePosition(this.env.get, this.env.minY(), [at[0], at[1] + tall / 2 + .5, at[2]], [h * 2 + 2e-6, 1 + 2e-6], [h * 2, tall], [at[0], at[1] + tall / 2, at[2]]), to = p ? [p[0], p[1] - tall / 2, p[2]] : at, from = [lead.x, lead.y, lead.z];
+    return this.env.put(g.ents.map(s => { const e = { ...s } as Traveller, v = [e.x, e.y, e.z].map((v, i) => v - from[i] + to[i]); e.x = e.xo = v[0]; e.y = e.yo = v[1]; e.z = e.zo = v[2]; e.path = []; e.door = undefined;
+      if (turn) { [e.vx, e.vz] = [-e.vz, e.vx]; if (e.kind === 'mob') for (const f of ['yaw', 'rot', 'head'] as const) e[f] = (e[f] ?? 0) + turn; } return e; }));
+  }
+  /** игрок вышел из портала: с ним — его спутники */
+  follow(gate: Gate) { return this.guests.filter(g => g.with).map(g => ({ with: g.with!, ents: this.settle(g, gate) })); }
+}
