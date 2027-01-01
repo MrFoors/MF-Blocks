@@ -235,10 +235,12 @@ export class Fluids {
     if (this.soulBase(this.g(x, y - 1, z))) return 'minecraft:soul_fire';
     return this.fireSurvives(x, y, z) || this.portals && kindles(this.cell, [x, y, z]) ? this.fireState(x, y, z, 0) : null;
   }
-  private fireUpdate(x: number, y: number, z: number, s: string | undefined) {
+  /** BaseFireBlock.onPlace: огонь внутри пустой рамки — портал; соседям не говорим (флаг 18) */
+  gate(x: number, y: number, z: number) { const p = this.portals && unlit(this.cell, [x, y, z]); if (!p) return false; for (const [X, Y, Z] of cells(p)) this.put(X, Y, Z, PORTAL(p.axis)); return true; }
+  fireUpdate(x: number, y: number, z: number, s: string | undefined) {
     if (s && /^minecraft:lava\[/.test(s)) this.lava.set(K(x, y, z), [x, y, z]);
     const n0 = s ? nm(s) : '';
-    if (this.portals && (n0 === 'fire' || n0 === 'soul_fire')) { const p = unlit(this.cell, [x, y, z]); if (p) { for (const [X, Y, Z] of cells(p)) { this.put(X, Y, Z, PORTAL(p.axis)); this.changed.add(K(X, Y, Z)); } return; } } // BaseFireBlock.onPlace: рамка зажглась; соседям не говорим (флаг 18)
+    if ((n0 === 'fire' || n0 === 'soul_fire') && this.gate(x, y, z)) return;
     if (n0 === 'fire') { if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; } if (this.fireOn) this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); } // onPlace
     if (n0 === 'soul_fire' && !this.soulBase(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
     for (const d of SHAPE_ORDER) { // updateShape соседнего огня: опора пропала — гаснет, иначе — стороны заново

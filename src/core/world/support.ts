@@ -116,6 +116,7 @@ export function bright(nb: (dx: number, dy: number, dz: number) => string | unde
  */
 export function settle(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top = y + 64): string | null {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
+  if (n === 'nether_portal') return holds(nb, p.axis) ? state : null; // рамка цела; поставить портал сам по себе можно — рассыплется, когда рядом что-то сменится
   if (n === 'vine') {
     const q = { ...p }; if (q.up === 'true') q.up = String(attaches(at('up'), 'up')); // так в коде игры: isAcceptableNeighbour(сверху, DOWN) — грань, обращённая вверх
     const above = at('up'), ap = above && parse(above).name === 'vine' ? parse(above).props : null;
@@ -167,7 +168,6 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (n === 'vine') return settle(state, nb, y, topY) !== null; // VineBlock.canSurvive: хоть одна грань держится
   if (MULTIFACE.test(n)) return ['north', 'south', 'west', 'east', 'up', 'down'].filter(d => p[d] === 'true').every(d => d === 'down' && floor || attaches(at(d), OPPD[d])) && ['north', 'south', 'west', 'east', 'up', 'down'].some(d => p[d] === 'true');
   if (/amethyst_(bud|cluster)$/.test(n)) return p.facing === 'up' && floor || faceFull(at(OPPD[p.facing]), p.facing); // AmethystClusterBlock
-  if (n === 'nether_portal') return holds(nb, p.axis); // рамка цела
   if (n === 'chorus_plant' || n === 'chorus_flower') return chorusHolds(n, nb);
   if (n === 'hanging_roots') return faceFull(at('up'), 'down');
   if (n === 'pale_hanging_moss') { const a = at('up'); return faceFull(a, 'down') || !!a && peek(a).name === n; }
