@@ -16,7 +16,7 @@ import { cull } from '../../render/cull.ts';
 import { sortTranslucent } from '../../render/chunks.ts';
 
 // ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
-// список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
+// список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (box.ts)
 export type Proj = { id: string, name: string, t: number, n: number, img: string, cam?: number[] }; // cam — где стояла камера при сохранении: позиция + точка взгляда
 export const projList = (): Proj[] => { try { return JSON.parse(store.get('mfb-projects')) || []; } catch { return []; } };
 export const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(l));
@@ -26,7 +26,7 @@ import { dataBox } from '../worlds.ts';
 import { textOf, zipped } from '../zipText.ts';
 import type { Tile } from '../../core/worldgen/endless.ts';
 export { dataBox };
-const putHere = async (k: string, v: string, zip = false) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, zip ? await zipped(v) : new Response(v)).then(() => true), 10000); };
+const putHere = async (k: string, v: string, zip = false) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, zip ? await zipped(v) : v).then(() => true), 10000); };
 /** пишет отдельный поток (storeWorker.ts); страницу сворачивают или закрывают — пишем сами: поток могут остановить раньше. Поток не поднялся — тоже сами */
 let writer: Worker | null | undefined, putN = 0; const puts = new Map<number, (ok: any) => void>();
 function storing() {
@@ -44,8 +44,8 @@ export async function dPut(k: string, v: string, /** сжать */ zip = false) 
 export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k), 20000); return r ? textOf(r) : null; };
 /** записи точно нет: хранилище ответило, и ответило «нет». Молчит — false */
 export const dNone = async (k: string) => { const c = await dataBox; return !!c && await mc.timed(c.match(k).then(r => r ? 1 : 2), 20000) === 2; };
-/** имена записей с таким началом; null — хранилище молчит. ДОРОГО: браузер открывает каждую запись всех миров — на Redmi 1–3 мс на штуку (3000 — 9,3 с, 4000 — 4,4 с, замер 2026-12-31), и остальные чтения ждут. Только когда иначе не узнать */
-export const dKeys = async (from: string): Promise<string[] | null> => { const c = await dataBox, l = c && await mc.timed(c.keys(), 60000); return l ? l.map(r => r.url).filter(u => u.startsWith(from)) : null; };
+/** имена записей с таким началом; null — хранилище молчит. дорого, пока живо прежнее хранилище (box.ts): там браузер открывает каждую запись всех миров, 1–3 мс на штуку */
+export const dKeys = async (from: string): Promise<string[] | null> => { const c = await dataBox, l = c && await mc.timed(c.keys(), 60000); return l ? l.filter(u => u.startsWith(from)) : null; };
 /** созданный кусок земли, уже разобранный потоком хранилища; undefined — потока нет, читать самим; null — записи нет */
 export async function dOpen(k: string): Promise<Tile | null | undefined> { const w = await dataBox ? storing() : null; if (!w) return undefined; const id = ++putN, t = await mc.timed(new Promise<Tile | null>(r => { puts.set(id, r); w.postMessage({ open: id, key: k }); }), 15000); puts.delete(id); return t; }
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };
