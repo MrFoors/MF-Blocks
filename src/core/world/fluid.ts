@@ -101,6 +101,7 @@ const OPP: Record<string, string> = { north: 'south', south: 'north', east: 'wes
 const V: Record<string, number[]> = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
 const NEIGHBOR = ['west', 'east', 'down', 'up', 'north', 'south'], SHAPE_ORDER = ['west', 'east', 'north', 'south', 'down', 'up']; // NeighborUpdater.UPDATE_ORDER, BlockBehaviour.UPDATE_SHAPE_ORDER
 export const DROP = { water: 1, lava: 2 }, SLOPE = { water: 4, lava: 2 }, DELAY = { water: 5, lava: 30 };
+/** лава в Незере: течёт впятеро дальше и втрое быстрее (FAST_LAVA) */ const HOT = { drop: { water: 1, lava: 1 }, slope: { water: 4, lava: 4 }, delay: { water: 5, lava: 10 } }, COLD = { drop: DROP, slope: SLOPE, delay: DELAY };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 
 /** очереди тиков мира (Level, Э4): тики жидкости — в fluidTicks по типу жидкости, огонь и пузыри — в blockTicks по блоку;
@@ -125,6 +126,7 @@ export class Fluids {
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   /** горит ли здесь: огонь только рядом с игроком (правило игры); null — везде */ fireNear: ((x: number, y: number, z: number) => boolean) | null = null;
   /** зажигаются ли рамки: в обычном мире и Незере (inPortalDimension) */ portals = true; private cell = (x: number, y: number, z: number) => this.get(x, y, z);
+  /** числа течения: в Незере свои */ private pace = COLD; set hell(on: boolean) { this.pace = on ? HOT : COLD; }
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
@@ -175,7 +177,7 @@ export class Fluids {
     this.fireUpdate(x, y, z, s);
     if (!this.enabled) { this.spongesNear(x, y, z, s); return; }
     this.bubbleCheck(x, y, z); this.bubbleCheck(x, y + 1, z); // пузырьковый столб: основание или вода над ним поменялись
-    if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
+    if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), this.pace.delay.water); // залили водой — тик воды
     else if (s && /_concrete_powder$/.test(nm(s)) && this.wet(x, y, z)) { this.set(x, y, z, s.replace(/_concrete_powder\b/, '_concrete')); return; } // поставили сухой бетон у воды
     for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < this.min) continue; const n = this.get(x + dx, Y, z + dz);
       if (isLiquid(n)) this.liquidChanged(x + dx, Y, z + dz); else if (n === 'minecraft:sponge') this.sponge(x + dx, Y, z + dz); } // SpongeBlock.neighborChanged
@@ -184,12 +186,12 @@ export class Fluids {
       const n = this.get(X, Y, Z); if (!n) continue;
       if (/_concrete_powder$/.test(nm(n))) { if (this.wet(X, Y, Z)) this.set(X, Y, Z, n.replace(/_concrete_powder\b/, '_concrete')); continue; } // ConcretePowderBlock.updateShape
       const f = fluidOf(n); if (!f) continue;
-      if (f.box) this.schedule(K(X, Y, Z), DELAY.water); // залитый блок: тик воды при любом соседстве
-      else if (f.src || fluidOf(s)?.src) this.schedule(K(X, Y, Z), DELAY[f.t]); // LiquidBlock.updateShape: если источник — он или сосед
+      if (f.box) this.schedule(K(X, Y, Z), this.pace.delay.water); // залитый блок: тик воды при любом соседстве
+      else if (f.src || fluidOf(s)?.src) this.schedule(K(X, Y, Z), this.pace.delay[f.t]); // LiquidBlock.updateShape: если источник — он или сосед
     }
   }
   // LiquidBlock.onPlace / neighborChanged: лава может застыть, иначе — тик через задержку жидкости
-  liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), DELAY[f.t]); }
+  liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), this.pace.delay[f.t]); }
   // SpongeBlock.tryAbsorbWater: обход в ширину от губки (вниз, вверх, север, юг, запад, восток) на 6 шагов, всего до 65 клеток с самой губкой:
   // вода — убрать, залитый блок — осушить, ламинария, водоросли, пузыри — убрать. Что-то впитала — мокрая губка
   private spongesNear(x: number, y: number, z: number, s: string | undefined) { // без течения — только губки (поставили или рядом что-то поменялось)
@@ -350,7 +352,7 @@ export class Fluids {
     if (f) this.spread(x, y, z, f);
   }
   private spreadDelay(x: number, y: number, z: number, cur: Fl, next: Fl | null) {
-    let d = DELAY[cur.t];
+    let d = this.pace.delay[cur.t];
     if (cur.t === 'lava' && next && !cur.fall && !next.fall && next.a / 9 > this.height(x, y, z, cur) && Math.floor(this.rnd() * 4) !== 0) d *= 4;
     return d;
   }
@@ -377,7 +379,7 @@ export class Fluids {
     if (srcs >= 2 && this.renews[t]) { const b = this.g(x, y - 1, z), bf = fluidOf(b); if (solid(b) || bf && bf.t === t && bf.src) return source(t); }
     const [X, Y, Z, u] = this.at(x, y, z, 'up'), uf = fluidOf(u);
     if (uf && uf.t === t && this.wall('up', x, y, z, s, X, Y, Z, u)) return flowing(t, 8, true);
-    const k = max - DROP[t]; return k <= 0 ? null : flowing(t, k);
+    const k = max - this.pace.drop[t]; return k <= 0 ? null : flowing(t, k);
   }
   private canHoldAny(s: string | undefined) { return !s || box(s) || WASHED.has(nm(s)); }
   private canHoldSpecific(s: string | undefined, f: Fl | null) { return !s || !box(s) ? true : !!f && f.t === 'water' && f.src && /waterlogged=false/.test(s); }
@@ -419,7 +421,7 @@ export class Fluids {
   }
   private sources(x: number, y: number, z: number, t: Fl['t']) { let n = 0; for (const [, dx, dz] of DIRS) { const o = fluidOf(this.get(x + dx, y, z + dz)); if (o && o.t === t && o.src) n++; } return n; }
   private sides(x: number, y: number, z: number, f: Fl) {
-    const i = f.fall ? 7 : f.a - DROP[f.t]; if (i <= 0) return;
+    const i = f.fall ? 7 : f.a - this.pace.drop[f.t]; if (i <= 0) return;
     for (const [dx, dz, nf] of this.getSpread(x, y, z, f.t)) this.spreadTo(x + dx, y, z + dz, false, nf);
   }
   // FlowingFluid.getSpread: в какие стороны течь — к ближайшей ямке (поиск на SLOPE клеток); ямки нет — во все свободные стороны
@@ -446,7 +448,7 @@ export class Fluids {
       const X = x + dx, Z = z + dz;
       if (!this.canMaybePass(t, x, y, z, d) || !this.canHoldSpecific(this.get(X, y, Z), flowing(t, 1))) continue;
       if (this.hole(t, X, y, Z)) return depth;
-      if (depth < SLOPE[t]) best = Math.min(best, this.slope(t, X, y, Z, depth + 1, OPP[d]));
+      if (depth < this.pace.slope[t]) best = Math.min(best, this.slope(t, X, y, Z, depth + 1, OPP[d]));
     }
     return best;
   }

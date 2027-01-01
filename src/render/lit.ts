@@ -4,6 +4,7 @@
 // Солнце и тени — только в свете неба и только днём: у факела и ночью их нет.
 import * as THREE from 'three';
 import { FADE, FAR, NEAR } from './thin.ts';
+import { DIM } from '../client/state.ts';
 import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
 const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, 1); none.needsUpdate = true;
@@ -23,7 +24,7 @@ export const lit = {
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
 };
 /** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
-export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 };
+export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: [10, 10, 10].map(v => v / 255), dark: 0, boss: 0, bright: .5 };
 const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataTexture(map, 16, 16); colors.minFilter = colors.magFilter = THREE.LinearFilter; let was = '';
 /** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 32×32 по кругу. Было 8×8, и при дальности больше 12 чанков у двух кусков оказывалась одна точка: приходил дальний — мигал давно готовый (заметил пользователь 2026-12-31) */
 const RING = 32, fade = new Uint8Array(RING * RING * 4).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, RING, RING), born = new Map<number, number>(); fades.needsUpdate = true;
@@ -32,7 +33,7 @@ export function appear(x: number, z: number) { const i = (z & RING - 1) * RING +
 function fading() { lit.litNew.value = born.size ? 1 : 0; if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / pace.ms); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** что сделать перед самым кадром, когда камера уже на месте: свет сломанного блока (lightGrid.ts), небо (sky.ts) */ export const early: (() => void)[] = [];
 /** перед кадром: свет стал другим — перекрасить таблицу */
-export function paintLight() { for (const f of early) f(); fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
+export function paintLight() { for (const f of early) f(); fading(); const k = [...mood.sky, mood.k, mood.sun, ...mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
 /** свет таблицей для того, что красит процессор (частицы): небо и блоки 0…15 → множитель цвета в линейном */
 export function litColor(sky: number, blk: number, out: number[]) { const o = (Math.round(Math.min(15, sky)) * 16 + Math.round(Math.min(15, blk))) * 4; for (let i = 0; i < 3; i++) { const v = map[o + i] / 255; out[i] = 1 + (v * v * (.8 + .2 * v) - 1) * lit.litOn.value; } return out; }
 let main: THREE.WebGLRenderer | null = null;
@@ -43,15 +44,15 @@ function eyes(c: THREE.Camera, v: THREE.Vector4) {
   if (!c.parent && c.matrixWorldAutoUpdate) c.updateMatrixWorld(); const p = c.projectionMatrix.elements, m = c.matrixWorld.elements, [X, Y, Z] = lit.litRay.value, a = 2 / (v.z * p[0]), b = 2 / (v.w * p[5]), ox = -(1 + 2 * v.x / v.z) / p[0], oy = -(1 + 2 * v.y / v.w) / p[5];
   V.setFromMatrixPosition(c.matrixWorld); X.set(m[0], m[1], m[2]).multiplyScalar(a); Y.set(m[4], m[5], m[6]).multiplyScalar(b); Z.set(m[0] * ox + m[4] * oy - m[8], m[1] * ox + m[5] * oy - m[9], m[2] * ox + m[6] * oy - m[10]);
 }
-const V = new THREE.Vector3(), LV = new THREE.Vector3(), LT = new THREE.Vector3(), TINT = [.6, .6, 1, .5, .8, .8].map(v => v ** 2.2), SUNNY = Array.from({ length: 6 }, () => [0, 0, 0]);
+const V = new THREE.Vector3(), LV = new THREE.Vector3(), LT = new THREE.Vector3(), TINT = [.6, .6, 1, .5, .8, .8].map(v => v ** 2.2), HELL = [.6, .6, .9, .9, .8, .8].map(v => v ** 2.2), SUNNY = Array.from({ length: 6 }, () => [0, 0, 0]);
 /** ГОТОВЫЙ ЦВЕТ СВЕТА. Точка земли раньше сама складывала солнце с небом, красила их светом клетки, переводила в линейный цвет и обратно в цвет экрана — 242 действия, и на Redmi этот расчёт держал весь кадр (свет клеток 6 мс из 27, отчёт 2026-12-30, 22:29).
  *  Но всё это зависит лишь от стороны блока и двух чисел света, поэтому считается здесь, один раз на перемену, и лежит таблицей. А корень из произведения — произведение корней: цвет экрана = (картинка + 0,055) · (тон · свет) в степени 1/2,4 − 0,055 — это и есть sRGB, только без перевода туда и обратно.
  *  Плитки 6 и 7 — верх и низ с изнанки (вода, лёд): солнце с той стороны, откуда смотрят, оттенок — самой грани */
 const TILE = 128, tile = new Uint8Array(TILE * 16 * 4), tiles = lit.litTile.value = new THREE.DataTexture(tile, TILE, 16); tiles.minFilter = tiles.magFilter = THREE.LinearFilter; let laid = '';
 const AO = [.2531, .7748, -.0279]; // (0,2 + 0,8·x) в свете игры, той же степени: от точного отличается меньше чем на 0,001 при x > 0,25
 function lay() {
-  const on = lit.litOn.value, ao = lit.litSoft.value, key = was + '|' + on + '|' + ao + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
-  for (let q = 0; q < 8; q++) { const sun = SUNNY[q === 6 ? 3 : q === 7 ? 2 : q], w = TINT[q === 6 ? 2 : q === 7 ? 3 : q]; for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) { const c = map[i * 4 + k] / 255, day = map[i * 4 + 3] / 255, lum = sun[k] + ((w + (sun[k] - w) * day) * c * c * (.8 + .2 * c) - sun[k]) * on; top = Math.max(top, L[((i >> 4) * TILE + q * 16 + (i & 15)) * 3 + k] = lum ** (1 / 2.4)); } }
+  const on = lit.litOn.value, ao = lit.litSoft.value, side = DIM === 'the_nether' ? HELL : TINT, key = was + '|' + side[2] + '|' + on + '|' + ao + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
+  for (let q = 0; q < 8; q++) { const sun = SUNNY[q === 6 ? 3 : q === 7 ? 2 : q], w = side[q === 6 ? 2 : q === 7 ? 3 : q]; for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) { const c = map[i * 4 + k] / 255, day = map[i * 4 + 3] / 255, lum = sun[k] + ((w + (sun[k] - w) * day) * c * c * (.8 + .2 * c) - sun[k]) * on; top = Math.max(top, L[((i >> 4) * TILE + q * 16 + (i & 15)) * 3 + k] = lum ** (1 / 2.4)); } }
   for (let i = 0; i < TILE * 16; i++) { for (let k = 0; k < 3; k++) tile[i * 4 + k] = Math.round(L[i * 3 + k] / top * 255); tile[i * 4 + 3] = 255; } tiles.needsUpdate = true;
   lit.litAo.value.set((1 - on * ao + on * ao * AO[0]) * top, on * ao * AO[1] * top, on * ao * AO[2] * top);
 }

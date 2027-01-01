@@ -19,6 +19,7 @@ import { DIM, SOLO, store } from './state.ts';
 import { dGet, dKeys, dNone, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
+import { landUrl } from './worlds.ts';
 import { FAST, cost as price, first2, near as nearTo } from './ahead.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
 
@@ -49,7 +50,7 @@ async function arrive(k: number, t: Tile) { const mine = era;
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 // ─── СОЗДАННОЕ — на устройстве: зашёл снова — земля сразу на месте, а не создаётся заново (просил пользователь 2026-12-25). Правки игрока — отдельно, как и были ───
 /** сколько кусков помнить. Было 100 на телефоне: минута полёта — 70 новых, и земля, где уже летал, стиралась и создавалась заново (пользователь, 2026-12-29). Сжатый кусок — около 110 КБ: 1500 — это 160 МБ и 2,5 × 2,5 км */
-const KEEP = DESK.matches ? 4000 : 1500, gkey = (k: number) => WKEY + '/g' + SOLO!.gen + '/' + k; /** от давних к недавним */ let kept = new Set<number>(), keepT: ReturnType<typeof setTimeout> | undefined;
+const KEEP = DESK.matches ? 4000 : 1500, gkey = (k: number) => landUrl(SOLO!.id, SOLO!.gen!, DIM) + k; /** от давних к недавним */ let kept = new Set<number>(), keepT: ReturnType<typeof setTimeout> | undefined;
 async function keep(k: number, t: string) { const mine = era;
   if (await dPut(gkey(k), t, true)) { if (mine !== era) return; recall(k); forget(kept.size - KEEP); } else forget(100); /* места на устройстве нет: давняя земля — вон, постройкам оно нужнее */
 }

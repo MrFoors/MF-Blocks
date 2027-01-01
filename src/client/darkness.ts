@@ -7,10 +7,12 @@ import { cam, frameHooks, dist, scene, skyLight, sun } from '../render/scene.ts'
 import { backdrop as sky, tone } from '../render/sky.ts';
 import { lit, mood as glow } from '../render/lit.ts';
 import { me } from './item/item.ts';
+import { DIM } from './state.ts';
 import { mood } from './ui/bossBar.ts';
 import { world } from '../editor/edit.ts';
 
 const FADE = 22, lights = [sun, skyLight], base = lights.map(l => l.intensity), tint = lights.map(l => l.color.clone());
+/** свет, что есть всегда (ambient_light_color измерения) */ const DARK = [10, 10, 10].map(v => v / 255), HELL = [48, 40, 33].map(v => v / 255);
 let sway = 0, spin = 0, swung = false; const AXIS = new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2), M = new THREE.Matrix4();
 function dizzy(dt: number) {
   sway = Math.max(0, Math.min(1, sway + (me.w && me.w.fx.left('nausea') > 60 ? dt / 150 : -dt / 20))); if (!me.w) sway = 0; if (!sway) { if (swung) cam.updateProjectionMatrix(); swung = false; spin = 0; return false; }
@@ -30,12 +32,12 @@ const waterFog = (vision: number) => { const p = cam.position, b = world.biomeAt
 let k = 0, d = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null, on = false;
 const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; };
 frameHooks.push(Object.assign(now => {
-  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
+  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? { dark: mood().dark, fog: mood().fog || DIM === 'the_nether' /* в Незере туман всегда такой: от 10 до 96 блоков */ } : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
   const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, under = !!w?.eyeInWater(); wet = Math.max(0, Math.min(600, wet + (under ? dt : -10 * dt)));
-  const see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : under && !w!.life?.dead && w!.fx.has('conduit_power') ? Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4 : 0)); // под водой с силой источника видно всё лучше (getWaterVision)
+  const hell = !!w && DIM === 'the_nether', see = .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : under && !w!.life?.dead && w!.fx.has('conduit_power') ? Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4 : 0); // под водой с силой источника видно всё лучше (getWaterVision)
   const vision = Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4, water = under ? waterFog(vision) : null; tone.water = water?.rgb ?? null;
-  glow.dim = see;
+  glow.dim = (hell ? HELL : DARK).map(v => Math.max(v, see));
   glow.dark = Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k; glow.boss = d; glow.bright = Math.max(0, (gfx.gamma ?? .5) - k); // со светом темнеет сам свет, а не лампы сцены
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog || blind > 0 || !!water;
   if (!misty && !d) { if (!on) return swings; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
