@@ -42,6 +42,7 @@ export class Climate {
   private search5(k: Climate['kinds'][number], n: number) { for (let i = k.first[n], e = i + k.count[n]; i < e; i++) { const d = this.far5(k, i, k.least); if (d > k.least) continue; if (k.count[i]) this.search5(k, i); else if (d < k.least || k.rank[i] < k.rank[k.best]) { k.least = d; k.best = i; } } }
   /** шесть чисел в клетке 4×4×4 */
   numbers(f: Density, qx: number, qy: number, qz: number) { return PARTS.map(p => whole(f.value(p, qx * 4, qy * 4, qz * 4))); }
+  /** номер биома клетки */ one(f: Density, qx: number, qy: number, qz: number) { return this.find(...this.numbers(f, qx, qy, qz) as [number, number, number, number, number, number]); }
   /** биомы объёма клеток 4×4×4 от (qx, qy, qz): порядок z, x, y */
   volume(f: Density, nx: number, ny: number, nz: number, qx: number, qy: number, qz: number, keep = false): Uint8Array {
     const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
