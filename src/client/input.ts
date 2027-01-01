@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { tinker } from '../editor/tinker.ts';
 import { entAt, ents, newId, vmap } from '../render/ents.ts';
-import { cells, survives, fitPainting, isEntItem, type Ent } from '../core/world/entities.ts';
+import { cells, survives, spill, fitPainting, isEntItem, type Ent } from '../core/world/entities.ts';
 import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendTouch, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
+import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendTouch, sendDrop, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, byHand, undone, queued, rebuild } from '../render/chunks.ts';
@@ -293,13 +293,13 @@ function entAct(e: Ent, tl: string) {
   const frame = e.type !== 'painting';
   const snd = (w: string) => sound(`entity.${e.type}.${w}`, 1, 1, walking() ? e.pos : undefined);
   if (tl === 'break') snd(frame && e.item ? 'remove_item' : 'break');
-  if (tl === 'break') return entEdit(e.id, e, frame && e.item ? { ...e, item: undefined, rot: 0 } : null), true;
+  if (tl === 'break') { const out = frame && e.item, { at, items } = spill(e, !out); if (own.survival) for (const it of items) sendDrop(at, undefined, it); return entEdit(e.id, e, out ? { ...e, item: undefined, comps: undefined, rot: 0 } : null), true; }
   if (tl === 'pick') return choose(e.item || e.type), true;
   if (tl === 'place' || tl === 'use') {
     if (!frame) return tl === 'use';
     if (e.item) snd('rotate_item'); else if (st.cur && !isEntItem(mc.baseOf(st.cur))) snd('add_item');
     if (e.item) return entEdit(e.id, e, { ...e, rot: ((e.rot || 0) + 1) % 8 }), true;
-    if (st.cur && !isEntItem(mc.baseOf(st.cur))) return entEdit(e.id, e, { ...e, item: st.cur, rot: 0 }), true;
+    if (st.cur && !isEntItem(mc.baseOf(st.cur))) { entEdit(e.id, e, { ...e, item: st.cur, comps: pinv.items[st.slot]?.components as Ent['comps'], rot: 0 }); spend(); return true; }
     return true;
   }
   return false;

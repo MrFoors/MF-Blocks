@@ -8,6 +8,7 @@ export type Ent = {
   pos: number[],                // клетка (у картины — нижняя, с которой она тянется по R и вверх)
   facing: string,               // куда смотрит лицом (от стены): north…down
   item?: string,                // рамка: что в ней (имя предмета/блока)
+  comps?: Record<string, unknown>, // …и свойства предмета (чары, износ)
   rot?: number,                 // рамка: поворот предмета 0…7 (по 45°)
   variant?: string,             // картина: 'kebab', 'skeleton'…
 };
@@ -31,6 +32,12 @@ export function cells(e: Ent, vs?: Map<string, Variant>) {
   return out;
 }
 export const supports = (e: Ent, vs?: Map<string, Variant>) => { const d = DIR[e.facing]; return cells(e, vs).map(c => [c[0] - d[0], c[1] - d[1], c[2] - d[2]]); };
+
+/** что падает из рамки и картины и откуда (ItemFrame.dropItem): all — снесли целиком, нет — вынули предмет */
+export function spill(e: Ent, all: boolean) {
+  const d = DIR[e.facing], id = e.item?.split('#')[0].replace('minecraft:', '');
+  return { at: e.pos.map((v, i) => v + .5 - d[i] * .46875), items: [...all ? [{ id: 'minecraft:' + e.type, count: 1 }] : [], ...id ? [{ id: 'minecraft:' + id, count: 1, ...(e.comps ? { components: e.comps } : {}) }] : []] };
+}
 
 // стоит ли (как HangingEntity.survives): за ней везде блок, в её клетках — пусто
 export function survives(e: Ent, solid: (c: number[]) => boolean, empty: (c: number[]) => boolean, vs?: Map<string, Variant>, min = 0) {

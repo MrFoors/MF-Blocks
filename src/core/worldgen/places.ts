@@ -10,7 +10,7 @@ import { AIR, LAVA, STONE } from './aquifer.ts';
 import { mansionFloor } from '../structure/mansion.ts';
 import { Climate } from './climate.ts';
 import { climateTable } from './climateTable.ts';
-import { DIMS, NetherClimate, type Dim } from './dims.ts';
+import { DIMS, ownClimate, type Dim, type OwnClimate } from './dims.ts';
 import { REACH, type Beard } from './beard.ts';
 import type { Files } from './density.ts';
 import { SITES, spend, timed } from '../tally.ts';
@@ -31,7 +31,7 @@ export type Start = { /** Group.nth */ nth: number, kind: string, cx: number, cz
 /** какая земля вокруг частей, если не насыпь */ const HOW: Record<string, 'cave' | 'wrap'> = { ancient_city: 'cave', trial_chambers: 'wrap' };
 const bare = (s: string) => s.replace('minecraft:', '');
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number, dim: Dim) => dim === 'the_nether' ? ['nether_complexes', 'nether_fossils', 'ruined_portals'] : [...gen < 16 ? [] : ['woodland_mansions'], ...gen < 15 ? [] : ['ocean_monuments'], ...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number, dim: Dim) => dim === 'the_end' ? ['end_cities'] : dim === 'the_nether' ? ['nether_complexes', 'nether_fossils', 'ruined_portals'] : [...gen < 16 ? [] : ['woodland_mansions'], ...gen < 15 ? [] : ['ocean_monuments'], ...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|monument$|ocean_ruin_|shipwreck$)/;
 /** моря и реки (required_ocean_monument_surrounding) */ const WATERY = /(^|_)(ocean|river)$/;
@@ -62,7 +62,7 @@ function lucky(p: Spread, seed: bigint, x: number, z: number) {
 /** отпустить поток: ждавшие сообщения — вперёд. Не setTimeout: его браузер растягивает до 4 мс, а передышек на деревню десятки */
 const breath = () => new Promise<void>(ok => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); ok(); }; port2.postMessage(0); });
 export class Places {
-  private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Terrain; private climate: Climate | NetherClimate; private dim: typeof DIMS[Dim]; private warm: Record<string, Warm>; private get: AnyFile;
+  private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Terrain; private climate: Climate | OwnClimate; private dim: typeof DIMS[Dim]; private warm: Record<string, Warm>; private get: AnyFile;
   private parts = new Map<string, Promise<Parts>>(); private columns = new Map<string, Uint8Array>(); private tops = new Map<string, number>(); private known = new Map<string, Promise<Start[]>>();
   private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Terrain, warm: Record<string, Warm>, get: AnyFile, climate: Places['climate'], dim: Dim) { this.climate = climate; this.dim = DIMS[dim]; this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
   static async load(seed: bigint, get: AnyFile, gen = Infinity, dim: Dim = 'overworld') {
@@ -71,8 +71,8 @@ export class Places {
     const groups = await Promise.all(SETS(gen, dim).map(async (n, nth): Promise<Group> => { let bends = false; const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
       await Promise.all(list.map(async ({ kind }) => { const j = await get(`worldgen/structure/${kind}.json`), b = j.biomes; if (/jigsaw|stronghold/.test(j.type) && !LOOSE.has(kind) || kind === 'nether_fossil') bends = true; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
       return { nth, bends, list, at: await spread(p) }; }));
-    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], climate = dim === 'the_nether' ? new NetherClimate((await files(`noise_settings/${settings}.json`)).noise_router) : new Climate(climateTable()), warm = Object.fromEntries(await Promise.all(climate.biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
-    return new Places(seed, groups, allowed, await Terrain.load(seed, files, climate instanceof NetherClimate ? climate.parts : Climate.parts as unknown as any[], [], settings), warm, get, climate, dim);
+    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], climate = ownClimate(dim, (await files(`noise_settings/${settings}.json`)).noise_router) ?? new Climate(climateTable()), warm = Object.fromEntries(await Promise.all(climate.biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
+    return new Places(seed, groups, allowed, await Terrain.load(seed, files, climate instanceof Climate ? Climate.parts as unknown as any[] : climate.parts, [], settings), warm, get, climate, dim);
   }
 
   /** чанк клетки сетки, где может быть постройка (getPotentialStructureChunk) */
@@ -123,7 +123,7 @@ export class Places {
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
     if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await wait(load(true)), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
-    const f = await wait(load(false)), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = await assembleSlow(() => wait(breath()), kind, this.seed, cx, cz, f, this.land); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bends = (fit || kind === 'nether_fossil') && !LOOSE.has(kind), bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
+    const f = await wait(load(false)), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = await assembleSlow(() => wait(breath()), kind, this.seed, cx, cz, f, this.land); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bends = (fit || kind === 'nether_fossil') && !LOOSE.has(kind), bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury || kind.startsWith('mineshaft') || kind === 'end_city' ? () => pieces : fresh; /* пазл, крепость и шахта постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
     if (own && kind !== 'mansion' && !(fit ? middle(pieces[0] as Part) : ok(...(kind === 'nether_fossil' ? (pieces[0] as Fossil).at : kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, kind === 'fortress' ? 64 : b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = bends || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
     return { nth: 0, kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
