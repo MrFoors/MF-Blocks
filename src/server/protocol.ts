@@ -57,6 +57,8 @@ export type Live = {
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
+import type { Dim } from '../core/worldgen/dims.ts';
+import type { Gate } from '../core/world/portal.ts';
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
@@ -160,7 +162,9 @@ export type Action =
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
   | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
-  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean }
+  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean, /** измерение */ dim?: Dim }
+  /** игрок вышел из портала другого измерения у клетки at: gate — клетка портала, что там уже есть; нет или его сломали — ядро построит новый вдоль оси */
+  | { t: 'arrive', at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number] }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
   | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** чары этого предмета */ charms?: Record<string, number>, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы; флаг с узорами — его данные */ items?: [string, Stack[] | Banner] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
@@ -231,6 +235,7 @@ export type Event =
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
   | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
+  /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate }
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */

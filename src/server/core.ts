@@ -79,6 +79,8 @@ import { unseen } from '../core/entity/ai/pathFast.ts';
 import { HAS, MOVING, SIZE, aroundOf, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { fluidOf, Fluids } from '../core/world/fluid.ts';
+import { PORTAL, gateAt, raise, sheet } from '../core/world/portal.ts';
+import type { Dim } from '../core/worldgen/dims.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
 import { CUBE_OF } from '../core/world/gen/cubes.ts';
@@ -539,6 +541,10 @@ export class Core {
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = blankPerf(); if (a.on) this.perf.kinds = {}; break;
+      case 'arrive': { const w = this.world, B = 128 - 1, top = (x: number, z: number) => { let y = w.endless ? this.topOf(x, z) : w.top(x, z); for (; y >= w.min; y--) { const s = w.at(x, y, z); if (s && (fluidOf(s) || (this.env.boxes(s)?.length ?? 1) > 0)) break; } return y + 1; }, flag = (x: number, y: number, z: number, f: number) => ((info(w.at(x, y, z) ?? 'minecraft:air')?.flags ?? 0) & f) !== 0;
+        let g = a.gate && gateAt((x, y, z) => w.at(x, y, z), a.gate); if (!g) { const made = raise({ min: w.min, max: this.dim === 'the_nether' ? w.min + B : w.max, top, yields: (x, y, z) => { const s = w.at(x, y, z); return !s || flag(x, y, z, FLAG.replaceable) && !fluidOf(s); }, solid: (x, y, z) => flag(x, y, z, FLAG.solid) }, a.at, a.axis);
+          for (const [[x, y, z], s] of made.frame) if (s ? w.at(x, y, z) !== s : w.at(x, y, z)) this.red.setBlockAndUpdate(x, y, z, s); for (const [x, y, z] of sheet(made.gate)) this.put(K(x, y, z), PORTAL(a.axis)); g = made.gate; this.afterSim(this.red.take()); this.wake(); this.flushNow(); }
+        this.send({ t: 'arrived', gate: g }); break; } // PortalForcer: портал рядом есть — к нему, нет — новый
       case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 32; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'pause': if (this.halted === a.on) break; this.halted = a.on; if (a.on) { this.idle = !this.clock; this.stop(); } else { if (this.idle) this.idleSince = Date.now(); this.tellDay = true; this.wake(); } break; // простой до паузы уже засчитан (catchUp), сама пауза — нет
@@ -721,6 +727,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
       if (e.kind === 'falling') this.falling.added.push([e.id, e.x, e.y, e.z, (e as Falling).state]); else (this.store(e).changed as Set<SimEnt>).add(e); }
   }
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
+  /** измерение открытого мира */ private dim: Dim = 'overworld';
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
@@ -730,7 +737,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
     this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.odd = odd(a.live?.rest); this.raids.load(a.live?.raids); this.bells.clear(); this.omenAt = null; this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
-    if (a.live) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
+    this.dim = a.dim ?? 'overworld'; if (a.live?.ticks) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
     if (a.endless) for (const [k, n] of this.naps) if (!n.red && !n.ticks) { this.awake.add(k); this.lull(k); } // при записи эти куски жили: их дела — им, а не в пустой мир
     // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
     const ids = new Set<number>(); this.world.pal.forEach((s, i) => { if (s?.startsWith('minecraft:lava[')) ids.add(i); });

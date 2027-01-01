@@ -469,6 +469,8 @@ function turned(e: Sea, dx: number, dy: number, dz: number, B: number[]) {
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
 export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); lands.delete(k); joined.delete(k); gone1(k); if (gone) { stands.get(k)?.removeFromParent(); stands.delete(k); } const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
+/** другое измерение: картинку прежнего — вон сразу. Сама она ушла бы, только когда кусок с тем же номером соберут заново, — и обычный мир стоял наполовину из Незера */
+export function clearLand() { for (const k of new Set([...chunkMeshes.keys(), ...slabCache.keys(), ...asleep.keys()])) { drop(k); slabCache.delete(k); } pending.clear(); pendingY.clear(); show.clear(); made.clear(); checks.clear(); world.touched.clear(); world.touchedY.clear(); st.allDirty = true; /* и цвета биомов: помнятся по номеру куска */ }
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position; x0 -= .5; z0 -= .5; // блок стоит серединой на целом числе

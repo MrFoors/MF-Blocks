@@ -5,8 +5,8 @@ import { SOLO, soloList, soloSave, st, store } from '../state.ts';
 import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
 import { DESK, cam, renderer, scene, controls, grid, shadowFloor } from '../../render/scene.ts';
-import { enterWalk, leave, walkEnd, walker } from '../walk.ts';
-import { goHome } from '../bed.ts';
+import { enterWalk, leave, respawn, walkEnd, walker } from '../walk.ts';
+import { arrive, trip } from '../gate.ts';
 import { flushWorld, saveCam } from '../save.ts';
 import { going, goTo } from '../worlds.ts';
 import { world, sendWild } from '../../editor/edit.ts';
@@ -34,7 +34,7 @@ $('soloB').onclick = () => { menu.hidden = true; toTitle(); };
 
 // ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
 /** место игрока; умер — в следующий раз начнёт с середины мира */
-const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([...w.over ? [w.over.x, w.over.y, w.over.z] : [w.x, w.y, w.z], w.yaw, w.pitch, w.flying])); };
+const place = (w = walker) => { if (w && !trip.on) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([...w.over ? [w.over.x, w.over.y, w.over.z] : [w.x, w.y, w.z], w.yaw, w.pitch, w.flying])); };
 /** где появляешься и возрождаешься: чанк — от генерации, место — первое сухое вокруг, как в игре (спираль по чанкам, верх столбика — не вода); запоминается один раз */
 function land(): number[] | undefined {
   if (!world.endless) return; const p = spawnAt(); if (p.length > 2) return [p[0], p[2], p[1]]; let [x, z] = p, a = 0, b = 0, da = 0, db = -1;
@@ -45,7 +45,7 @@ function land(): number[] | undefined {
 }
 function play() {
   el.hidden = true; if (walker) return; controls.target.set(0, 0, 0); enterWalk(land()); const w = walker!;
-  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else if (!SOLO!.over) goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
+  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else if (!SOLO!.over) void respawn(); /* умер и закрыл вкладку — к своей кровати */ } catch { } void arrive(w); // вкладку закрыли посреди перехода — досюда и дошли
 }
 const check = () => import('../../render/deep.ts');
 /** картинка мира для списка — вид из глаз без кнопок и руки (в игре — icon.png, через 10 секунд после входа) */

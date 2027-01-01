@@ -1,5 +1,6 @@
 import { fixBrush, type Brush } from '../editor/brush.ts';
 import type { WorldOpts } from '../core/world/opts.ts';
+import type { Dim } from '../core/worldgen/dims.ts';
 import type { RuleSet } from '../core/world/rules.ts';
 // Общее состояние, которое меняют из разных файлов (импортированную let-переменную снаружи не перезаписать).
 // localStorage может быть недоступен (приватный режим) — тогда просто не помним
@@ -21,7 +22,15 @@ export const soloPatch = (p: Partial<SoloWorld>) => { if (!SOLO) return; Object.
 /** имя записи мира в localStorage */
 export const soloKey = (k: string, id: string) => k + '@' + id;
 export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
-const own = (k: string) => SOLO && OWN.has(k) ? soloKey(k, SOLO.id) : k;
+/** измерение, где сейчас игрок: открыт один мир из двух, второй стоит — как в игре без игроков. Имя — то же, что у генерации */
+export type { Dim }; export const DIMENSIONS: Dim[] = ['overworld', 'the_nether'];
+/** у каждого измерения свои: куски с правками, созданная земля, «мир уже был» */ const PER = ['mfb-edits', 'mfb-gen', 'mfb-made'];
+export const dimKey = (k: string, d: Dim) => d === 'overworld' ? k : k + '~' + d;
+OWN.add('mfb-dim'); /** вышел из портала, а место ещё не нашли (gate.ts) */ OWN.add('mfb-gate'); for (const d of DIMENSIONS) for (const k of PER) OWN.add(dimKey(k, d));
+const dimHere = (): Dim => SOLO?.gen && ls.get(soloKey('mfb-dim', SOLO.id)) === 'the_nether' ? 'the_nether' : 'overworld';
+export let DIM: Dim = dimHere();
+const own = (k: string) => { if (!SOLO || !OWN.has(k)) return k; return soloKey(PER.includes(k) ? dimKey(k, DIM) : k, SOLO.id); };
+/** другое измерение открытого мира; зовут только через save.ts: у него адрес записей */ export const setDim = (d: Dim) => { DIM = d; store.set('mfb-dim', d); };
 OWN.add('mfb-bed'); // точка возрождения (bed.ts)
 OWN.add('mfb-icon'); // картинка мира в списке (ui/solo.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
@@ -49,6 +58,6 @@ export const st = {
 };
 st.cur = st.hotbar[0];
 /** адрес сменился без перезагрузки страницы (title.ts): взять мир и то, что хранится у него */
-export function openHere() { SOLO = here(); bare(); st.hotbar = bar(); st.cur = st.hotbar[0]; }
+export function openHere() { SOLO = here(); bare(); DIM = dimHere(); st.hotbar = bar(); st.cur = st.hotbar[0]; }
 /** часы игры на странице: на паузе стоят, после неё не прыгают */
 export const gameNow = () => (st.paused || performance.now()) - st.stood;

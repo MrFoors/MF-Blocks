@@ -34,11 +34,12 @@ import './ui/stable.ts';
 import { sendPause, asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendLand, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
-import { SOLO, soloPatch, store } from './state.ts';
+import { DIM, SOLO, soloPatch, store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray, canvasBox } from './input.ts';
 import { signUse } from './ui/sign.ts';
-import { bedUse, getUp, goHome, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
+import { gateTick, goThere, trip } from './gate.ts';
+import { bedUse, getUp, goHome, homeAt, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
 import { lying } from '../render/player.ts';
 import { sendLeap } from '../editor/edit.ts';
 import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim, showItem } from '../render/player.ts';
@@ -183,6 +184,7 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 /** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
 let stepped: Walker | null = null;
 function stepFx() {
+  gateTick(walker!); if (trip.on) return;
   walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); { const b = [w.x + .5, w.y + .5, w.z + .5].map(Math.floor), up = b[1] + .5; if (w.onGround && up - w.y > .0624 && up - w.y < .0626 && world.get(b.join()) === 'minecraft:dirt') w.y = up; } /* грядка под ногами стала землёй — поднялся */ w.tick(walkInput());
   if (w.spin > 0 && (--w.spin === 0 || w.hcol)) { w.spin = 0; sendSpin(0); } // упёрся в стену — перестал крутиться
   if (fell > .5 && w.onGround) { const c = [w.x + .5, w.y + .3, w.z + .5].map(Math.floor); if (world.get(c.join())?.startsWith('minecraft:farmland')) sendLand(c, fell); }
@@ -193,7 +195,7 @@ function stepFx() {
 }
 export function walkFrame(now: number) {
   ridden.id = riding;
-  mobRideFrame(riding, walker); if (!st.paused) walkAcc += Math.max(0, Math.min(250, now - walkLast)); walkLast = now;
+  if (trip.on) { walkAcc = 0; wPress.clear(); } mobRideFrame(riding, walker); if (!st.paused && !trip.on) walkAcc += Math.max(0, Math.min(250, now - walkLast)); walkLast = now;
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }
@@ -359,7 +361,7 @@ function showDeath(src: Src | null) {
   setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = !!SOLO?.hard && b.id === 'respawnB'), 1000); // как в игре: кнопки — через 20 тиков
   ($('respawnB') as HTMLButtonElement).onclick = respawn; ($('deathX') as HTMLButtonElement).onclick = exitWalk;
 }
-const respawn = () => { if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
+export const respawn = async () => { const h = homeAt(); if (SOLO && h.dim !== DIM && walker) await goThere(walker, h.dim, h.at ?? [spawn[0], spawn[1] + .5, spawn[2]]); if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
 export const reborn = () => spawnAt(spawn, spawn[3]);
 function spawnAt(p: number[], yaw: number) {
   const w = walker; if (!w) return; if (!w.life?.dead) { w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; return; }
