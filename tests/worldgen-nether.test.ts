@@ -29,9 +29,9 @@ test('кусок Незера: бедрок снизу и сверху, лава
   // то же через потоки: пул и его сторона знают, какое это измерение
   const work = serve(1n, gameFile, 99, 'the_nether'), pool: Pool = new Pool(1n, [m => void work(m).then(([r]) => pool.got(0, r))], 'the_nether'), e2 = await Endless.load(1n, gameFile, undefined, pool, undefined, 'the_nether'), q2 = await e2.tile(-1, 2); assert.deepEqual(q2, q);
 });
-const homes = new URL('nether-places.json', D);
-test('постройки Незера — как в игре: где стоят, из чего собраны, каждая клетка, земля под окаменелостями', { skip: !existsSync(homes) }, async t => {
+const homes = new URL('nether-places.json', D), more = new URL('nether-far.json', D);
+test('постройки Незера — как в игре: где стоят, из чего собраны, каждая клетка, земля под окаменелостями', { skip: !existsSync(homes) || !existsSync(more) }, async t => {
   const g = read(homes), seed = BigInt(g.seed); let l: Lands, all: [string, Places][]; try { l = await Lands.load(seed, gameFile, undefined, undefined, 'the_nether'); all = await Promise.all(Object.keys(g.seeds).map(async (s): Promise<[string, Places]> => [s, await Places.load(BigInt(s), gameFile, undefined, 'the_nether')])); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   for (const [s, p] of all) await samePlaces(p, g.seeds[s], 70, s);
-  await sameBuilds(t, g.builds, seed, l, all.find(a => a[0] === g.seed)![1]);
+  await sameBuilds(t, [...g.builds, ...read(more).builds], seed, l, all.find(a => a[0] === g.seed)![1]);
 });
