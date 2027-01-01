@@ -1,11 +1,13 @@
-// Измерения: что у земли Незера не так, как в обычном мире (настройки — worldgen/noise_settings). Имя измерения всегда приходит снаружи, по биому его не угадываем
+// Измерения: что у земли Незера и Края не так, как в обычном мире (настройки — worldgen/noise_settings). Имя измерения всегда приходит снаружи, по биому его не угадываем
 import { Rims, volume, type Density } from './density.ts';
+import { EndClimate } from './end.ts';
 
-export type Dim = 'overworld' | 'the_nether';
+export type Dim = 'overworld' | 'the_nether' | 'the_end';
 /** settings — имя настроек и корня правил материала; min, height — высота мира; deep — сколько из неё занимает земля: в Незере она кончается на 127, а выше бедрока — только грибы */
 export const DIMS: Record<Dim, { settings: string, min: number, height: number, deep: number, /** уровень моря; в Незере — лавы */ sea: number }> = {
   overworld: { settings: 'overworld', min: -64, height: 384, deep: 384, sea: 63 },
   the_nether: { settings: 'nether', min: 0, height: 256, deep: 128, sea: 32 },
+  the_end: { settings: 'end', min: 0, height: 256, deep: 128, sea: 0 },
 };
 
 /** биомы Незера (MultiNoiseBiomeSourceParameterList.NETHER): тепло, влажность и насколько биом уступает другим — ×10000. По высоте не меняются */
@@ -24,3 +26,6 @@ export class NetherClimate {
     return out;
   }
 }
+/** биомы измерения, если они не по таблице обычного мира */
+export const ownClimate = (dim: Dim, router: any) => dim === 'the_nether' ? new NetherClimate(router) : dim === 'the_end' ? new EndClimate(router) : null;
+export type OwnClimate = NetherClimate | EndClimate;
