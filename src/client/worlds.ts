@@ -1,11 +1,12 @@
 // Список одиночных миров: создать, удалить, открыть. Без отрисовки и ядра — этим пользуется и главное меню
-import { cacheOpen } from '../core/assets/mc.ts';
+import { timed } from '../core/assets/mc.ts';
+import { openBox } from './box.ts';
 import { GEN } from '../core/worldgen/gen.ts';
 import { parseSeed } from '../core/worldgen/seed.ts';
 import { soloKey, soloKeys, soloList, soloSave, type SoloWorld } from './state.ts';
 
 /** хранилище миров, построек и картинок — общее для всех версий игры. Ждём дольше, чем файлы игры: их можно взять из сети, а мир — только здесь */
-export const dataBox = cacheOpen('mfb-data', 20000);
+export const dataBox = timed(openBox(), 20000);
 /** где лежит мир с таким номером (у редактора свой адрес — старый) */
 export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 /** новый мир — первым в списке; без краёв (решил пользователь 2026-12-25). Земля создастся, когда его откроют */
@@ -19,7 +20,7 @@ export async function dropWorld(w: SoloWorld) {
   try { const list = (k: string) => JSON.parse(localStorage.getItem(soloKey(k, w.id)) || 'null') as number[] | null, d = list('mfb-edits'), g = list('mfb-gen'), at = soloUrl(w.id); if (w.gen && d) own = [...['/s', '/e', '/b', '/i', '/v'].map(q => at + q), ...d.map(k => at + '/d/' + k), ...(g ?? []).map(k => at + '/g' + w.gen + '/' + k)]; for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
   if (own) { const box = await dataBox; for (const u of own) await box?.delete(u); return; }
   // мир прежней версии, без списка правок: по именам; заодно записи миров, которых в списке уже нет — прошлое удаление могли прервать
-  const box = await dataBox, all = soloUrl(''), left = new Set(soloList().map(x => x.id)); for (const r of await box?.keys() ?? []) if (r.url.startsWith(all) && !left.has(r.url.slice(all.length).split('/')[0])) await box!.delete(r);
+  const box = await dataBox, all = soloUrl(''), left = new Set(soloList().map(x => x.id)); for (const u of await box?.keys() ?? []) if (u.startsWith(all) && !left.has(u.slice(all.length).split('/')[0])) await box!.delete(u);
 }
 /** уже уходим на другой адрес: кнопка «Назад» и касания ничего не делают */
 export const going = { on: false };
