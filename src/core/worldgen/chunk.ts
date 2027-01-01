@@ -32,7 +32,7 @@ const NONE = 32767, SPARE: Int32Array[] = [];
 export type Zones = { ids: Uint8Array, names: string[], zoom: Zoom };
 
 export class Chunk {
-  readonly cx: number; readonly cz: number; readonly pal: Palette; readonly min: number; readonly height: number;
+  readonly cx: number; readonly cz: number; readonly pal: Palette; readonly min: number; readonly height: number; /** сколько слоёв снизу занимает земля (getGenDepth): в Незере — половину, и неба над ней нет */ readonly deep: number;
   /** клетки слоями снизу вверх: (y − min) · 256 + z · 16 + x */
   readonly ids: Uint16Array;
   /** сундуки, рассадники: «x,y,z» → данные; мобы; что подстроить под соседей, когда чанк готов (markPosForPostProcessing) */
@@ -47,7 +47,7 @@ export class Chunk {
     { const b = (y - 2 >> 2) - lo; if (b >= 0 && b < n - 1) { const { ids } = q, i = (((z - 2 >> 2) - Z) * 6 + (x - 2 >> 2) - X) * n + b, v = ids[i]; if (ids[i + 1] === v && ids[i + n] === v && ids[i + n + 1] === v && ids[i + 6 * n] === v && ids[i + 6 * n + 1] === v && ids[i + 7 * n] === v && ids[i + 7 * n + 1] === v) return q.names[v]; } } // все восемь узлов — один биом: ближайший искать незачем
     return q.zoom.biome(x, y, z, (a, b, c) => q.names[q.ids[((c - Z) * 6 + a - X) * n + Math.max(0, Math.min(n - 1, b - lo))]]);
   }
-  constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT, ids = new Uint16Array(256 * height)) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = ids; }
+  constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT, ids = new Uint16Array(256 * height), deep = height) { this.deep = deep; this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = ids; }
   /** место клетки в ids; −1 — выше или ниже мира. x, z — этого чанка, проверяет вызывающий */
   index(x: number, y: number, z: number) { y -= this.min; return y < 0 || y >= this.height ? -1 : y << 8 | (z & 15) << 4 | x & 15; }
   idAt(x: number, y: number, z: number) { const i = this.index(x, y, z); return i < 0 ? 0 : this.ids[i]; }
@@ -85,6 +85,7 @@ export class Chunk {
 export class Region {
   readonly cx: number; readonly cz: number; /** число мира */ readonly seed: bigint; /** девять чанков рядами */ readonly around: Chunk[];
   constructor(seed: bigint, cx: number, cz: number, chunk: (cx: number, cz: number) => Chunk) { this.seed = seed; this.cx = cx; this.cz = cz; this.around = Array.from({ length: 9 }, (_, i) => chunk(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))); }
+  get min() { return this.around[4].min; } get height() { return this.around[4].height; } /** без неба: всюду темно */ get dark() { return this.around[4].deep < this.around[4].height; }
   /** случайное самого окна (WorldGenRegion.getRandom) — одно на все украшения чанка */ private own: XoroRandom | null = null; get random() { return this.own ??= regionRandom(this.seed, this.cx, this.cz); }
   /** чанк этой клетки; нет — она за окном */
   chunk(x: number, z: number): Chunk | undefined { const a = (x >> 4) - this.cx + 1, b = (z >> 4) - this.cz + 1; return a < 0 || a > 2 || b < 0 || b > 2 ? undefined : this.around[b * 3 + a]; }

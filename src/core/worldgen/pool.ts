@@ -34,7 +34,7 @@ export class Pool implements LandSource {
     const l = this.lines[i], j = l.jobs.get(r.id); if (!j) return; l.jobs.delete(r.id); this.pump();
     for (const [k, v] of Object.entries(r.cost ?? {})) spend(k, v); if (r.error) return j.no(Error(r.error)); if (r.spawn) return j.ok(r.spawn);
     const t0 = performance.now(); for (const s of r.pal!) l.map.push(this.pal.id(s)); const ids = r.ids!, { map } = l; for (let q = 0; q < ids.length; q++) ids[q] = map[ids[q]];
-    const c = new Chunk(j.m.x!, j.m.z!, this.pal, DIMS[this.dim].min, DIMS[this.dim].height, ids as Uint16Array<ArrayBuffer>); c.marks.push(...r.marks!); if (r.zones) c.zones = { ids: r.zones, names: r.names!, zoom: this.zoom }; c.freeze(); spend(DECOR + 'приём толщи', performance.now() - t0); j.ok(c);
+    const { min, height, deep } = DIMS[this.dim], c = new Chunk(j.m.x!, j.m.z!, this.pal, min, height, ids as Uint16Array<ArrayBuffer>, deep); c.marks.push(...r.marks!); if (r.zones) c.zones = { ids: r.zones, names: r.names!, zoom: this.zoom }; c.freeze(); spend(DECOR + 'приём толщи', performance.now() - t0); j.ok(c);
   }
   /** поток упал: его просьбы — остальным; остальных нет — ошибка */
   lost(i: number, why: string) { const l = this.lines[i]; if (l.dead) return; l.dead = true; this.queue.unshift(...l.jobs.values()); l.jobs.clear(); this.why = why; this.pump(); }
