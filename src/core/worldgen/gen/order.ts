@@ -13,3 +13,16 @@ export const ORDER: string[][] = [
   ["glow_lichen","trees_windswept_savanna","bamboo","bamboo_vegetation","trees_sparse_jungle","trees_dappled_forest","brown_mushroom_dappled_forest","patch_red_shrub","trees_badlands","bamboo_light","trees_jungle","patch_tall_grass","trees_savanna","flower_warm","patch_grass_jungle","patch_grass_savanna","pale_garden_vegetation","pale_moss_patch","pale_garden_flowers","flower_pale_garden","dark_forest_vegetation","flower_forest_flowers","trees_flower_forest","flower_flower_forest","forest_flowers","wildflowers_birch_forest","birch_tall","trees_birch","trees_birch_and_oak_leaf_litter","patch_tall_grass_2","lush_caves_ceiling_vegetation","cave_vines","lush_caves_clay","lush_caves_vegetation","rooted_azalea_tree","spore_blossom","classic_vines_cave_feature","patch_sunflower","patch_grass_meadow","flower_meadow","trees_meadow","wildflowers_meadow","trees_windswept_forest","patch_large_fern","trees_old_growth_pine_taiga","trees_old_growth_spruce_taiga","trees_taiga","trees_grove","trees_windswept_hills","trees_snowy","trees_mangrove","trees_swamp","flower_swamp","trees_water","patch_bush","trees_plains","flower_plains","patch_grass_plain","flower_cherry","trees_cherry","flower_default","patch_grass_taiga","patch_grass_forest","patch_grass_taiga_2","patch_grass_normal","patch_dead_bush","brown_mushroom_old_growth","red_mushroom_old_growth","patch_waterlily","brown_mushroom_swamp","red_mushroom_swamp","patch_grass_badlands","patch_dry_grass_desert","patch_dead_bush_2","patch_dry_grass_badlands","patch_dead_bush_badlands","brown_mushroom_normal","red_mushroom_normal","patch_sugar_cane_desert","patch_sugar_cane_badlands","patch_leaf_litter","patch_sugar_cane_swamp","mushroom_island_vegetation","brown_mushroom_taiga","red_mushroom_taiga","patch_pumpkin","patch_cactus_desert","patch_cactus_decorated","patch_firefly_bush_swamp","patch_firefly_bush_near_water_swamp","seagrass_swamp","patch_sugar_cane","patch_firefly_bush_near_water","seagrass_river","vines","patch_melon_sparse","patch_melon","patch_berry_common","patch_berry_rare","warm_ocean_vegetation","seagrass_warm","sea_pickle","seagrass_deep_warm","kelp_warm","seagrass_normal","seagrass_deep","seagrass_cold","seagrass_deep_cold","kelp_cold"],
   ["freeze_top_layer"]
 ];
+/** то же для Незера */
+export const ORDER_NETHER: string[][] = [
+  [],
+  [],
+  ["basalt_pillar"],
+  [],
+  ["delta","small_basalt_columns","large_basalt_columns"],
+  [],
+  [],
+  ["basalt_blobs","blackstone_blobs","spring_delta","spring_open","patch_fire","patch_soul_fire","glowstone_extra","glowstone","patch_crimson_roots","brown_mushroom_nether","red_mushroom_nether","ore_magma","spring_closed_double","ore_gold_deltas","ore_quartz_deltas","spring_closed","ore_soul_sand","ore_gravel_nether","ore_blackstone","ore_gold_nether","ore_quartz_nether","ore_ancient_debris_large","ore_debris_small"],
+  [],
+  ["spring_lava","brown_mushroom_normal","red_mushroom_normal","warped_fungi","warped_forest_vegetation","nether_sprouts","twisting_vines","weeping_vines","crimson_fungi","crimson_forest_vegetation"]
+];

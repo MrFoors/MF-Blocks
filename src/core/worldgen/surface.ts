@@ -73,7 +73,7 @@ export class Surface {
   }
   /** число шума в клетке или столбике — одно на все условия чанка: полосы серных пещер спрашивали одно и то же три раза */ private points = new Map<string, () => number>();
   private test(o: any): Test {
-    if (typeof o === 'string') o = this.rules.json.get('material_condition/' + bare(o)); const k = o.surface_depth_multiplier ?? 0, add = !!o.add_stone_depth, off = o.offset ?? 0, { c } = this, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);
+    if (typeof o === 'string') o = this.rules.json.get('material_condition/' + bare(o)); const k = o.surface_depth_multiplier ?? 0, add = !!o.add_stone_depth, off = o.offset ?? 0, { c } = this, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.deep - 1 - a.below_top);
     switch (bare(o.type)) {
       case 'biome': { const l = new Set([o.biome_is].flat().map(bare)), has = [...this.set].filter(b => l.has(b)).length; if (!has) return NEVER; return has === this.set.size ? ALWAYS : this.lazy3(() => l.has(this.biome)); }
       case 'not': { const t = this.test(o.invert); return t === NEVER ? ALWAYS : t === ALWAYS ? NEVER : () => !t(); }
