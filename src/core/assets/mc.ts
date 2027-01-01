@@ -22,7 +22,7 @@ import { setBiomeData, setColormap, type Tint } from '../world/biomes.ts';
 export * from '../world/blocks.ts';
 export * from '../world/shapes.ts';
 export * from '../world/support.ts';
-import { merge, touchesBlocks, type Files, type PackInfo } from './packs.ts';
+import { fits, merge, plainText, type Files, type PackInfo } from './packs.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
@@ -112,13 +112,21 @@ export const packList = (): PackInfo[] => lsGet('mfb-packs', []);
 export const savePacks = (l: PackInfo[]) => { try { localStorage.setItem('mfb-packs', JSON.stringify(l)); } catch {} };
 export const packPicks = (): Record<string, string> => lsGet('mfb-pack-picks', {});
 export const savePicks = (p: Record<string, string>) => { try { localStorage.setItem('mfb-pack-picks', JSON.stringify(p)); } catch {} };
-// новый пак — наверх списка и включён. Не пак или не меняет ни одного блока — ошибка ('nopack' / 'noblocks'), ничего не сохраняется
+// новый пак — в «Доступные», как файл, положенный в папку паков. Не пак — ошибка, ничего не сохраняется
 export async function addPack(f: File) {
-  let files: Files; try { files = await readPack(f); } catch { throw new Error('nopack'); }
-  if (!touchesBlocks(files.keys())) throw new Error('noblocks');
-  const id = f.size + '-' + f.lastModified, c = await caches.open('mfb-pack');
-  await c.put(pkey(id), new Response(f));
-  savePacks([{ id, name: f.name, on: true }, ...packList().filter(p => p.id !== id)]);
+  await readPack(f); const id = f.size + '-' + f.lastModified, c = await caches.open('mfb-pack');
+  await c.put(pkey(id), new Response(f)); metas.delete(id);
+  if (!packList().some(p => p.id === id)) savePacks([{ id, name: f.name, on: false }, ...packList()]);
+}
+/** лицо пака для списка: картинка, описание, подходит ли игре */ export type PackFace = { icon: string | null, text: string, fit: ReturnType<typeof fits> };
+const metas = new Map<string, Promise<PackFace>>();
+/** читает сам файл пака — и выключенного */
+export function packFace(id: string, version: string): Promise<PackFace> {
+  let m = metas.get(id); if (!m) metas.set(id, m = (async (): Promise<PackFace> => {
+    const r = await (await caches.open('mfb-pack')).match(pkey(id)), z = r && await unzip(await r.blob()); if (!z) return { icon: null, text: '', fit: 'unknown' };
+    const root = [...z.keys()].find(k => /(^|\/)pack\.mcmeta$/.test(k)), dir = root?.slice(0, -11) ?? '', now = await json(`${RAW}${version}-summary/version.json`).then(v => v.resource_pack_version, () => 0);
+    let p: any; try { p = JSON.parse((await (await z.get(root!)!()).text()).replace(/^\uFEFF/, '')).pack; } catch {} const pic = z.get(dir + 'pack.png');
+    return { icon: pic ? URL.createObjectURL(await pic()) : null, text: plainText(p?.description), fit: now ? fits(p, now) : 'ok' }; })()); return m;
 }
 export async function delPack(id: string) {
   await (await caches.open('mfb-pack')).delete(pkey(id)); savePacks(packList().filter(p => p.id !== id));

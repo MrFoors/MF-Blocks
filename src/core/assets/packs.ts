@@ -3,7 +3,7 @@
 // по умолчанию побеждает верхний, а текстуру можно отдать другому паку вручную (экран «Конфликты»).
 // Здесь — без DOM: слияние и поиск конфликтов проверяются тестом (tests/packs.test.ts).
 
-export type PackInfo = { id: string, name: string, on: boolean }; // в списке сверху вниз: первый — главный
+export type PackInfo = { id: string, name: string, on: boolean }; // в списке сверху вниз: первый включённый — главный
 export type Files = Map<string, () => Promise<Blob>>;            // путь от assets/minecraft → файл
 
 // merged: путь → [файл, id пака]. picks — путь текстуры → id пака, выбранного вручную (если пак ещё включён)
@@ -21,5 +21,16 @@ export function conflicts(packs: { id: string, files: Files }[]) {
   return [...by].filter(([, ids]) => ids.length > 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
 }
 
-// меняет ли пак хоть один блок: текстуры, модели или состояния блоков (иначе в редакторе от него нет толку)
-export const touchesBlocks = (files: Iterable<string>) => { for (const p of files) if (/^(textures\/block\/|models\/block\/|blockstates\/|optifine\/ctm\/)/.test(p)) return true; return false; };
+// ─── pack.mcmeta ───
+/** описание без цветов: строка, часть текста или список частей. ponytail: цвета (§ и color) не показываем — по умолчанию игра и так пишет его серым */
+export const plainText = (d: any): string => typeof d === 'string' ? d.replace(/§./g, '') : Array.isArray(d) ? d.map(plainText).join('') : d && typeof d === 'object' ? plainText(d.text ?? d.fallback ?? '') + plainText(d.extra ?? '') : d === undefined || d === null ? '' : String(d);
+/** для какой игры пак (PackCompatibility.forVersion): диапазон — min_format…max_format, раньше — supported_formats или один pack_format */
+export function fits(pack: any, now: number): 'ok' | 'old' | 'new' | 'unknown' {
+  const n = (v: any): number => Array.isArray(v) ? n(v[0]) : typeof v === 'number' ? v : NaN, s = pack?.supported_formats, one = n(pack?.pack_format);
+  const lo = pack?.min_format !== undefined ? n(pack.min_format) : Array.isArray(s) ? n(s[0]) : typeof s === 'object' && s ? n(s.min_inclusive) : typeof s === 'number' ? s : one, hi = pack?.max_format !== undefined ? n(pack.max_format) : Array.isArray(s) ? n(s[1]) : typeof s === 'object' && s ? n(s.max_inclusive) : typeof s === 'number' ? s : one;
+  return !(lo <= hi) ? 'unknown' : hi < now ? 'old' : lo > now ? 'new' : 'ok';
+}
+/** включить или выключить: встаёт первым в другом списке (PackSelectionModel.toggleSelection, положение TOP) */
+export const toggled = (l: PackInfo[], id: string) => { const p = l.find(p => p.id === id); return p ? [{ ...p, on: !p.on }, ...l.filter(q => q !== p)] : l; };
+/** выше или ниже среди выбранных */
+export function shifted(l: PackInfo[], id: string, by: -1 | 1) { const on = l.filter(p => p.on), i = on.findIndex(p => p.id === id), a = on[i], b = on[i + by]; return a && b ? l.map(p => p === a ? b : p === b ? a : p) : l; }

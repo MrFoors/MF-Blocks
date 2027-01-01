@@ -31,7 +31,19 @@
 :is(#set, #sv) .tip[hidden] { display: none; }
 :is(#set, #sv) .sel { outline: 1px solid #fff; outline-offset: -1px; }
 /* ресурспаки */
-:is(#set, #sv) .pkRow { grid-column: 1 / -1; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px 20px 20px; gap: 3px; align-items: center; } :is(#set, #sv) .pkRow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px; } :is(#set, #sv) .pkRow.off > span { opacity: .5; }
+/* меню ресурспаков (TransferableSelectionList): строка 36, картинка 32, на ней стрелки; с мышью — только под курсором */
+#set .pks { display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / 200px; justify-content: center; gap: 4px 30px; min-height: 0; } #set .pks.two { grid-template: minmax(0, 1fr) / 200px 200px; }
+#set .pkL { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c0c0c0 #000; padding: 0 2px 2px; background: #00000070; border: solid transparent; border-width: 2px 0; border-image: linear-gradient(#ffffff33 1px, #000000bf 1px 2px, transparent 2px calc(100% - 2px), #000000bf calc(100% - 2px) calc(100% - 1px), #ffffff33 calc(100% - 1px)) 2 / 2px 0; }
+#set .pkL h2 { margin: 0; padding: 3px 0 2px; font: inherit; font-weight: bold; text-align: center; text-decoration: underline; }
+#set .pkE { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px; padding: 2px; } #set .pkE[hidden] { display: none; } #set .pkE.bad { background: #770000; box-shadow: inset 0 0 0 1px #000; }
+#set .pkE .ic { position: relative; width: 32px; height: 32px; } #set .pkE img { display: block; width: 32px; height: 32px; }
+#set .pkE .tx b { display: block; margin: 1px 0 2px; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #set .pkE .tx span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #808080; white-space: pre-line; overflow-wrap: anywhere; } #set .pkE.bad .tx span { color: #d0a0a0; } #set .pkE .why { display: none; }
+#set .pkE button { min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
+#set .pkE .ic button { position: absolute; inset: 0; overflow: hidden; } #set .pkE .ic button i { position: absolute; left: 0; top: 0; width: 32px; height: 32px; background: var(--a) 0 0 / 32px 32px; image-rendering: pixelated; } #set .pkE .ic button:active i { background-image: var(--h); }
+#set .pkE .ic button[data-pk=up], #set .pkE .ic button[data-pk=down] { left: 16px; height: 16px; } #set .pkE .ic button[data-pk=up] i { left: -16px; } #set .pkE .ic button[data-pk=down] { top: 16px; } #set .pkE .ic button[data-pk=down] i { left: -16px; top: -16px; }
+#set .pkE .ic:has(button)::after { content: ''; position: absolute; inset: 0; background: #a0909090; pointer-events: none; } #set .pkE .ic button { z-index: 1; }
+@media (hover: hover) { #set .pkE:not(:hover) .ic button i { visibility: hidden; } #set .pkE:not(:hover) .ic::after { display: none; } #set .pkE .ic button:hover i { background-image: var(--h); } #set .pkE.bad:hover .tx span { display: none; } #set .pkE.bad:hover .tx .why { display: -webkit-box; } }
+#set .pkE .x { align-self: center; width: 16px; height: 24px; color: #a0a0a0; } #set .hd .gr:has(#pkFind) { justify-content: center; } #set #pkFind { width: 200px; height: 15px; line-height: 13px; justify-self: center; }
 :is(#set, #sv) .pkConf { grid-column: 1 / -1; display: flex; gap: 3px; align-items: center; } :is(#set, #sv) .pkConf > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#set, #sv) .pkConf button { flex: none; width: 26px; min-width: 0; height: 26px; min-height: 0; padding: 2px; border: 1px solid #555; border-radius: 0; background: #0008; } :is(#set, #sv) .pkConf button.on { border-color: #fff; } :is(#set, #sv) .pkConf img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 /* выбор, создание и правка мира (client/ui/saves.ts) */

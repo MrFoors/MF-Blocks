@@ -26,12 +26,9 @@ import { FAR, LUSH, TWIG, WEED } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
-// тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
-let heavy = false;
+// тени от солнца — наши (в игре их нет), только по выбору на странице «MF-Blocks»: это вся сцена ещё раз и расчёт на каждой точке
 export function applyShadows() {
-  // включить или выключить тени — пересобрать все шейдеры (секунда рывка), поэтому в мире без краёв «Авто» не передумывает: на телефоне теней нет, на компьютере — пока тянет
-  if (world.endless && (tris >= 600000 || !DESK.matches)) heavy = true;
-  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && !heavy && tris < 600000);
+  const on = !!gfx.sunShade;
   sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
   renderer.shadowMap.needsUpdate = on || shadowsOn; /* без теней — нечего: зря рисовались куски за спиной (cull.ts) */ const lit = on && !shadowsOn; shadowsOn = on; if (lit) reorder(); /* в сетках не было спрятанных клеток — тень бросают и они */ for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
 }
@@ -395,7 +392,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
       /* клетка дальше живёт в этой же копии: иначе вершины лежат в памяти дважды, а от прежнего буфера потока держится всё, даже если нужна из него одна клетка */ g.p = P.subarray(o * 4, e * 4); g.u = U.subarray(o * 2, e * 2); g.c = Cc.subarray(o * 4, e * 4); g.n = N.subarray(o * 4, e * 4); o = e; } }
     const geo = new THREE.BufferGeometry(); // пустая: нужна three.js. Вершины — в userData.bits; в видеокарту их кладёт lay (ground.ts), порядок граней — order()
     const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.bits = bits ?? gl.map(([, g]): Bits => [g.p, g.u, g.c, g.n]); m.userData.part = partOf(gl.flatMap(([i, g]) => (deco ? [...g.d!].map((k, d): [number, number, number, number] => [i, k, 6, 15 - d]) : LINE.map((d): [number, number, number, number] => [i, g.d![d], d, 0])).filter(e => e[1]))); m.userData.deco = deco; const live = mat.userData.live as Map<number, THREE.Texture>; if (live?.size) for (const [i, g] of gl) { let was = -1; for (let q = 3; q < g.v * 4; q += 16) { const l = g.p[q] & 4095; if (l === was) continue; was = l; const t = live.get(l); if (t) { const a: Map<number, Set<THREE.Texture>> = m.userData.part.a ??= new Map(); let s = a.get(i); if (!s) a.set(i, s = new Set()); s.add(t); } } } raw(m);
-    if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
+    if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'own' ? LUSH : TWIG); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
     if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
     m.castShadow = casts(m); m.userData.home = [c.x, c.z]; if ((mat as THREE.Material).transparent || seen && seen(keys[gl[0][0]])) lay(m, c.x, c.z); list.push(m); // прочее — когда станет видно (cull.ts, shows)
   }
@@ -493,9 +490,9 @@ export function lod() {
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
-    const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR), sprigs = on && d < (gfx.leaves === 'pack' ? TWIG : LUSH), was = lodSet.get(l), sign = (on ? 1 : 0) | (deco ? 2 : 0); if (was === sign && !sprigs) continue; lodSet.set(l, sprigs ? -1 : sign); // сетки те же и видно их так же — в полёте почти все, а обходили каждую в каждом кадре
+    const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR), sprigs = on && d < (gfx.leaves === 'own' ? LUSH : TWIG), was = lodSet.get(l), sign = (on ? 1 : 0) | (deco ? 2 : 0); if (was === sign && !sprigs) continue; lodSet.set(l, sprigs ? -1 : sign); // сетки те же и видно их так же — в полёте почти все, а обходили каждую в каждом кадре
     for (const m of l) { const tw = m.userData.twig;
       // веточки «рядом»: четверть куска ближе TWIG (своя листва — LUSH); к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
-      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH) : on; if (m.userData.none) m.visible = false; }
+      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'own' ? LUSH : TWIG) : on; if (m.userData.none) m.visible = false; }
   }
 }
