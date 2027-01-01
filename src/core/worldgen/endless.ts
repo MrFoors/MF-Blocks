@@ -88,7 +88,7 @@ export class Endless {
   /** толща чанка, уже подогнанная под постройки рядом */
   private ground = (cx: number, cz: number) => this.lands.get(key(cx, cz), async () => this.land(cx, cz, await this.places?.beard(cx, cz)));
   /** порода, поверх которой ложится руда соседа */
-  private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/.test(this.pal.list[id])); return v; }
+  private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = (this.dim === DIMS.the_nether ? /^minecraft:netherrack\b/ : /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/).test(this.pal.list[id])); return v; }
   /** есть ли в мире деревья; украшения пещер */ private woods: boolean; private caves: boolean; /** в пустоту постройки руда соседнего чанка не ложится: сосед видел там ещё породу */ private halls: boolean; /** и на рельсы, факелы, лестницы у края чанка — тоже: порода ложится только в породу */ private rails: boolean; private ranks = new Map<number, number>();
   /** деревья соседей сходятся: ствол вытесняет листву, листва — траву и лианы, но не наоборот */
   private yields(was: number, now: number) { return this.rank(now) > this.rank(was) && this.rank(was) < 3; }

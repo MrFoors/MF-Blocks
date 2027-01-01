@@ -22,7 +22,7 @@ export async function around(get: Get, x0: number, z0: number, x1: number, z1: n
 
 const big = (s: Start) => s.kind === 'stronghold' || s.kind === 'fortress' || s.kind.startsWith('mineshaft');
 /** чанк большой постройки до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
-async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const r = s.bury ? 1 : 0, w0 = await around(get, cx - r, cz - r, cx + r, cz + r); return timed(SITES, () => { const w = new Site(landOf(p, w0, others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }); }
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const r = s.bury || s.kind === 'fortress' ? 1 : 0, w0 = await around(get, cx - r, cz - r, cx + r, cz + r); return timed(SITES, () => { const w = new Site(landOf(p, w0, others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }); }
 
 /** постройка s в чанке cx, cz; small — где помнить целую */
 export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {
