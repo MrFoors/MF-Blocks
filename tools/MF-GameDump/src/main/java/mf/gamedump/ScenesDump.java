@@ -709,13 +709,14 @@ public class ScenesDump {
 				else throw new IllegalArgumentException("действие " + kind);
 				spawns = preSpawns != null ? preSpawns : new JsonArray(); // команда тоже может породить сущность (setblock рядом с TNT — поджог)
 				tapes = preTapes != null ? preTapes : new JsonArray(); // и добычу (убрали опору — факел роняет себя): лента — в тот же тик
-				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
+				cmd(server, cmd);
 				preSpawns = spawns.isEmpty() ? null : spawns; spawns = null; preTapes = tapes.isEmpty() ? null : tapes; tapes = null;
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			auraT = t; hurtTick = logs.size(); if (raid != null) raidCull(level, t);
 			for (var hp : level.players()) hp.getWardenSpawnTracker().tick(); // болванчик сам не тикает (ServerPlayer.tick) — а между предупреждениями крикуна должно пройти время
+			if (level != server.overworld()) { var od = server.getWorldData().overworldData(); od.setGameTime(od.getGameTime() + 1); } // часы мира двигает только обычный мир (ServerLevel.tickTime)
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			if (chart != null) charts.add(chart(level, t, area)); if (raid != null) raidTick(t);
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
