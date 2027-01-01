@@ -186,6 +186,28 @@ public class ScenesDump {
 		rules.set(GameRules.ADVANCE_TIME, false, server);
 		rules.set(GameRules.BLOCK_DROPS, false, server);
 		rules.set(GameRules.SPAWN_MOBS, false, server);
+		boolean ticking = wake(server, level); ServerLevel hell = null;
+		Files.createDirectories(out);
+		List<Path> files;
+		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
+		for (Path f : files) {
+			String name = f.getFileName().toString().replaceAll("\\.json$", "");
+			try {
+				JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(); ServerLevel where = level;
+				if (sc.has("dim")) { // "dim": "the_nether" — сцена в Незере: своя земля убрана, весь биом — пустоши
+					if (hell == null) { hell = server.getLevel(net.minecraft.world.level.Level.NETHER); wake(server, hell); }
+					where = hell; for (BlockPos p : BlockPos.betweenClosed(-32, 0, -32, 47, 127, 47)) if (!hell.getBlockState(p).isAir()) hell.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
+					var all = new BoundingBox(-48, 0, -48, 63, 255, 63); hell.getBlockTicks().clearArea(all); hell.getFluidTicks().clearArea(all); biomeNow = ""; biomeAll(hell, "nether_wastes"); }
+				here = where; JsonObject r; try { r = run(server, where, sc); } finally { here = null; if (where != level) biomeNow = "plains"; }
+				r.addProperty("ticking", ticking);
+				Files.writeString(out.resolve(name + ".json"), new GsonBuilder().disableHtmlEscaping().create().toJson(r), StandardCharsets.UTF_8);
+				System.out.println("MF-GameDump: сцена " + name);
+			} catch (Throwable e) { System.out.println("MF-GameDump: сцена " + name + " — ошибка " + e); e.printStackTrace(); }
+		}
+	}
+
+	/** участки 5×5 у начала координат: живые, с сущностями */
+	private static boolean wake(MinecraftServer server, ServerLevel level) {
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
 		// участки грузятся и «включаются» не сразу (в фоне): ждём, пока все 5×5 тикают блоками и сущностями. Запланированные тики в игре
 		// идут только в участках с загруженными сущностями (isPositionTickingWithEntitiesLoaded) — иначе вода дальше границы участка стоит.
@@ -201,20 +223,7 @@ public class ScenesDump {
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) { ChunkPos c = new ChunkPos(cx, cz);
 			sb.append(cx).append(',').append(cz).append(':').append(level.shouldTickBlocksAt(c.pack()) ? 'B' : '-').append(level.areEntitiesActuallyLoadedAndTicking(c) ? 'E' : '-')
 				.append(level.getChunkSource().chunkMap.getDistanceManager().getChunkLevel(c.pack(), true)).append(' '); }
-		System.out.println("MF-GameDump: участки " + sb);
-		Files.createDirectories(out);
-		List<Path> files;
-		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
-		for (Path f : files) {
-			String name = f.getFileName().toString().replaceAll("\\.json$", "");
-			try {
-				JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-				JsonObject r = run(server, level, sc);
-				r.addProperty("ticking", ticking);
-				Files.writeString(out.resolve(name + ".json"), new GsonBuilder().disableHtmlEscaping().create().toJson(r), StandardCharsets.UTF_8);
-				System.out.println("MF-GameDump: сцена " + name);
-			} catch (Throwable e) { System.out.println("MF-GameDump: сцена " + name + " — ошибка " + e); e.printStackTrace(); }
-		}
+		System.out.println("MF-GameDump: участки " + sb); return ticking;
 	}
 
 	private static boolean ready(ServerLevel level, int r) {
@@ -801,7 +810,8 @@ public class ScenesDump {
 	/** ближайший к точке (x, y, z — со 2-го по 4-е) живой житель сцены */
 	private static net.minecraft.world.entity.npc.villager.AbstractVillager trader(ServerLevel level, JsonArray x) { var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
 		return level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.AbstractVillager.class, new AABB(c, c).inflate(16), e -> folk.contains(e)).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
-	private static void cmd(MinecraftServer server, String c) { server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), c); }
+	private static void cmd(MinecraftServer server, String c) { var q = server.createCommandSourceStack().withSuppressedOutput(); server.getCommands().performPrefixedCommand(here == null ? q : q.withLevel(here), c); }
+	/** где идёт сцена */ private static ServerLevel here;
 	private static JsonArray cell(BlockPos p, String s) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); return c; }
 	/** содержимое контейнера в клетке: «слот:предмет:число» через «;», только непустые слоты; не контейнер — "" */
 	private static String items(ServerLevel level, BlockPos p) {
