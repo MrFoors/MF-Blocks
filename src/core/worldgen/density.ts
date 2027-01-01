@@ -4,7 +4,9 @@
 import { dotFast } from './rust.ts';
 import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
+import { GameRandom } from '../random.ts';
 import { md5 } from './md5.ts';
+import { hash, oldPlaces, OldRandom } from './random.ts';
 import { addFast, alloc, flags, ours, release, start, W } from './fast.ts';
 
 const f = Math.fround, WRAP = 33554432, HALF = 16777216;
@@ -90,11 +92,17 @@ let ONE: Float32Array = new Float32Array(1); const DOT = volume(1, 1, 1, 0, 0, 0
 /** шум в одной точке со своим сдвигом (Noise.get) */
 export function at(l: Layer[], x: number, y: number, z: number) { const v = dotFast(l, x, y, z); if (v === v) return v; ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
 
+/** на сколько умножить октавы, чтобы разброс вышел заданным */ function strength(amps: number[]) { let total = 0, spread = 0; for (const v of amps) { total += Math.abs(v); const d = .2702247831245211 * Math.abs(v); spread += d * d; } return spread ? total * .3333333333333333 / (Math.sqrt(spread) * Math.sqrt(2)) : 0; }
+/** тепло и влажность Незера (createForLegacyNetherBiome): октавы берут случайное подряд, начиная с нулевой, а ненужные пропускают его; сначала весь первый набор, потом второй */
+function netherNoise(p: { base_octave: number, octave_count: number, base_amplitude: number }, r: GameRandom): Layer[] {
+  const n = p.octave_count, top = 2 ** (n - 1) / (2 ** n - 1), k = f(strength(Array.from({ length: n }, (_, i) => p.base_amplitude * top / 2 ** i)) * p.base_amplitude);
+  return [1, 1.0181268882175227].flatMap(q => { const l: Layer[] = []; perlin(r); for (let i = -p.base_octave - 1; i >= 0; i--) { if (i >= n) { for (let j = 0; j < 262; j++) r.bool(); continue; } l[i] = { ...perlin(r), amp: f(f(top / 2 ** i) * k), fudge: 1, smear: false, freq: 2 ** (p.base_octave + i) * q }; } return l; });
+}
 /** NormalNoise: два набора октав, у второго частота чуть больше. Множитель — чтобы разброс вышел заданным */
 export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom, old?: (octave: string) => [any, any]): Layer[] { // old — случайное октав прежнего вида (LegacyRandomSource): цветы
   const n = p.octave_count ?? 1, m = (i: number) => p.amplitude_modifiers?.length ? p.amplitude_modifiers[i] : 1; let amp = p.base_amplitude ?? 1, freq = 2 ** p.base_octave; if (p.normalize !== false) amp *= 2 ** (n - 1) / (2 ** n - 1);
   const oct: [number, number, number][] = []; for (let i = 0; i < n; i++, freq *= 2, amp *= .5) if (m(i)) oct.push([p.base_octave + i, freq, amp * m(i)]);
-  let total = 0, spread = 0; for (const [, , v] of oct) { total += Math.abs(v); const d = .2702247831245211 * Math.abs(v); spread += d * d; } const k = spread ? total * .3333333333333333 / (Math.sqrt(spread) * Math.sqrt(2)) : 0;
+  const k = strength(oct.map(o => o[2]));
   const a = old ? null! : r.positional(), b = old ? null! : r.positional(), out: Layer[] = [];
   for (const [i, q, v] of oct) { const h = md5('octave_' + i), [A, B] = old ? old('octave_' + i) : [a.named(...h), b.named(...h)], o = { amp: f(k * v), fudge: 1, smear: false }; out.push({ ...perlin(A), ...o, freq: q }, { ...perlin(B), ...o, freq: q * 1.0181268882175227 }); }
   return out;
@@ -125,9 +133,9 @@ const BINARY: Record<string, (p: Float32Array, q: Float32Array, o: Float32Array)
 export type Files = (path: string) => Promise<Json>;
 /** формула одного мира. files — «density_function/overworld/depth.json», «noise/offset.json» */
 export class Density {
-  readonly random: ReturnType<XoroRandom['positional']>; readonly arena = new Arena();
+  readonly random: ReturnType<XoroRandom['positional']> | ReturnType<typeof oldPlaces>; private seed: bigint; /** случайное старого вида (legacy_random_source) — Незер */ private old: boolean; readonly arena = new Arena();
   private json: Map<string, Json>; private nodes = new Map<string, Node>(); private noises = new Map<string, Layer[]>();
-  private constructor(seed: bigint, json: Map<string, Json>) { start(); if (!ours(ONE)) ONE = alloc(1); this.random = new XoroRandom(seed).positional(); this.json = json; }
+  private constructor(seed: bigint, json: Map<string, Json>, old: boolean) { start(); if (!ours(ONE)) ONE = alloc(1); this.seed = seed; this.old = old; this.random = (old ? new OldRandom(seed) : new XoroRandom(seed)).positional(); this.json = json; }
   /** прочитать файлы частей roots («overworld/final_density» или сам узел) и всего, на что они ссылаются */
   static async files(roots: Json[], files: Files, noises: string[] = []): Promise<Map<string, Json>> {
     const out = new Map<string, Json>(), wait: Promise<void>[] = [];
@@ -136,10 +144,14 @@ export class Density {
     roots.forEach(walk); for (const n of noises) read('noise/' + bare(n)); while (wait.length) await wait.pop(); return out;
   }
   /** noises — шумы сами по себе (point) */
-  static async load(seed: bigint, roots: Json[], files: Files, noises: string[] = []) { return new Density(seed, await Density.files(roots, files, noises)); }
+  static async load(seed: bigint, roots: Json[], files: Files, noises: string[] = [], old = false) { return new Density(seed, await Density.files(roots, files, noises), old); }
   /** зерно именованного случайного (RandomState.getOrCreateRandomFactory и createRandom) */
-  named(name: string) { return this.random.named(...md5('minecraft:' + bare(name))); }
-  noise(name: string) { let n = this.noises.get(name = bare(name)); if (!n) this.noises.set(name, n = normalNoise(this.json.get('noise/' + name), this.named(name))); return n; }
+  named(name: string) { const s = 'minecraft:' + bare(name), r = this.random; return 'old' in r ? r.named(s) : r.named(...md5(s)); }
+  noise(name: string) { let n = this.noises.get(name = bare(name)); if (!n) this.noises.set(name, n = this.make1(name)); return n; }
+  private make1(name: string) {
+    const p = this.json.get('noise/' + name), r = this.named(name); if (!(r instanceof OldRandom)) return normalNoise(p, r); const own = ['nether/temperature', 'nether/vegetation'].indexOf(name); if (own >= 0) return netherNoise(p, new GameRandom(this.seed + BigInt(own)));
+    const a = r.long(), b = r.long(); return normalNoise(p, null!, o => [new GameRandom(hash(o) ^ a), new GameRandom(hash(o) ^ b)]);
+  }
 
   /** шум по имени в одной точке */ point(name: string, x: number, y: number, z: number) { return at(this.noise(name), x, y, z); }
 
@@ -174,7 +186,7 @@ export class Density {
         const a = this.node(X ?? 0), b = this.node(Z ?? 0); return new Node((v, m, out) => { const p = get(a, v, m), q = get(b, v, m); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++, i++) out[i] = at(l, (v.x + x * v.sx) * xz + p[i], (v.y + y * v.sy) * yy, (v.z + z * v.sz) * xz + q[i]); }, yy !== 0 || a.tall || b.tall); }
       case 'shift_a': { const l = this.noise(j.noise); return new Node((v, _m, out) => { out.fill(0); for (const o of l) add(o, out, v, .25, 0); for (let i = 0; i < out.length; i++) out[i] = f(out[i] * 4); }, false); }
       case 'shift_b': { const l = this.noise(j.noise).map(o => ({ ...o, amp: f(4 * o.amp) })); return new Node((v, m, out) => { const t = m.take(v.nz * v.nx); t.fill(0); const q = volume(v.nz, v.nx, 1, v.z, v.x, 0, v.sz, v.sx, 1); for (const o of l) add(o, t, q, .25, .25); for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) out.fill(t[x + z * v.nx], (x + z * v.nx) * v.ny, (x + z * v.nx + 1) * v.ny); }, false); }
-      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75)); let needLo: Uint8Array = new Uint8Array(0), needHi = needLo;
+      case 'old_blended_noise': { const r = this.old ? new GameRandom(this.seed) : this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75)); let needLo: Uint8Array = new Uint8Array(0), needHi = needLo;
         return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); if (needLo.length < n) { needLo = flags(n); needHi = flags(n); } let low = false, high = false;
           if (ours(k) && needLo.buffer === k.buffer && needHi.buffer === k.buffer) { const u = W.share(k.byteOffset, needLo.byteOffset, needHi.byteOffset, n); low = !!(u & 1); high = !!(u & 2); }
           else for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (needLo[i] = +(k[i] < 1)) low = true; if (needHi[i] = +(k[i] > 0)) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy, needLo); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy, needHi); } mix(k, a, b, out); }, true); }

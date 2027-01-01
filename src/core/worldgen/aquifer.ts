@@ -1,6 +1,6 @@
 // Вода и лава под землёй (Aquifer): мир поделён на ячейки 16×12×16, у каждой случайный центр и свой уровень жидкости — море, свой водоём, лава или сухо.
 // Клетку решают три ближайших центра: на границе разных уровней встаёт каменная перегородка. Решение — и для пустот формулы, и для туннелей (плотность 0)
-import { Spot } from './random.ts';
+import { cells, type Cells } from './random.ts';
 import { volume, type Density } from './density.ts';
 import { lay, own, owner, R, type Asked } from './rust.ts';
 
@@ -17,8 +17,8 @@ const AROUND = [[0, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], 
 export type AquiferRules = { barrier: any, exclusion: any, fluid_level_floodedness: any, fluid_level_spread: any, lava: any, surface_level: any };
 /** общее для всех чанков мира: примерная высота земли считается плитками 16×16 и помнится */
 export class AquiferWorld {
-  readonly d: Density; readonly rules: AquiferRules; readonly random: Spot; readonly sea: number; private tiles = new Map<number, Int16Array>(); private last = NaN; private tile: Int16Array | undefined; private flood: Fluid; private lava: Fluid = { level: DEEP_LAVA, type: LAVA };
-  constructor(d: Density, rules: AquiferRules, sea: number) { this.d = d; this.rules = rules; this.sea = sea; this.random = new Spot(d.named('aquifer').positional()); this.flood = { level: sea, type: WATER }; }
+  readonly d: Density; readonly rules: AquiferRules; readonly random: Cells; readonly sea: number; private tiles = new Map<number, Int16Array>(); private last = NaN; private tile: Int16Array | undefined; private flood: Fluid; private lava: Fluid = { level: DEEP_LAVA, type: LAVA };
+  constructor(d: Density, rules: AquiferRules, sea: number) { this.d = d; this.rules = rules; this.sea = sea; this.random = cells(d.named('aquifer').positional()); this.flood = { level: sea, type: WATER }; }
   surface(x: number, z: number) {
     const cx = x >> 4, cz = z >> 4, k = cx * 4194304 + cz; let t = k === this.last ? this.tile : this.tiles.get(k);
     if (!t) { if (this.tiles.size > 4096) this.tiles.clear(); this.tiles.set(k, t = Int16Array.from(this.d.sample(this.rules.surface_level, volume(4, 1, 4, cx * 16, 0, cz * 16, 4, 1, 4)), Math.floor)); } this.last = k; this.tile = t;
@@ -30,6 +30,8 @@ export class AquiferWorld {
   global(y: number): Fluid { return y < DEEP_LAVA ? this.lava : this.flood; }
 }
 
+/** без водоёмов (Aquifer.createDisabled): ниже моря — жидкость мира, выше — пусто, и ничего не течёт */
+export const still = (sea: number, fluid: number) => ({ flows: false, cell: (_x: number, y: number, _z: number, density: number) => density > 0 ? STONE : y < sea ? fluid : AIR });
 /** расчёт для одного чанка */
 export class Aquifer implements Asked {
   /** после cell(): жидкость здесь должна потечь, когда чанк готов */ flows = false;
