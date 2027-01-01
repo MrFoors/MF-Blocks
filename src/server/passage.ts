@@ -16,7 +16,7 @@ type Env = {
   /** есть ли портал рядом с at: ответ — answer() */ ask: (at: Pos, r: number) => void, /** игрок верхом вошёл в портал */ carry: (g: Guest) => void };
 /** getDimensionChangingDelay */ const DELAY = (e: Traveller) => e.rider || e.kind === 'minecart' || /_(boat|raft)$/.test(e.type ?? '') ? 10 : e.kind === 'arrow' || e.kind === 'bottle' ? 2 : 300;
 /** canUsePortal. ponytail: жемчуг остаётся — в игре он забрал бы в другой мир и хозяина */
-const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === undefined && (e.kind !== 'mob' || e.hp! > 0 && !e.bed && !e.heart) && !/^(wither|ender_dragon)$/.test(e.type ?? '') && e.what !== 'ender_pearl';
+const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === undefined && (e.kind !== 'mob' || e.hp! > 0 && !e.bed && !e.heart) && !/^(wither|ender_dragon)$/.test(e.type ?? '') && !/^(ender_pearl|area_effect_cloud|evoker_fangs)$/.test(e.what ?? '');
 
 export class Passage {
   /** пришли сюда и ждут места; ушли отсюда и ждут, пока откроют тот мир */ guests: Guest[] = []; gone: Guest[] = []; /** номер последнего, кого взяли из записи */ seen = 0;
@@ -32,13 +32,13 @@ export class Passage {
   after(e: Traveller, from: number[]) {
     if (!this.on) return; const pal = this.env.pal(); for (; this.known < pal.length; this.known++) if (pal[this.known]?.startsWith('minecraft:nether_portal')) this.ids.add(this.known);
     if (!this.ids.size || !may(e)) return; const at = this.touched(e, from); if (!at) return;
-    if (e.wait) { e.wait = DELAY(e); return; } if (e.kind === 'falling' || e.kind === 'arrow') this.leave(e, at); else e.door = at; // эти двое зовут handlePortal после движения, остальные — в начале следующего тика
+    if (e.wait) { e.wait = DELAY(e); return; } if (e.kind === 'falling' || e.kind === 'arrow' || e.kind === 'bottle' && e.what !== 'firework_rocket') this.leave(e, at); else e.door = at; // эти зовут handlePortal после движения, остальные — в начале следующего тика
   }
   private touched(e: Traveller, from: number[]): Pos | null {
     const b = box(e), d = [from[0] - e.x, from[1] - e.y, from[2] - e.z]; if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) > 16) d.fill(0); // перенёсся, а не прошёл
     const lo = [0, 1, 2].map(i => Math.floor(b[i] + Math.min(0, d[i]))), hi = [3, 4, 5].map((i, j) => Math.floor(b[i] + Math.max(0, d[j])));
     for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) { const n = this.env.id(x, y, z); if (!this.ids.has(n)) continue;
-      const c = this.env.pal()[n]!.includes('axis=z') ? [x + .375, y, z, x + .625, y + 1, z + 1] : [x, y, z + .375, x + 1, y + 1, z + .625]; if (sweptHits(e, [e.x + d[0], e.y + d[1], e.z + d[2]], [e.x, e.y, e.z], c)) return [x, y, z]; }
+      if (sweptHits(e, [e.x + d[0], e.y + d[1], e.z + d[2]], [e.x, e.y, e.z], [x, y, z, x + 1, y + 1, z + 1])) return [x, y, z]; } // вся клетка, а не тонкое полотно: своей формы для вошедших у портала нет (сцена nether-go)
     return null;
   }
   private leave(e: Traveller, at: Pos) {

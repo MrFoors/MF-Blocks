@@ -24,10 +24,10 @@ import type { Guest } from '../server/passage.ts';
 /** сколько тиков в портале; пауза после перехода, пока не вышел; сила картинки; клетка, где вошёл */ let time = 0, rest = 10, haze = 0, cell: [number, number, number] = [0, 0, 0];
 const veil = document.createElement('div'); veil.id = 'gateOv'; veil.hidden = true; $('walkUI').prepend(veil);
 
-/** клетка портала, которой касается игрок (полотно — 4 пикселя по середине клетки) */
+/** клетка портала, которой касается игрок: вся клетка, а не тонкое полотно — как у всех сущностей (сцена nether-go) */
 function touched(w: Walker): [number, number, number] | null {
   const X = w.x + .5, Y = w.y + .5, Z = w.z + .5; for (let y = Math.floor(Y); y <= Math.floor(Y + w.height()); y++) for (let x = Math.floor(X - .3); x <= Math.floor(X + .3); x++) for (let z = Math.floor(Z - .3); z <= Math.floor(Z + .3); z++) {
-    const s = world.at(x, y, z); if (s?.startsWith('minecraft:nether_portal') && Math.abs(s.includes('axis=z') ? X - x - .5 : Z - z - .5) < .425) return [x, y, z]; } return null;
+    if (world.at(x, y, z)?.startsWith('minecraft:nether_portal')) return [x, y, z]; } return null;
 }
 /** тик игрока: true — пора идти */
 export function gateTick(w: Walker) {

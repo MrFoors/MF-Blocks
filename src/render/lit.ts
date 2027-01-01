@@ -13,7 +13,7 @@ export const lit = {
   none,
   /** картинка света, единица на её размер в клетках (в каждой точке делить незачем), середина окна и сколько от неё верно */
   litT: { value: none as THREE.Data3DTexture }, litInv: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
-  /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
+  /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 }, /** 1 — Незер: верх и низ грани светлы одинаково (CardinalLighting.NETHER) */ litHell: { value: 0 },
   /** за окном: столбцы мира 512×512 (дальность больше 12 чанков — 1024×1024) по кругу — где кончается открытое небо, какой свет под навесом и до какой глубины, сколько воды над дном (litCols.ts); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** как из места на экране получить луч взгляда: x · [0] + y · [1] + [2] (eyes) */ litRay: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
@@ -46,13 +46,13 @@ function eyes(c: THREE.Camera, v: THREE.Vector4) {
 }
 const V = new THREE.Vector3(), LV = new THREE.Vector3(), LT = new THREE.Vector3(), TINT = [.6, .6, 1, .5, .8, .8].map(v => v ** 2.2), HELL = [.6, .6, .9, .9, .8, .8].map(v => v ** 2.2), SUNNY = Array.from({ length: 6 }, () => [0, 0, 0]);
 /** ГОТОВЫЙ ЦВЕТ СВЕТА. Точка земли раньше сама складывала солнце с небом, красила их светом клетки, переводила в линейный цвет и обратно в цвет экрана — 242 действия, и на Redmi этот расчёт держал весь кадр (свет клеток 6 мс из 27, отчёт 2026-12-30, 22:29).
- *  Но всё это зависит лишь от стороны блока и двух чисел света, поэтому считается здесь, один раз на перемену, и лежит таблицей. А корень из произведения — произведение корней: цвет экрана = (картинка + 0,055) · (тон · свет) в степени 1/2,4 − 0,055 — это и есть sRGB, только без перевода туда и обратно.
+ *  Но всё это зависит лишь от стороны блока и двух чисел света, поэтому считается здесь, один раз на перемену, и лежит таблицей. Игра умножает картинку на свет прямо в цвете экрана, без перевода в линейный, — и здесь так же: цвет экрана = картинка · тон · свет. До 2027-01-01 считали через линейный, и тёмное уходило в чёрное: незерак без света был (23, 2, 1) вместо (29, 9, 8) — заметил пользователь.
  *  Плитки 6 и 7 — верх и низ с изнанки (вода, лёд): солнце с той стороны, откуда смотрят, оттенок — самой грани */
 const TILE = 128, tile = new Uint8Array(TILE * 16 * 4), tiles = lit.litTile.value = new THREE.DataTexture(tile, TILE, 16); tiles.minFilter = tiles.magFilter = THREE.LinearFilter; let laid = '';
-const AO = [.2531, .7748, -.0279]; // (0,2 + 0,8·x) в свете игры, той же степени: от точного отличается меньше чем на 0,001 при x > 0,25
+const AO = [.2, .8, 0], G = 2.2; // углы — как в игре; G — степень, в которой сложены солнце и тон грани
 function lay() {
-  const on = lit.litOn.value, ao = lit.litSoft.value, side = DIM === 'the_nether' ? HELL : TINT, key = was + '|' + side[2] + '|' + on + '|' + ao + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
-  for (let q = 0; q < 8; q++) { const sun = SUNNY[q === 6 ? 3 : q === 7 ? 2 : q], w = side[q === 6 ? 2 : q === 7 ? 3 : q]; for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) { const c = map[i * 4 + k] / 255, day = map[i * 4 + 3] / 255, lum = sun[k] + ((w + (sun[k] - w) * day) * c * c * (.8 + .2 * c) - sun[k]) * on; top = Math.max(top, L[((i >> 4) * TILE + q * 16 + (i & 15)) * 3 + k] = lum ** (1 / 2.4)); } }
+  lit.litHell.value = DIM === 'the_nether' ? 1 : 0; const on = lit.litOn.value, ao = lit.litSoft.value, side = DIM === 'the_nether' ? HELL : TINT, key = was + '|' + side[2] + '|' + on + '|' + ao + '|' + SUNNY.map(v => v.map(x => Math.round(x * 500))).join(); if (key === laid) return; laid = key; let top = 1; const L = new Float32Array(TILE * 16 * 3);
+  for (let q = 0; q < 8; q++) { const sun = SUNNY[q === 6 ? 3 : q === 7 ? 2 : q], w = side[q === 6 ? 2 : q === 7 ? 3 : q]; for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) { const c = map[i * 4 + k] / 255, day = map[i * 4 + 3] / 255, lum = sun[k] + ((w + (sun[k] - w) * day) * c ** G - sun[k]) * on; top = Math.max(top, L[((i >> 4) * TILE + q * 16 + (i & 15)) * 3 + k] = lum ** (1 / G)); } }
   for (let i = 0; i < TILE * 16; i++) { for (let k = 0; k < 3; k++) tile[i * 4 + k] = Math.round(L[i * 3 + k] / top * 255); tile[i * 4 + 3] = 255; } tiles.needsUpdate = true;
   lit.litAo.value.set((1 - on * ao + on * ao * AO[0]) * top, on * ao * AO[1] * top, on * ao * AO[2] * top);
 }
@@ -88,14 +88,15 @@ const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, v
 /** вписать свет в шейдер. Своя onBeforeCompile у материала — вызвать в ней; corners — затенять углы (кубы) */
 export function litPatch(s: any, r: unknown, corners = false) {
   if (r !== main) return; const { none: _, ...u } = lit; Object.assign(s.uniforms, u);
-  s.vertexShader = 'varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN; uniform vec4 litAt;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  s.vertexShader = 'varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN; uniform vec4 litAt; uniform float litHell;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 { vec4 lp = vec4(transformed, 1.); vec3 ln = objectNormal;
 #ifdef USE_INSTANCING
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
-  ln = normalize(mat3(modelMatrix) * ln); vLitH = litAt.w; vLitN = ln * (1. - litAt.w); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
-  s.fragmentShader = 'varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN;\n' + UNI + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {${LIGHT(corners)}
-  vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
+  ln = normalize(mat3(modelMatrix) * ln); vLitH = litAt.w; vLitN = ln * (1. - litAt.w); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * mix((3. + ln.y) * .25, .9, litHell) + n2.z * .8, 2.2)); }`);
+  s.fragmentShader = 'varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN; uniform float litHell;\n' + UNI + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {${LIGHT(corners)}
+  vec3 le = totalEmissiveRadiance; mediump vec3 seen = toCurve(mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a)) * lc.rgb${corners ? ' * mix(1., .2 + .8 * lt.a, litSoft)' : ''}; // свет — умножением в цвете экрана, как в игре и у земли (lay)
+  outgoingLight = mix(outgoingLight, mix(pow((seen + .055) / 1.055, vec3(2.4)), seen / 12.92, vec3(lessThan(seen, vec3(.04045)))) + le, litOn); }
 #include <opaque_fragment>`).replace('#include <fog_fragment>', `
 #ifdef USE_FOG
 ${HAZE()}
@@ -115,7 +116,7 @@ export function litCheap(s: any, r: unknown, soft: boolean, corners: boolean, fl
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
   ${weed ? 'uint tag = uint(vc.w) >> 4 << 13;' : `ln = normalize(mat3(modelMatrix) * ln); vec3 la = abs(ln); uvec3 b = uvec3(ln * 15. + 15.5); uint tag = (la.x > .999 ? ln.x > 0. ? 0u : 1u : la.y > .999 ? ln.y > 0. ? 2u : 3u : la.z > .999 ? ln.z > 0. ? 4u : 5u : 6u | b.x << 3 | b.y << 8 | b.z << 13) << 13;`} vTag = uint(vLayer + .5) | tag; // сторона блока 0…5; косая грань — 6 и её нормаль, по 5 бит на ось
-  ${soft ? '' : `vColor = (vc.rgb / 255. + .055) / 1.055${both ? ' - 1.' : ''};`} }`; // тон — уже в той же степени, что и свет (lay)
+  ${soft ? '' : `vColor = vc.rgb / 255.${both ? ' - 1.' : ''};`} }`; // тон — в цвете экрана, как и свет (lay)
   /** ТОЧКА САМА УЗНАЁТ, ГДЕ ОНА: место на экране даёт луч взгляда, глубина (gl_FragCoord.w) — сколько по нему пройти. Каждое число, которое вершины передают точкам, на Mali дорого, хотя сам расчёт дёшев (Redmi, отчёты 2026-12-30, 17:27 и 19:16) */
   const POS = `highp vec3 vDir = (litRay[0] * gl_FragCoord.x + litRay[1] * gl_FragCoord.y + litRay[2]) / gl_FragCoord.w; float vLayer = float(vTag & 8191u);${weed ? ` float vThin = max(thinAll, clamp((${NEAR}. + ${FAR - NEAR}. * float((vTag >> 13) + 1u) / 16. - length(vDir)) / ${FADE}., 0., 1.));` : ''}\n`;
   // Точка экрана: картинка, свет, дымка. mediump — числа вдвое короче: видеокарта телефона считает их парами. Картинка — как есть, в цвете экрана (texarr.ts, RAW)
@@ -135,7 +136,7 @@ void main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
 ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam = ambientLightColor; ${flip ? 'if (dot(en, mvPosition.xyz) > 0.) en = -en;' : ''}${LAM}
   vLam = lam * RECIPROCAL_PI; if (litOn > 0.) {${LIGHT(corners, src)}
   vLam = mix(vLam, mix(vec3(vLit.w), vLam, lc.a) * lk, litOn); }
-  vLam = pow(vLam * vColor, vec3(1. / 2.4)); }`}${W0}
+  vLam = pow(vLam * vColor, vec3(1. / 2.2)); }`}${W0}
 #endif`);
   else s.vertexShader = s.vertexShader.replace('void main()', `#ifndef USE_SHADOWMAP\n${V}#endif\nvoid main()`).replace('#include <fog_vertex>', `#include <fog_vertex>
 #ifndef USE_SHADOWMAP${W0}
@@ -161,10 +162,10 @@ ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam =
   mediump vec3 glow; if (side < 6u) glow = texture(litTile, vec2(lv.x * .1171875 + tileAt, lv.y * .9375 + .03125)).rgb * (litAo.x + ${corners ? 'shade * (litAo.y + shade * litAo.z)' : 'litAo.y + litAo.z'});
   else { highp vec3 lam = ambientLightColor, en = mat3(viewMatrix) * vLitN; ${flip ? 'if (dot(vLitN, vDir) > 0.) en = -en;' : ''}${LAM}
     lam *= RECIPROCAL_PI; mediump vec3 n2 = vLitN * vLitN; mediump vec4 lc = texture(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * mix(1., .2 + .8 * shade, litSoft)' : ''}; lk *= lk * (.8 + .2 * lk);
-    glow = pow(mix(lam, mix(vec3(pow(n2.x * .6 + n2.y * (3. + vLitN.y) * .25 + n2.z * .8, 2.2)), lam, lc.a) * lk, litOn), vec3(1. / 2.4)); }
+    glow = pow(mix(lam, mix(vec3(pow(n2.x * .6 + n2.y * mix((3. + vLitN.y) * .25, .9, litHell) + n2.z * .8, 2.2)), lam, lc.a) * lk, litOn), vec3(1. / 2.2)); }
   glow *= ${both ? '1. + diffuseColor.a * vColor' : 'vColor'};`;
   const pic = dry && has('o') ? 'vec3(1.)' : dry && has('p') ? 'diffuseColor.rgb' : '';
-  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + 'uniform highp vec3 litRay[3], litRel; uniform highp vec4 litSide[6]; uniform mediump vec3 litAo; uniform sampler2D litTile; uniform float thinAll;\n' + (dry && has('o') ? head.replace(/mediump vec4 tc = [^;]*;/, 'mediump vec4 tc = vec4(1.);') : head) + (pic ? `gl_FragColor = vec4(${pic}, 1.);` : BODY + `\n  gl_FragColor = vec4(mix((diffuseColor.rgb + .055) * glow - .055, vHaze.rgb, vHaze.a), ${clear ? 'diffuseColor.a' : '1.'});`) + '\n}\n#else\n' + old + '\n#endif';
+  s.fragmentShader = s.fragmentShader.slice(0, at).replace('#include <color_pars_fragment>', 'varying mediump vec3 vColor;') + '#ifndef USE_SHADOWMAP\n' + V + 'uniform highp vec3 litRay[3], litRel; uniform highp vec4 litSide[6]; uniform mediump vec3 litAo; uniform sampler2D litTile; uniform float thinAll;\n' + (dry && has('o') ? head.replace(/mediump vec4 tc = [^;]*;/, 'mediump vec4 tc = vec4(1.);') : head) + (pic ? `gl_FragColor = vec4(${pic}, 1.);` : BODY + `\n  gl_FragColor = vec4(mix(diffuseColor.rgb * glow, vHaze.rgb, vHaze.a), ${clear ? 'diffuseColor.a' : '1.'});`) + '\n}\n#else\n' + old + '\n#endif';
   for (const k of ['vertexShader', 'fragmentShader']) s[k] = s[k].replace('varying vec3 vLitN;', 'flat varying mediump vec3 vLitN;');
 }
 /** Картинки блоков лежат в цвете экрана, без пометки sRGB: земле перевод не нужен (lay), остальным — вот он, точный */
