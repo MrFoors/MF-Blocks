@@ -9,6 +9,7 @@ import { took } from './prof.ts';
 import { st } from '../client/state.ts';
 import { appear, look } from './lit.ts';
 import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist, bench } from './scene.ts';
+import { leafLook } from './gfx.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
 import { ui } from '../editor/tools.ts';
@@ -146,7 +147,7 @@ const cellsOf = (c: { layers: Map<number, Uint16Array> }): ReadonlySet<number> =
 /** отдать клетки куска потоку; deep — у каких только узнать, сквозь что в них видно */
 function give(k: number, need: number[], deep: Set<number> | null) {
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), deep);
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: leafLook(), blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), deep);
 }
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
@@ -345,7 +346,7 @@ const ctm: Env['ctm'] = ({ emit, idAt, cid, off }) => { const { T, O } = tab;
   return { ctm: emitCtm, ov: emitOv };
 };
 /** то, что сборщику клеток (mesh.ts) нужно со страницы */
-const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
+const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: leafLook(), rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
   lushOf: t => { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; return m && lushMat(m); }, fall: id => !!Fall[id],
   moving: () => bare.size > 0, bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
 /** КУСОК ПО ЧАСТЯМ: склеить и отправить видеокарте все сетки куска разом — до 27 мс на компьютере (2026-12-27). Кладём по сетке, пока в кадре есть время; прежняя картинка стоит, новая покажется целиком. Клетки за это время изменились — начинаем заново */

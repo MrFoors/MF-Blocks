@@ -242,7 +242,7 @@ export type Event =
   | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
   /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate, /** на ком приехал */ steed?: number }
   /** есть ли рядом с этой точкой портал в записях */ | { t: 'askGate', at: [number, number, number], r: number }
-  /** вошёл в портал верхом */ | { t: 'carried', to: Dim, at: [number, number, number], axis: 'x' | 'z', rel: [number, number, number] }
+  /** вошёл в портал верхом или бросил туда жемчуг */ | { t: 'carried', pearl?: boolean, to: Dim, at: [number, number, number], axis: 'x' | 'z', rel: [number, number, number] }
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */

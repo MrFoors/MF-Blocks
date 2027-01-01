@@ -1,8 +1,7 @@
 // Карта (MapItem, MapItemSavedData): картинка 128×128, метки, увеличение и запирание. Без браузера. Кто хранит и рисует — client/charts.ts, render/item/chart.ts
-// ponytail: у Незера своего вида карты (шум вместо земли) нет — нет самого Незера
 import { info, sturdy } from './game.ts';
 
-export type Flag = { /** «x,y,z» */ k: string, color: string, name?: string };
+export type Flag = { /** «x,y,z» */ k: string, color: string, name?: string, /** поворот, если поставлен в Незере */ rot?: number };
 /** x, z — середина; k — масштаб 0…4 (точка — 2^k блоков); lock — заперта; far — видно метку игрока с любого расстояния (карты сокровищ); world — в каком мире начата */
 export type Chart = { x: number, z: number, k: number, lock?: boolean, far?: boolean, world?: string, c: Uint8Array, flags: Flag[], /** цели с карты сокровищ (map_decorations) */ aims?: Record<string, { type: string, x: number, z: number, rotation: number }> };
 /** метка: вид, место −128…127 (полточки), поворот 0…15, имя флага */
@@ -13,7 +12,7 @@ const INK = [0, 0x7fb238, 0xf7e9a3, 0xc7c7c7, 0xff0000, 0xa0a0ff, 0xa7a7a7, 0x00
   0x664c33, 0x667f33, 0x993333, 0x191919, 0xfaee4d, 0x5cdbd5, 0x4a80ff, 0x00d93a, 0x815631, 0x700200, 0xd1b1a1, 0x9f5224, 0x95576c, 0x706c8a, 0xba8524, 0x677535, 0xa04d4e, 0x392923, 0x876b62, 0x575c5c, 0x7a4958, 0x4c3e5c, 0x4c3223, 0x4c522a, 0x8e3c2e, 0x251610, 0xbd3031, 0x943f61, 0x5c191d, 0x167e86, 0x3a8e8c, 0x562c3e, 0x14b485, 0x646464, 0xd8af93, 0x7fa796];
 /** номер точки → цвет 0xAABBGGRR (как пиксель картинки в памяти); номер 0…3 — прозрачно */
 export const RGBA = Uint32Array.from({ length: 256 }, (_, i) => { const c = INK[i >> 2]; if (!c) return 0; const m = [180, 220, 255, 135][i & 3], f = (s: number) => Math.floor((c >> s & 255) * m / 255); return (255 << 24 | f(0) << 16 | f(8) << 8 | f(16)) >>> 0; });
-const STONE = 11, WATER = 12;
+const DIRT = 10, STONE = 11, WATER = 12;
 
 /** новая карта вокруг точки (createFresh): середина — по сетке, соседние карты стыкуются */
 export function fresh(x: number, z: number, k = 0, more: Partial<Chart> = {}): Chart {
@@ -23,7 +22,7 @@ export const scaled = (m: Chart) => fresh(m.x, m.z, Math.min(MAX, m.k + 1), { fa
 export const locked = (m: Chart): Chart => ({ ...m, lock: true, c: m.c.slice(), flags: [...m.flags] });
 
 /** земля для карты: верхний занятый слой столба (null — кусок не загружен), номер состояния и что оно на карте */
-export type Land = { min: number, top: (x: number, z: number) => number | null, id: (x: number, y: number, z: number) => number, ink: (id: number) => number };
+export type Land = { min: number, top: (x: number, z: number) => number | null, id: (x: number, y: number, z: number) => number, ink: (id: number) => number, /** мир с крышей (Незер): вместо земли — рябь, и видно вдвое ближе */ roof?: boolean };
 const WET = 64, HOT = 128, FLAT = 256;
 /** что состояние на карте: цвет | вода внутри | лава | верх целый (жидкость под ним не видна) */
 export function inkOf(s: string | undefined): number {
@@ -34,12 +33,13 @@ const tally = new Uint16Array(64), kinds: number[] = [];
 /** карта в руке, один тик (MapItem.update): px, pz — игрок, step — который это тик; обновляются столбцы с номером step по модулю 16 и следующие за изменившимися.
  *  Возвращает поменявшиеся точки (номера); seen — над какими клетками прошли (проверить флаги) */
 export function draw(m: Chart, w: Land, px: number, pz: number, step: number, seen?: (x: number, z: number) => void, /** не больше столбцов за раз */ cap = Infinity): number[] {
-  const out: number[] = [], s = 1 << m.k, cx = Math.trunc(m.x / s), cz = Math.trunc(m.z / s), ux = Math.trunc(Math.floor(px - m.x) / s) + 64, uz = Math.trunc(Math.floor(pz - m.z) / s) + 64, r = 128 / s; let go = false;
+  const out: number[] = [], s = 1 << m.k, cx = Math.trunc(m.x / s), cz = Math.trunc(m.z / s), ux = Math.trunc(Math.floor(px - m.x) / s) + 64, uz = Math.trunc(Math.floor(pz - m.z) / s) + 64, r = w.roof ? Math.trunc(64 / s) : 128 / s; let go = false;
   for (let ix = ux - r + 1; ix < ux + r; ix++) {
     if ((ix & 15) !== (step & 15) && !go) continue; go = false; if (ix < 0 || ix >= SIZE || cap-- <= 0) continue; let was = 0;
     for (let iz = Math.max(-1, uz - r - 1), to = Math.min(SIZE, uz + r); iz < to; iz++) {
       const d = (ix - ux) ** 2 + (iz - uz) ** 2, x0 = (cx + ix - 64) * s, z0 = (cz + iz - 64) * s; let deep = 0, high = 0, gone = false; kinds.length = 0;
-      for (let x = x0; x < x0 + s && !gone; x++) for (let z = z0; z < z0 + s; z++) {
+      if (w.roof) { if (w.top(x0, z0) === null) gone = true; else { let n = x0 + Math.imul(z0, 231871) | 0; n = Math.imul(Math.imul(n, n), 31287121) + Math.imul(n, 11) | 0; kinds.push(n >> 20 & 1 ? STONE : DIRT); tally[kinds[0]] = 1; high = 100; } }
+      else for (let x = x0; x < x0 + s && !gone; x++) for (let z = z0; z < z0 + s; z++) {
         const top = w.top(x, z); if (top === null) { gone = true; break; } let y = top, c = STONE; // пустой столб — бедрок
         if (y < w.min) y = w.min; else {
           let i = w.ink(w.id(x, y, z)); while (!(i & 63) && y > w.min) i = w.ink(w.id(x, --y, z)); c = i & 63;
@@ -67,10 +67,11 @@ function mark(m: Chart, type: string, x: number, z: number, yaw: number, name?: 
   return { type, x: byte(dx), y: byte(dz), rot: spin(yaw), ...(name ? { name } : {}) };
 }
 /** все метки карты: игрок (если она у него), цели с предмета (map_decorations), рамки с этой же картой, флаги */
-export function marks(m: Chart, who: { x: number, z: number, yaw: number } | null, aims: Chart['aims'] = {}, frames: { pos: number[], facing: string }[] = []): Mark[] {
+export function marks(m: Chart, who: { x: number, z: number, yaw: number } | null, aims: Chart['aims'] = {}, frames: { pos: number[], facing: string }[] = [], /** карта Незера — время мира: метки вертятся (calculateRotation) */ time?: number): Mark[] {
+  const i = Math.imul, t = Math.trunc((time ?? 0) / 10), turn = time === undefined ? null : i(i(t, t), 34187121) + i(t, 121) >> 15 & 15, still = m.flags.length;
   const l = [who && mark(m, 'player', who.x, who.z, who.yaw), ...Object.values(aims).map(a => mark(m, a.type.replace('minecraft:', ''), a.x, a.z, a.rotation)), ...frames.map(f => mark(m, 'frame', f.pos[0], f.pos[2], FACE[f.facing] ?? 0)),
     ...m.flags.map(f => { const [x, , z] = f.k.split(',').map(Number); return mark(m, f.color + '_banner', x + .5, z + .5, 180, f.name); })];
-  return l.filter(v => !!v);
+  l.forEach((v, n) => { const f = m.flags[n - l.length + still]; if (v) v.rot = (f ? f.rot : turn) ?? v.rot; }); return l.filter(v => !!v);
 }
 /** флаг в клетке: цвет и имя */
 export function flagAt(k: string, s: string | undefined, be: any): Flag | null {

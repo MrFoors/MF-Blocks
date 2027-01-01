@@ -84,9 +84,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
-  if (paste) { core.handle({ t: 'load', world: new World().dump() }); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
+  if (paste) { core.handle({ t: 'load', world: new World().dump(), dim: (sc as any).dim } as any); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
     for (const [k, v] of bes) cells.push(['b:' + k, JSON.stringify(v)]); core.handle({ t: 'edit', cells, quiet: true }); }
-  else core.handle({ t: 'load', world: w.dump(), bes } as any);
+  else core.handle({ t: 'load', world: w.dump(), bes, dim: (sc as any).dim } as any);
   (core as any).passage.on = true; // портал Незера уводит, как в одиночном мире
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
   { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)
@@ -287,7 +287,7 @@ function game(sc: Scene, r: Rec) {
 const turns = (l: number[]) => l.map(v => (Math.round(v * 1e3) / 1e3 || 0).toFixed(3)).join(' ');
 /** сущность для сравнения: место с точностью 1e-6 и что это */
 function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
-const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json' && !/^raid-/.test(f)).map(f => f.replace(/\.json$/, '')).sort();
+const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json' && f !== 'nether-map.json' && !/^raid-/.test(f)).map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
 /** запись игры случайна и меняется при каждой перезаписи в Actions (опыт, мох) — число расхождений не проверяем, только вставку */
 const NOISY = new Set(['moss-farm-4core-off', 'tnt-duper-user-floor']);

@@ -29,3 +29,10 @@ test('портал повёрнут — скорость и взгляд тож�
   const call = sent.find(m => m.t === 'carried'); assert.ok(call && call.to === 'overworld'); const { c: o, sent: s } = made('overworld', { sim: [], guests: c.passage.save().gone }, 'z'); const was = o.passage.guests[0].ents[0];
   o.handle({ t: 'arrive', at: call.at, axis: call.axis, gate: [0, 60, 0] }); const got = s.find(m => m.t === 'arrived'), e = o.sim.find((q: any) => q.type === 'horse'); assert.equal(got.steed, e.id); assert.ok(e.rider); assert.equal(e.rot, was.rot + 90); assert.equal(e.vx, -was.vz); assert.equal(e.vz, was.vx); assert.ok(Math.abs(e.x - .5) < 1 && e.y >= 60);
 });
+test('жемчуг улетел в портал: зовёт хозяина, долетает на той стороне и переносит его туда', () => {
+  const { c, sent } = made('overworld', undefined, 'x'); c.handle({ t: 'throw', what: 'ender_pearl', pos: [1, 60, 3], eye: 1.62, yaw: 180, pitch: 0, move: [0, 0, 0], onGround: true }); ticks(c, 6);
+  const call = sent.find(m => m.t === 'carried'); assert.ok(call?.pearl); assert.equal(call.to, 'the_nether'); assert.ok(!sent.some(m => m.t === 'teleport'));
+  const { c: n, sent: s } = made('the_nether', { sim: [], guests: JSON.parse(JSON.stringify(c.passage.save().gone)) }, 'x'); n.player = [.7, 60, .2, 1.3, 61.8, .8];
+  n.handle({ t: 'arrive', at: call.at, axis: call.axis, gate: [0, 60, 0] }); assert.equal(s.find(m => m.t === 'arrived').steed, undefined); ticks(n, 60);
+  const to = s.find(m => m.t === 'teleport'); assert.ok(to, 'долетел'); assert.ok(to.pos[2] < -2, 'дальше портала, летел в ту же сторону: ' + to.pos); assert.equal(to.dmg, 5); assert.equal(s.filter(m => m.t === 'carried').length, 0);
+});

@@ -26,6 +26,16 @@ test('карта в руке: точки и метки — тик в тик ка
   }
   assert.ok(points > 2000, 'точек ' + points);
 });
+test('карта в Незере: рябь вместо земли, вдвое ближе, метки вертятся', () => {
+  const sc = read('scenes/nether-map.json'), rec = read('../data/game/26.3/scenes/nether-map.json'), g: Land = { min: 0, top: () => 99, id: () => 1, ink: () => 1, roof: true }; let m: Chart = fresh(0, 0), step = 0, at: any[] = [], points = 0; const byT = new Map<number, any>(rec.chart.map((c: any[]) => [c[0], c])), spins: [number, number][] = [];
+  for (let t = 1; t <= sc.ticks; t++) {
+    for (const a of sc.actions) if (a[0] === t) { if (a[1] === 'chart') { at = a; if (a.length > 6) { m = fresh(Math.floor(a[2]), Math.floor(a[4]), a[6]); step = 0; } } else toggle(m, { k: a.slice(2, 5).join(), color: 'red' }); }
+    const c = byT.get(t); if (!c) continue; assert.deepEqual([m.x, m.z], [c[1], c[2]]); const q = 1 << m.k, [ax, , az, bx, , bz] = sc.area, got = draw(m, g, at[2], at[4], ++step).filter(i => { const x = m.x + ((i & 127) - 64) * q, z = m.z + ((i >> 7) - 64) * q; return x >= ax && x + q - 1 <= bx && z - q >= az && z + q - 1 <= bz; }).sort((p, q) => p - q).map(i => [i & 127, i >> 7, m.c[i]]), want: number[][] = []; for (let i = 0; i < c[3].length; i += 3) want.push(c[3].slice(i, i + 3));
+    points += want.length; { const i = want.findIndex((w, n) => String(w) !== String(got[n])); assert.ok(i < 0 && got.length === want.length, `тик ${t}: точек ${got.length} и ${want.length}, первая не та: ${got[i]} вместо ${want[i]}`); } const me = c[4]?.find((q: any[]) => /^player/.test(q[0])); if (me) { const mine = marks(m, { x: at[2], z: at[4], yaw: at[5] }, {}, [], 0)[0]; assert.deepEqual([mine.type, mine.x, mine.y], me.slice(0, 3)); spins.push([t, me[3]]); }
+  }
+  assert.ok(points > 2000); assert.ok(spins.length > 5);
+  assert.ok(new Set(spins.map(q => q[1])).size > 3, 'вертится'); for (const [t, r] of spins) assert.equal(marks(m, { x: m.x, z: m.z, yaw: 0 }, {}, [], rec.clock + t)[0].rot, r, 'поворот, тик ' + t);
+});
 test('карта: сетка, увеличение, запирание, край', () => {
   const m = fresh(63, -65); assert.deepEqual([m.x, m.z], [0, -128]); assert.deepEqual([scaled(m).x, scaled(m).z, scaled(m).k], [64, -192, 1]); let b = m; for (let i = 0; i < 6; i++) b = scaled(b); assert.equal(b.k, MAX);
   m.c[5] = 7; const l = locked(m); m.c[5] = 0; assert.ok(l.lock && l.c[5] === 7); assert.deepEqual(marks(m, { x: 100, z: -128, yaw: 0 }).map(q => q.type), ['player_off_map']); assert.deepEqual(marks(m, { x: 900, z: 0, yaw: 0 }), []); assert.equal(marks({ ...m, far: true }, { x: 900, z: 0, yaw: 0 })[0].type, 'player_off_limits');

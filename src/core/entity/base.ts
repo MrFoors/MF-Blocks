@@ -5,7 +5,7 @@
 import { fastStride } from './ai/pathFast.ts';
 import { CROWD, bodyFast } from './bodyFast.ts';
 import { info, sturdy } from '../world/game.ts';
-import { fluidOf, type Fl } from '../world/fluid.ts';
+import { fluidOf, lava, type Fl } from '../world/fluid.ts';
 import { BLOCK_PHYS, FLUID_BLOCKING, NO_BOUNCE } from '../world/gen/items.ts';
 import { mcos, msin } from '../mth.ts';
 
@@ -399,7 +399,7 @@ export function fluidPush(e: Ent, get: Get, push = true, near?: number[] | null)
     c.v = [c.v[0] + v[0], c.v[1] + v[1], c.v[2] + v[2]]; c.n++;
   }
   const hit = { water: Math.max(tr.get('water') ?? 0, tr.get('water_flowing') ?? 0), lava: Math.max(tr.get('lava') ?? 0, tr.get('lava_flowing') ?? 0), any };
-  for (const [t, scale] of [['water', .014], ['lava', .0023333333333333335]] as const) {
+  for (const [t, scale] of [['water', .014], ['lava', lava.push]] as const) {
     if (!(t === 'water' ? hit.water : hit.lava) || !push) continue;
     const c = cur[t]; if (!c.n || c.v[0] * c.v[0] + c.v[1] * c.v[1] + c.v[2] * c.v[2] < N1E5) continue;
     let im = norm(c.v).map(q => q * scale);

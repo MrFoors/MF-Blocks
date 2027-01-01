@@ -101,6 +101,7 @@ const OPP: Record<string, string> = { north: 'south', south: 'north', east: 'wes
 const V: Record<string, number[]> = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
 const NEIGHBOR = ['west', 'east', 'down', 'up', 'north', 'south'], SHAPE_ORDER = ['west', 'east', 'north', 'south', 'down', 'up']; // NeighborUpdater.UPDATE_ORDER, BlockBehaviour.UPDATE_SHAPE_ORDER
 export const DROP = { water: 1, lava: 2 }, SLOPE = { water: 4, lava: 2 }, DELAY = { water: 5, lava: 30 };
+/** как сильно лава несёт: в Незере втрое сильнее. Один открытый мир — одно число; ставят ядро и страница (client/state.ts) */ export const lava = { push: .0023333333333333335 };
 /** лава в Незере: течёт впятеро дальше и втрое быстрее (FAST_LAVA) */ const HOT = { drop: { water: 1, lava: 1 }, slope: { water: 4, lava: 4 }, delay: { water: 5, lava: 10 } }, COLD = { drop: DROP, slope: SLOPE, delay: DELAY };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 
@@ -127,7 +128,7 @@ export class Fluids {
   /** горит ли здесь: огонь только рядом с игроком (правило игры); null — везде */ fireNear: ((x: number, y: number, z: number) => boolean) | null = null;
   /** зажигаются ли рамки: в обычном мире и Незере (inPortalDimension) */ portals = true; private cell = (x: number, y: number, z: number) => this.get(x, y, z);
   /** губка высохла */ onDry?: (x: number, y: number, z: number) => void;
-  /** числа течения: в Незере свои */ private pace = COLD; set hell(on: boolean) { this.pace = on ? HOT : COLD; }
+  /** числа течения: в Незере свои */ private pace = COLD; set hell(on: boolean) { this.pace = on ? HOT : COLD; lava.push = on ? .007 : .0023333333333333335; }
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Map<string, number[]>(); // клетка → x, y, z: разбирать строку каждый тик дорого; клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */

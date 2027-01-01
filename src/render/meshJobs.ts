@@ -25,7 +25,7 @@ function matNo(m: any, s: Src, leaf = false) {
 function learn(s: Src) {
   if (s.leaves + (s.blend ?? 2) !== leavesNow) { if (T.length) forget(); leavesNow = s.leaves + (s.blend ?? 2); }
   for (let i = T.length; i < s.T.length; i++) { const t = s.T[i], q = (a: any) => ({ p: a.p, n: a.n, u: a.u, gx: a.gx, gy: a.gy, gz: a.gz, di: a.di, d: a.d, mat: a.mat && matNo(a.mat, s, !!s.Lv[i] && a.di >= 0), ...(a.ctm || a.ov) && { ctm: true } }); if (!t) { T.push(null); stamps.push(null); continue; }
-    const face = s.C[i] || s.Lq[i], plant = !face && !t.boxes?.length, crown = s.Lv[i] && s.leaves === 'own' && t.quads.find((a: any) => a.di >= 0 && a.mat?.map)?.mat;
+    const face = s.C[i] || s.Lq[i], plant = !face && !t.boxes?.length, crown = s.Lv[i] && s.leaves.startsWith('own') && t.quads.find((a: any) => a.di >= 0 && a.mat?.map)?.mat;
     T.push({ quads: face || s.Bk[i] ? t.quads.map(q) : [], boxes: t.boxes, overlay: t.overlay && matNo(t.overlay, s), lush: crown ? matNo(s.lush(crown), s) : 0 }); const st = plant && s.stamp(i); stamps.push(st ? { weed: st.weed, mats: st.mats.map(flat) } : null); }
 }
 const TABS = ['O', 'Hd', 'C', 'Lv', 'Oc', 'Ft', 'Fa', 'Lq', 'Sd', 'Ov', 'By', 'Bk', 'fall'] as const;

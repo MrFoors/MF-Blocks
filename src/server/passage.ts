@@ -5,8 +5,8 @@ import { box, dims, freePosition, sweptHits, type Ent, type Get } from '../core/
 import { gateAt, out, within, type Axis, type Gate } from '../core/world/portal.ts';
 import type { Dim } from '../core/worldgen/dims.ts';
 type Pos = [number, number, number];
-/** ушедшие: кто (первый — на ком сидят), куда; at — точка на той стороне, rel — место в портале; cell — портал, к которому решили выйти; with — вместе с игроком: под седлом или на плечах; n — номер, только растёт */
-export type Guest = { n: number, to: Dim, ents: Ent[], at: Pos, axis: Axis, rel: Pos, cell?: Pos, with?: 'ride' | 'birds' };
+/** ушедшие: кто (первый — на ком сидят), куда; at — точка на той стороне, rel — место в портале; cell — портал, к которому решили выйти; with — вместе с игроком: под седлом, на плечах или его жемчуг; n — номер, только растёт */
+export type Guest = { n: number, to: Dim, ents: Ent[], at: Pos, axis: Axis, rel: Pos, cell?: Pos, with?: 'ride' | 'birds' | 'pearl' };
 type Traveller = Ent & { type?: string, what?: string, hp?: number, aboard?: number, crew?: number[], rider?: unknown, bed?: unknown, heart?: unknown, leash?: unknown, raid?: unknown, yaw?: number, rot?: number, head?: number,
   /** вошёл в портал: клетка; сколько тиков после перехода ждать (portalCooldown) */ door?: Pos, wait?: number };
 type Env = {
@@ -15,8 +15,8 @@ type Env = {
   /** портал у клетки cell или новый рядом с at */ forge: (at: Pos, axis: Axis, cell?: Pos) => Gate, open: (to: Dim) => boolean,
   /** есть ли портал рядом с at: ответ — answer() */ ask: (at: Pos, r: number) => void, /** игрок верхом вошёл в портал */ carry: (g: Guest) => void };
 /** getDimensionChangingDelay */ const DELAY = (e: Traveller) => e.rider || e.kind === 'minecart' || /_(boat|raft)$/.test(e.type ?? '') ? 10 : e.kind === 'arrow' || e.kind === 'bottle' ? 2 : 300;
-/** canUsePortal. ponytail: жемчуг остаётся — в игре он забрал бы в другой мир и хозяина */
-const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === undefined && (e.kind !== 'mob' || e.hp! > 0 && !e.bed && !e.heart) && !/^(wither|ender_dragon)$/.test(e.type ?? '') && !/^(ender_pearl|area_effect_cloud|evoker_fangs)$/.test(e.what ?? '');
+/** canUsePortal */
+const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === undefined && (e.kind !== 'mob' || e.hp! > 0 && !e.bed && !e.heart) && !/^(wither|ender_dragon)$/.test(e.type ?? '') && !/^(area_effect_cloud|evoker_fangs)$/.test(e.what ?? '');
 
 export class Passage {
   /** пришли сюда и ждут места; ушли отсюда и ждут, пока откроют тот мир */ guests: Guest[] = []; gone: Guest[] = []; /** номер последнего, кого взяли из записи */ seen = 0;
@@ -44,7 +44,8 @@ export class Passage {
   private leave(e: Traveller, at: Pos) {
     if (!may(e)) return false; e.wait = DELAY(e); const to: Dim = this.env.dim() === 'the_nether' ? 'overworld' : 'the_nether'; if (!this.env.open(to)) return false;
     const g = gateAt(this.env.get, at), k = to === 'the_nether' ? 1 / 8 : 8, [h, tall] = dims(e), crew: Ent[] = [], add = (v: Traveller) => { for (const o of this.env.sim() as Traveller[]) if (!o.removed && o.aboard === v.id) { crew.push(o); add(o); } }; add(e);
-    const guest: Guest = { n: this.next(), to, at: [Math.floor(e.x * k), Math.floor(e.y), Math.floor(e.z * k)], axis: g?.axis ?? 'x', rel: g ? within(g, [e.x, e.y, e.z], h * 2, tall) : [.5, 0, 0], ...e.rider ? { with: 'ride' as const } : {}, ents: [] };
+    const guest: Guest = { n: this.next(), to, at: [Math.floor(e.x * k), Math.floor(e.y), Math.floor(e.z * k)], axis: g?.axis ?? 'x', rel: g ? within(g, [e.x, e.y, e.z], h * 2, tall) : [.5, 0, 0], ...e.rider ? { with: 'ride' as const } : e.what === 'ender_pearl' ? { with: 'pearl' as const } : {}, // ponytail: игрок ждёт жемчуг у выхода: мир открыт один. В игре — на прежнем месте, пока тот не упал
+       ents: [] };
     guest.ents = [e, ...crew].map(o => { const s = this.env.take(o) as Traveller; s.leash = s.raid = undefined; return s; }); this.gone.push(guest); if (guest.with) this.env.carry(guest); return true;
   }
   /** попугаи с плеч — за игроком */
