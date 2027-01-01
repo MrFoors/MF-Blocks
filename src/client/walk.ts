@@ -128,13 +128,14 @@ export function enterWalk(/** место появления; нет — куда
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; settle(); return lockKeys(); }).catch(() => {});
-    else lockKeys();
+    goFull();
   }
 }
 /** в полном экране — нам, а не браузеру: Esc и те, что с Ctrl закрывают и открывают вкладки (бежать — Ctrl+W). Остальные не трогаем: иначе не работают Win+Shift+S, Win+Пробел, Alt+Tab (просил пользователь 2026-12-24) */
 const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ'])?.catch(() => {});
 let spawn = [0, 0, 0, 0]; // где вошёл в прогулку — там и возрождаешься
+/** во весь экран. Мир открыли прямо по адресу (или F5) — нажатия ещё не было, и браузер откажет: тогда — с первым щелчком */
+let wantFull = false; const goFull = () => { wantFull = false; if (document.fullscreenElement) { ourFull = true; return void lockKeys(); } document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; settle(); return lockKeys(); }).catch(() => { wantFull = true; }); };
 let ourFull = false; // полный экран включила прогулка — она и выключит
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
 export const leave = { ok: false }; // перезагружаемся сами (start.ts: видеокарта потеряна) — не спрашивать
@@ -668,7 +669,7 @@ wui.addEventListener('pointerdown', e => { if (gmSel) return;
   const mb = tg.closest<HTMLElement>('.mb'); if (mb) { // кнопка мыши: нажал — щелчок, держишь — зажата; ведёшь — поворот камеры
     if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) lockMouse(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const z = stick.id < 0 && stickZone(); if (z && e.clientX >= z.x0 && e.clientX <= z.x1 && e.clientY >= z.y0 && e.clientY <= z.y1) {
     const s = $('stick'), hb = document.querySelector('footer')!.getBoundingClientRect(), r = z.r, fit = (v: number, a: number, b: number) => Math.min(Math.max(v, a + r), b - r), x = fit(e.clientX, z.x0, z.x1), y = fit(e.clientY, z.y0, x + r < hb.left ? z.y1 : Math.min(z.y1, hb.top)); // круг целиком внутри зоны и не залезает на хотбар
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); // ведём от места касания, а не от середины круга: у края зоны персонаж не срывается с места сам
