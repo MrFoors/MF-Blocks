@@ -1,9 +1,10 @@
 // Постройка → клетки каждого чанка. Ставится на чистую толщу: без руд и озёр соседей, поэтому выходит одинаковой, с какой стороны ни подойди.
-// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта и крепость — по чанкам: чанки у них независимы, и сразу всё не нужно.
+// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта и крепости — по чанкам: чанки у них независимы, и сразу всё не нужно.
 // Собранное пазлом (аванпост, деревня) ставится прямо в украшаемый чанк (Ground): там же растут его деревья и стога
 import { KINDS, Site, place, type Land } from '../structure/list.ts';
 import type { Box, Data, Mob } from '../structure/site.ts';
-import { MIN_Y, type Chunk, type Region } from './chunk.ts';
+import type { Chunk, Region } from './chunk.ts';
+import { DIMS } from './dims.ts';
 import { SITES, timed } from '../tally.ts';
 import type { Feature } from './features.ts';
 import type { Places, Start } from './places.ts';
@@ -15,13 +16,13 @@ const ckey = (x: number, z: number) => (x >> 4) + ',' + (z >> 4);
 /** чистая толща вокруг: загруженные чанки; others — соседние чанки той же постройки */
 export function landOf(p: Places, chunks: Map<string, Chunk>, others?: Map<string, Site>): Land {
   const at = (x: number, z: number) => { const c = chunks.get(ckey(x, z)); if (!c) throw new Error(`постройка смотрит за край: ${x}, ${z}`); return c; };
-  return { min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => at(x, z).top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => (others?.get(ckey(x, z)) ?? at(x, z)).get(x, y, z), cold: (x, y, z) => p.cold(at(x, z).biome(x, y, z), x, y, z) };
+  return { ...p.world, top: (x, z) => at(x, z).top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => (others?.get(ckey(x, z)) ?? at(x, z)).get(x, y, z), cold: (x, y, z) => p.cold(at(x, z).biome(x, y, z), x, y, z) };
 }
 export async function around(get: Get, x0: number, z0: number, x1: number, z1: number) { const l: Promise<Chunk>[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) l.push(get(x, z)); return new Map((await Promise.all(l)).map(c => [c.cx + ',' + c.cz, c])); }
 
-const big = (s: Start) => s.kind === 'stronghold' || s.kind.startsWith('mineshaft');
+const big = (s: Start) => s.kind === 'stronghold' || s.kind === 'fortress' || s.kind.startsWith('mineshaft');
 /** чанк большой постройки до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
-async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const r = s.bury ? 1 : 0, w0 = await around(get, cx - r, cz - r, cx + r, cz + r); return timed(SITES, () => { const w = new Site(landOf(p, w0, others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }); }
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const r = s.bury || s.kind === 'fortress' ? 1 : 0, w0 = await around(get, cx - r, cz - r, cx + r, cz + r); return timed(SITES, () => { const w = new Site(landOf(p, w0, others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }); }
 
 /** постройка s в чанке cx, cz; small — где помнить целую */
 export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {
@@ -40,7 +41,7 @@ export function split(s: Start, w: Site, boxes = [s.box]) {
 export class Ground extends Site {
   private r: Region;
   constructor(r: Region, extra: Map<string, Feature>) {
-    super({ min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => r.top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => r.get(x, y, z) }); this.r = r;
+    super({ min: r.min + 1, empty: r.min, sea: DIMS[r.dark ? 'the_nether' : 'overworld'].sea, top: (x, z) => r.top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => r.get(x, y, z) }); this.r = r;
     this.grow = (n, rnd, x, y, z) => { extra.get(n)!.place(r, rnd, x, y, z); };
   }
   override get(x: number, y: number, z: number) { return this.r.get(x, y, z); }

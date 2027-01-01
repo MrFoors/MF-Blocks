@@ -11,8 +11,8 @@ type Pos = [number, number, number];
 const ZERO: Pos = [0, 0, 0];
 export const FOSSILS = Array.from({ length: 14 }, (_, i) => 'nether_fossils/fossil_' + (i + 1));
 
-class Fossil implements Piece {
-  box: Box; private t: Template; private at: Pos; private r: number; private seed: bigint;
+export class Fossil implements Piece {
+  box: Box; private t: Template; readonly at: Pos; private r: number; private seed: bigint;
   constructor(t: Template, at: Pos, r: number, seed: bigint) { this.t = t; this.at = at; this.r = r; this.seed = seed; this.box = boxOf(t, at, r, ZERO); }
   place(w: Site, rnd: GameRandom, c: Box) {
     const b = this.box; w.anchor(b[1]); // первый же чанк ставит окаменелость целиком (коробка чанка расширяется до неё), следующие — ещё раз то же
