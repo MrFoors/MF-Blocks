@@ -8,11 +8,12 @@ import { END } from '../src/core/worldgen/end.ts';
 import { Endless, Lands } from '../src/core/worldgen/endless.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { ORDER_END } from '../src/core/worldgen/gen/order.ts';
-import { D, gameFile, placedOf, read, sums } from './worldgenData.ts';
+import { Places } from '../src/core/worldgen/places.ts';
+import { D, gameFile, placedOf, read, sameBuilds, samePlaces, sums } from './worldgenData.ts';
 
-const file = new URL('real-end.json', D), plain = (o: any) => JSON.parse(JSON.stringify(o)), OURS = /end_island_decorated|chorus_plant/;
-test('чанки Края — как в игре', { skip: !existsSync(file) }, async t => {
-  const g = read(file); let l: Lands; try { l = await Lands.load(BigInt(g.seed), gameFile, undefined, undefined, 'the_end'); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+const file = new URL('real-end.json', D), file2 = new URL('real-end-more.json', D), plain = (o: any) => JSON.parse(JSON.stringify(o)), OURS = /end_island_decorated|chorus_plant/;
+test('чанки Края — как в игре', { skip: !existsSync(file) || !existsSync(file2) }, async t => {
+  const g = read(file); g.chunks.push(...read(file2).chunks); let l: Lands; try { l = await Lands.load(BigInt(g.seed), gameFile, undefined, undefined, 'the_end'); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const diff: string[] = []; let solid = 0, planted = 0;
   for (const rec of g.chunks) { const [x, z] = rec.chunk; l.chunk(x, z, undefined, (s, c) => {
     if (s === 'biomes') { const n: Record<string, number> = {}; for (let b = 1; b < 5; b++) for (let a = 1; a < 5; a++) { const k = c.zones!.names[c.zones!.ids[(b * 6 + a) * 64]]; n[k] = (n[k] ?? 0) + 64; } if (JSON.stringify(Object.entries(n).sort()) !== JSON.stringify(Object.entries(rec.biomes.count).sort())) diff.push(`${x},${z} биомы ${JSON.stringify(n)} — в игре ${JSON.stringify(rec.biomes.count)}`); return; }
@@ -26,4 +27,10 @@ test('главный остров — тот же, что у боя с драк�
   let e: Endless, l: Lands; try { e = await Endless.load(5n, gameFile, undefined, undefined, undefined, 'the_end'); l = await Lands.load(5n, gameFile, undefined, undefined, 'the_end'); } catch (x) { console.error(String(x)); return t.skip('нет сети'); }
   const isle = new EndTerrain(5n), was = new Set<string>(), now = new Set<string>(); for (const x of [0, 8]) for (const z of [0, 8]) isle.cell(x, z, (a, b, c) => was.add([a, b, c].join())); const c = l.chunk(0, 0); for (let i = 0; i < c.ids.length; i++) if (c.ids[i] > 1) now.add([i & 15, i >> 8, i >> 4 & 15].join());
   assert.deepEqual([...now].sort(), [...was].sort()); const q = await e.tile(8, 8); assert.equal((q.data[2] as unknown as unknown[]).length, 0); assert.ok(q.area!.names.includes('the_end'));
+});
+const homes = new URL('end-places.json', D), far = new URL('end-far.json', D);
+test('города Края — как в игре: где стоят, из чего собраны, каждая клетка, сундуки, шалкеры, элитры', { skip: !existsSync(homes) || !existsSync(far) }, async t => {
+  const g = read(homes), seed = BigInt(g.seed); let l: Lands, all: [string, Places][]; try { l = await Lands.load(seed, gameFile, undefined, undefined, 'the_end'); all = await Promise.all(Object.keys(g.seeds).map(async (s): Promise<[string, Places]> => [s, await Places.load(BigInt(s), gameFile, undefined, 'the_end')])); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  for (const [s, p] of all) await samePlaces(p, g.seeds[s], 170, s);
+  await sameBuilds(t, [...g.builds, ...read(far).builds], seed, l, all.find(a => a[0] === g.seed)![1]);
 });
