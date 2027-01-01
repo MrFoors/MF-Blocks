@@ -9,7 +9,6 @@
 #main .splash b { position: absolute; width: max-content; font-weight: inherit; transform: translate(-50%, -50%) rotate(-14deg); }
 @keyframes tiPop { from { transform: scale(1); } to { transform: scale(1.06); } }
 #main footer { position: absolute; inset: auto 0 0 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 0 max(6px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); background: none; border: 0; font: calc(8px * var(--f))/1.3 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px 2px #000; pointer-events: none; }
-#main #solo { z-index: 1; }
 /* картинки игры ещё скачиваются: видны только пейзаж и логотип */
 #main .ps > :not(.logo), #main footer, #main #sv, #main #set { transition: opacity .25s; } #main.wait .ps > :not(.logo), #main.wait footer, #main.wait #sv, #main.wait #set { opacity: 0; pointer-events: none; }
 /* картинок кнопок нет ни на устройстве, ни в сети */

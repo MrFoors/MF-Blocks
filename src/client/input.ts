@@ -46,7 +46,7 @@ import { me, usedUp } from './item/item.ts';
 import { fit } from '../core/world/placing.ts';
 import { inHand } from './item/items.ts';
 import { unpackItems } from '../core/world/containers.ts';
-import { blockSound, sound } from './sound.ts';
+import { blockSound, sound, tri } from './sound.ts';
 import { mobAt } from '../render/mobs.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ export function act(e, tl) {
     if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
-  if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key));
+  if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key)); if (s0 && /^minecraft:(soul_)?fire\b/.test(s0)) sound('block.fire.extinguish', .5, 2.6 + tri() * .8, soundAt(h.key)); /* BaseFireBlock.playerWillDestroy: огонь шипит — потушен */
     // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
     if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : walking() ? null : undefined, undefined, undefined, own.survival ? charmsOf(pinv.items[st.slot]) : undefined) && walking()) {
       for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); byHand(ks); rebuild(); } } // останется вода — её пришлёт ядро

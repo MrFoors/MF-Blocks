@@ -54,10 +54,15 @@ function draw() {
 }
 /** закрыть приложение. Браузер разрешает это странице, только пока за ней нет других записей истории: сразу после запуска — закроется, а после захода в мир — уже нет, и тогда подсказываем жест */
 function quit() { window.close(); setTimeout(() => { const p = face.querySelector<HTMLElement>('.say'); if (!p) return; p.textContent = t(matchMedia('(pointer:coarse)').matches ? 'tiBack' : 'tiTab'); p.hidden = false; setTimeout(() => { p.hidden = true; }, 5000); }, 400); }
+/** ПК: нажали «Играть» — этим же нажатием берём полный экран и мышь. Мышь сразу отпускаем: пока мир грузится, она нужна, а кто отпустил её сам, тому браузер отдаст её снова без нажатия (walk.ts, lockMouse) */
+function seize() {
+  const r = document.documentElement; document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === r) document.exitPointerLock(); }, { once: true });
+  try { (r.requestPointerLock() as unknown as Promise<void>)?.catch?.(() => { }); } catch { } if (!document.fullscreenElement) r.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { });
+}
 /** уходим: экран загрузки поверх меню, и приложение — на этой же странице. Раньше страница открывалась заново, а с ней Android забывал поворот: экран на миг вставал стоя (заметил пользователь 2026-12-30).
  *  Меню памяти почти не держит, поэтому здесь перезагрузка не нужна; обратно, из мира, — по-прежнему нужна (goTo) */
 async function leave(query: string) {
-  if (going.on) return; halt(true);
+  if (going.on) return; halt(true); if (query.startsWith('?world') && matchMedia('(min-width:900px) and (pointer:fine)').matches) seize();
   if (query.startsWith('?world')) openLoading(); else { document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; }
   if (!await moveTo(query)) return;
   try { gone = true; set.hidden = true; set.innerHTML = ''; home.replaceWith(set); main.remove(); openHere(); worldGfx(); going.on = false; await import('./boot.ts'); $('load').style.zIndex = ''; } catch (e) { mc.noteErr(e); location.reload(); }

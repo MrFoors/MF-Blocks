@@ -113,14 +113,13 @@ body.walking #stList{display:none!important}
 .sl.hl{background:#ffffff1c}.light .sl.hl{background:#ffffff70}.sl.del{background:#e2483cc0;box-shadow:0 0 0 1px #ff8a7d}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
-#proj,#solo{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden],#solo[hidden]{display:none}#solo.in{z-index:10;background:var(--bg)}
-#soloGo{display:flex;gap:6px;flex-wrap:wrap}#soloGo button{flex:1 1 auto}
+#proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
 .sg{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 10px;background:#ffffff08;border-radius:16px}.sg h4{margin:0 0 2px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
-#projBox,#soloBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
+#projBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
 .ph{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 8px}
 .pr{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;background:#ffffff0d;cursor:pointer}.pr.on{outline:2px solid var(--acc)}
 .pr img{width:96px;height:60px;border-radius:6px;object-fit:cover;flex:none;background:#000}.pr div{flex:1;min-width:0;display:grid}.pr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr small{color:var(--dim)}
-#soloBox .seed{display:block;user-select:text;-webkit-user-select:text}#projBox p,#soloBox p{color:var(--dim);text-align:center}
+#projBox p{color:var(--dim);text-align:center}
 #q{position:absolute;left:82px;top:6px;width:89px;height:9px;font:inherit;color:#fff;background:transparent;border:0;padding:0;outline:none}
 #scroller{left:175px;width:12px;height:15px}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */

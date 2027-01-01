@@ -12,5 +12,3 @@
 #load .lo #retry { left: calc(50% - 22px); top: calc(var(--y) + 56px); width: 44px; min-width: 0; height: 20px; min-height: 0; padding: 0; border-radius: 0; font: inherit; }
 #load.still #prog, #load.still #loadM, #load.still #loadD { display: none; }
 /* на ПК мир готов — «Играть» (client/ui/solo.ts) */
-#solo.mc { display: block; padding: 0; overflow: hidden; z-index: 26; background: #101418; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; } #solo.mc[hidden] { display: none; }
-#solo.mc .go { position: absolute; width: 200px; display: grid; gap: 4px; text-align: center; transform: scale(var(--s)); transform-origin: 0 0; } #solo.mc .go p { margin: 0 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 11px; } #solo.mc .mcB { position: relative; width: 100%; }
