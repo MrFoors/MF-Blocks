@@ -74,7 +74,7 @@ import java.util.zip.CRC32;
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
-// "dim": "the_nether" — другое измерение, только вместе с "want" (настоящие чанки). Порядок штук Незера — _features.nether.json.
+// "dim": "the_nether" — другое измерение, только вместе с "want" (настоящие чанки) или "places". Порядок штук Незера — _features.nether.json.
 // Запись: сколько клеток поменяла каждая штука и их сумма, счёт блоков, сумма каждого изменённого слоя 16×16. _features.json — порядок штук по шагам.
 public class WorldgenDump implements ModInitializer {
 	@Override
