@@ -26,3 +26,17 @@ export const ORDER_NETHER: string[][] = [
   [],
   ["spring_lava","brown_mushroom_normal","red_mushroom_normal","warped_fungi","warped_forest_vegetation","nether_sprouts","twisting_vines","weeping_vines","crimson_fungi","crimson_forest_vegetation"]
 ];
+/** и для Края */
+export const ORDER_END: string[][] = [
+  ["end_island_decorated"],
+  [],
+  [],
+  [],
+  ["end_spike","end_gateway_return"],
+  [],
+  [],
+  [],
+  [],
+  ["chorus_plant"],
+  ["end_platform"]
+];

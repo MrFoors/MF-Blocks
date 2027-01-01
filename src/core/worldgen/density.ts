@@ -6,6 +6,7 @@ import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
 import { XoroRandom } from '../structure/random.ts';
 import { GameRandom } from '../random.ts';
 import { md5 } from './md5.ts';
+import { Islands } from './end.ts';
 import { hash, oldPlaces, OldRandom } from './random.ts';
 import { addFast, alloc, flags, ours, release, start, W } from './fast.ts';
 
@@ -140,7 +141,7 @@ export class Density {
   static async files(roots: Json[], files: Files, noises: string[] = []): Promise<Map<string, Json>> {
     const out = new Map<string, Json>(), wait: Promise<void>[] = [];
     const read = (path: string) => { if (out.has(path)) return; out.set(path, null); wait.push(files(path + '.json').then(j => { out.set(path, j); if (path.startsWith('density')) walk(j); })); };
-    const walk = (o: Json) => { if (typeof o === 'string') read('density_function/' + bare(o)); else if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'type' || k === 'axis' || k === 'tiling') continue; if (k === 'noise' && typeof v === 'string') read('noise/' + bare(v)); else walk(v); } };
+    const walk = (o: Json) => { if (typeof o === 'string') read('density_function/' + bare(o)); else if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'type' || k === 'axis' || k === 'tiling' || k === 'metric') continue; if (k === 'noise' && typeof v === 'string') read('noise/' + bare(v)); else walk(v); } };
     roots.forEach(walk); for (const n of noises) read('noise/' + bare(n)); while (wait.length) await wait.pop(); return out;
   }
   /** noises — шумы сами по себе (point) */
@@ -181,6 +182,9 @@ export class Density {
       case 'interval_select': { const s = this.node(j.input), l = (j.functions as Json[]).map(q => this.node(q)), t = (j.thresholds as number[]).map(f); return new Node((v, m, out) => choose(l, get(s, v, m), t, false, v, m, out), s.tall || l.some(q => q.tall)); }
       case 'gradient': { if (j.tiling && j.tiling !== 'clamp_to_edge') throw new Error('gradient: ' + j.tiling); const a = j.from_coordinate, b = j.to_coordinate, from = f(j.from_value), k = f(f(f(j.to_value) - from) / (b - a)), lo = Math.min(a, b), hi = Math.max(a, b), val = (c: number) => f(from + f((Math.max(lo, Math.min(hi, c)) - a) * k));
         if (j.axis !== 'y') throw new Error('gradient: ось ' + j.axis); return new Node((v, _m, out) => { for (let h = 0; h < v.ny; h++) { const q = val(v.y + h * v.sy); for (let i = h; i < out.length; i += v.ny) out[i] = q; } }, true); }
+      case 'slice': { if (j.axis !== 'y') throw new Error('slice: ось ' + j.axis); const a = this.node(j.input); return new Node((v, m, out) => out.set(get(a, { ...v, ny: 1, y: j.coordinate, sy: 1 }, m)), false); }
+      case 'distance_to_point': { const [x, y, z] = j.point; if (j.metric !== 'euclidean') throw new Error('distance_to_point: ' + j.metric); return new Node((v, _m, out) => { let i = 0; for (let c = 0; c < v.nz; c++) for (let b = 0; b < v.nx; b++) for (let h = 0; h < v.ny; h++) out[i++] = f(Math.sqrt(f(f(f((v.x + b * v.sx - x) ** 2) + f((v.y + h * v.sy - y) ** 2)) + f((v.z + c * v.sz - z) ** 2)))); }, true); }
+      case 'end_outer_islands': { const s = new Islands(this.seed); return new Node((v, _m, out) => { let i = 0; for (let c = 0; c < v.nz; c++) for (let b = 0; b < v.nx; b++) out[i++] = s.at(v.x + b * v.sx, v.z + c * v.sz); }, false); }
       case 'noise': { const l = this.noise(j.noise), xz = j.xz_scale ?? 1, yy = j.y_scale ?? 1, X = j.shift_x, Z = j.shift_z; if (j.shift_y) throw new Error('noise: shift_y');
         if (!X && !Z) return new Node((v, _m, out) => { if (out.length === 1) { out[0] = at(l, v.x * xz, v.y * yy, v.z * xz); return; } out.fill(0); for (const o of l) add(o, out, v, xz, yy); }, yy !== 0);
         const a = this.node(X ?? 0), b = this.node(Z ?? 0); return new Node((v, m, out) => { const p = get(a, v, m), q = get(b, v, m); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++, i++) out[i] = at(l, (v.x + x * v.sx) * xz + p[i], (v.y + y * v.sy) * yy, (v.z + z * v.sz) * xz + q[i]); }, yy !== 0 || a.tall || b.tall); }

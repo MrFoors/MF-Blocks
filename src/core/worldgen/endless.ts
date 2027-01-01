@@ -14,8 +14,9 @@ import { built, lay, type Built } from './built.ts';
 import { Places, type Start } from './places.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, Palette, Region } from './chunk.ts';
-import { DIMS, HELL, NetherClimate, type Dim } from './dims.ts';
-import { ORDER_NETHER } from './gen/order.ts';
+import { DIMS, HELL, ownClimate, type Dim, type OwnClimate } from './dims.ts';
+import { END } from './end.ts';
+import { ORDER_END, ORDER_NETHER } from './gen/order.ts';
 import type { Files } from './density.ts';
 import { CAVES, DARK, Decorator, GROVE, PLANTS, UNDER, WOODS, YARD } from './features.ts';
 import { Terrain } from './terrain.ts';
@@ -40,18 +41,18 @@ export type Tile = { pal: string[], data: Dump['c'][number], bes: [string, Data]
 export type LandSource = { pal: Palette, chunk: (cx: number, cz: number, beard?: Beard) => Chunk | Promise<Chunk>, spawn: () => [number, number] | Promise<[number, number]> };
 /** толща чанка: заливка, материал, туннели. Чанки друг от друга не зависят — считать можно в нескольких потоках */
 export class Lands implements LandSource {
-  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private s: Surface; private climate: Climate | NetherClimate | null; private zoom: Zoom; private dim: Dim;
+  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private s: Surface; private climate: Climate | OwnClimate | null; private zoom: Zoom; private dim: Dim;
   private constructor(seed: bigint, t: Terrain, k: Carvers, s: Surface, climate: Lands['climate'], pal: Palette, dim: Dim) { this.dim = dim; this.seed = seed; this.t = t; this.k = k; this.s = s; this.climate = climate; this.zoom = new Zoom(seed); this.pal = pal; }
   /** gen — версия генерации этого мира */
   static async load(seed: bigint, get: Files, gen = GEN, pal = new Palette(), dim: Dim = 'overworld') {
     if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); // без неё у блоков нет свойств «по умолчанию»: потоку её передают при запуске
-    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], hell = dim === 'the_nether' ? new NetherClimate((await files(`noise_settings/${settings}.json`)).noise_router) : null, table = gen < 2 || hell ? null : climateTable();
-    const rules = await loadRules(files, settings), names = hell?.biomes ?? table?.biomes ?? [PLAIN], warm = Object.fromEntries(await Promise.all(names.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
-    const t = await Terrain.load(seed, files, [...rules.parts, ...hell ? hell.parts : Climate.parts], rules.noises, settings); return new Lands(seed, t, await Carvers.load([names[0]], get), new Surface(t.density, rules, t.settings, warm, hell || table ? settings : BARE), hell ?? (table ? new Climate(table) : null), pal, dim);
+    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], own = ownClimate(dim, (await files(`noise_settings/${settings}.json`)).noise_router), table = gen < 2 || own ? null : climateTable();
+    const rules = await loadRules(files, settings), names = own?.biomes ?? table?.biomes ?? [PLAIN], warm = Object.fromEntries(await Promise.all(names.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
+    const t = await Terrain.load(seed, files, [...rules.parts, ...own ? own.parts : Climate.parts], rules.noises, settings); return new Lands(seed, t, await Carvers.load([names[0]], get), new Surface(t.density, rules, t.settings, warm, own || table ? settings : BARE), own ?? (table ? new Climate(table) : null), pal, dim);
   }
   /** где появиться: по климату, как в игре; первая версия — ближайшая к началу суша */
   spawn(): [number, number] {
-    if (this.climate instanceof NetherClimate) return [8, 8]; // сюда приходят порталом
+    if (this.dim !== 'overworld') return [8, 8]; // сюда приходят порталом
     if (this.climate) { const [x, z] = Climate.spawn(this.t.density, this.t.settings.spawn_target); return [(x >> 4) * 16 + 8, (z >> 4) * 16 + 8]; }
     for (let r = 0; r < 64; r++) for (let a = -r; a <= r; a++) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) if (this.t.surface(x * 16 + 8, z * 16 + 8) >= 64) return [x * 16 + 8, z * 16 + 8]; return [8, 8];
   }
@@ -74,7 +75,7 @@ class Recent<T> { private m = new Map<string, T>(); private n: number; construct
   get(k: string, make: () => T): T { let v = this.m.get(k); if (v !== undefined) this.m.delete(k); else v = make(); this.m.set(k, v); if (v instanceof Promise) v.catch(() => this.m.delete(k)); // не вышло — в следующий раз заново
     if (this.m.size > this.n) this.m.delete(this.m.keys().next().value!); return v; } }
 
-/** держатся сбоку или сверху */ const SIDEWAYS = /^minecraft:(vine|cocoa|shelf_mushroom|mangrove_propagule)\b/;
+/** держатся сбоку или сверху */ const SIDEWAYS = /^minecraft:(vine|cocoa|shelf_mushroom|mangrove_propagule|chorus_plant|chorus_flower)\b/;
 /** в пещерах и в море сбоку — ещё лишайник и кораллы, а сверху висят шипы, лозы, корни и мох */ const WALLS = /^minecraft:(glow_lichen|sculk_vein|\w+_wall_fan)\b/, HANGING = /^minecraft:((pointed_dripstone|sulfur_spike)\b.*direction=down|cave_vines|weeping_vines|pale_hanging_moss|hanging_roots)/, DRIP = /^minecraft:(big|small)_dripleaf/, WET = /waterlogged=true|seagrass|kelp/;
 export class Endless {
   private seed: bigint; private dim: typeof DIMS[Dim]; private pal: Palette; private decor: Decorator; private land: LandSource['chunk']; private places: Places | null; private rock = new Map<number, boolean>();
@@ -82,13 +83,13 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean, rails: boolean, dim: Dim) { this.dim = DIMS[dim]; this.halls = halls; this.rails = rails; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim === 'the_nether') return new Endless(seed, l.pal, await Decorator.load(HELL, get, undefined, [], ORDER_NETHER), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), await Places.load(seed, get, gen, dim), true, true, true, true, dim);
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim !== 'overworld') return new Endless(seed, l.pal, await (dim === 'the_end' ? Decorator.load(END, get, ['end_island', 'chorus_plant'], [], ORDER_END) : Decorator.load(HELL, get, undefined, [], ORDER_NETHER)), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), dim === 'the_end' ? null : await Places.load(seed, get, gen, dim), true, true, true, true, dim);
     const table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9, gen >= 17, dim); }
 
   /** толща чанка, уже подогнанная под постройки рядом */
   private ground = (cx: number, cz: number) => this.lands.get(key(cx, cz), async () => this.land(cx, cz, await this.places?.beard(cx, cz)));
   /** порода, поверх которой ложится руда соседа */
-  private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = (this.dim === DIMS.the_nether ? /^minecraft:netherrack\b/ : /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/).test(this.pal.list[id])); return v; }
+  private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = (this.dim === DIMS.the_end ? /^minecraft:end_stone\b/ : this.dim === DIMS.the_nether ? /^minecraft:netherrack\b/ : /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/).test(this.pal.list[id])); return v; }
   /** есть ли в мире деревья; украшения пещер */ private woods: boolean; private caves: boolean; /** в пустоту постройки руда соседнего чанка не ложится: сосед видел там ещё породу */ private halls: boolean; /** и на рельсы, факелы, лестницы у края чанка — тоже: порода ложится только в породу */ private rails: boolean; private ranks = new Map<number, number>();
   /** деревья соседей сходятся: ствол вытесняет листву, листва — траву и лианы, но не наоборот */
   private yields(was: number, now: number) { return this.rank(now) > this.rank(was) && this.rank(was) < 3; }
@@ -141,7 +142,7 @@ export class Endless {
       for (let h = 0; h < HEIGHT; h++) { let l = layers[h]; for (let i = 0; i < 256; i++) { const v = ids[h << 8 | i]; if (v < 2) continue; let n = num.get(v); if (n === undefined) num.set(v, n = pal.push(this.pal.list[v]) - 1); if (!l) l = layers[h] = new Uint16Array(CH * CH); l[(oz + (i >> 4)) << 6 | ox + (i & 15)] = n; } }
     }
     if (rim.length) { const cell = (a: number, y: number, b: number) => pal[layers[y - MIN_Y]?.[b << 6 | a] ?? 0] || undefined; // за краем куска соседа не видно — там лиана остаётся
-      for (const [a, y, b] of rim.sort((p, q) => q[1] - p[1])) { const s = cell(a, y, b); if (s && a % 63 && b % 63 && (SIDEWAYS.test(s) || this.caves && WALLS.test(s)) && !survives(s, (i, j, k) => cell(a + i, y + j, b + k), y - MIN_Y + 1)) layers[y - MIN_Y]![b << 6 | a] = WET.test(s) ? Math.max(0, pal.indexOf(SEA_WATER)) : 0; } }
+      for (const [a, y, b] of rim.sort((p, q) => this.dim === DIMS.the_end ? p[1] - q[1] /* хорус стоит, а не висит */ : q[1] - p[1])) { const s = cell(a, y, b); if (s && a % 63 && b % 63 && (SIDEWAYS.test(s) || this.caves && WALLS.test(s)) && !survives(s, (i, j, k) => cell(a + i, y + j, b + k), y - MIN_Y + 1)) layers[y - MIN_Y]![b << 6 | a] = WET.test(s) ? Math.max(0, pal.indexOf(SEA_WATER)) : 0; } }
     const zones = [...new Map([...put.values()].flat().filter(b => KINDS[b.kind].zone && b.at[0] >> 2 === x && b.at[1] >> 2 === z).map((b): [string, Zone] => [`${b.kind}:${b.at}`, { id: b.kind, seed: String(this.seed), boxes: b.boxes, ...KINDS[b.kind].zone === 'full' && { full: true } }]))];
     for (const s of here) if (s.fit && KINDS[s.kind].zone && s.cx >> 2 === x && s.cz >> 2 === z) zones.push([`${s.kind}:${s.cx},${s.cz}`, { id: s.kind, seed: String(this.seed), boxes: [s.box], full: true }]);
     spend(DECOR + 'сведение участка', performance.now() - t0 - spent(DECOR + 'деревья, руды, постройки') + d0);
