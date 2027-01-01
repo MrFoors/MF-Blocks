@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { creaks, dark, darken, hiveTime, look, MARKS, moonPhase, moveTo, skyLevel, skyShine, unburnt } from '../src/core/world/day.ts';
+import { endFlash, creaks, dark, darken, hiveTime, look, MARKS, moonPhase, moveTo, skyLevel, skyShine, unburnt } from '../src/core/world/day.ts';
 import { hatches } from '../src/core/world/turtleEgg.ts';
 
 const rec = JSON.parse(readFileSync(new URL('../data/game/26.3/day.json', import.meta.url), 'utf8'));
@@ -25,4 +25,9 @@ test('луна — по дням, перевод часов — только в�
 test('свет неба на экране: полдень, полночь, дождь', () => {
   assert.deepEqual(skyShine(6000), { rgb: [1, 1, 1], k: 1, sun: 1 }); const n = skyShine(18000), r = skyShine(6000, 1);
   assert.ok(Math.abs(n.k - .24) < 1e-9 && n.sun === 0 && Math.abs(n.rgb[0] - 122 / 255) < 1e-9 && n.rgb[2] === 1); assert.ok(Math.abs(r.k - .7625) < 1e-9 && r.sun === 0);
+});
+
+test('вспышка неба Края: раз в 600 тиков, одна и та же по часам, начинается и гаснет плавно', () => {
+  for (let n = 0; n < 200; n++) { const f = endFlash(n * 600 + 5); assert.ok(f.start >= n * 600 && f.start + f.long <= (n + 1) * 600 && f.long >= 100 && f.long <= 380, JSON.stringify(f)); assert.ok(f.pitch >= -60 && f.pitch <= 10 && f.yaw >= -180 && f.yaw <= 180);
+    assert.ok(Math.abs(endFlash(f.start).k) < 1e-9 && endFlash(f.start + f.long / 2).k > .99 && Math.abs(endFlash(f.start + f.long).k) < 1e-9); assert.deepEqual(endFlash(f.start + 50).yaw, f.yaw); }
 });

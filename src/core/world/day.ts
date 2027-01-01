@@ -1,5 +1,6 @@
 // Сутки (Timelines, ServerClockManager, WeatherAttributes): по часам мира — где солнце, луна и звёзды, цвет неба, тумана, облаков и заката, насколько
 // темнее небо и что в это время делают мобы. Сутки — 24000 тиков, 0 — рассвет; часы общие: день и фаза луны — из них же. Сверка — tests/day.test.ts
+import { GameRandom } from '../random.ts';
 export const DAY = 24000;
 type RGB = number[];
 /** часы мира: тиков от начала; run — идут ли (правило игры advance_time) */
@@ -42,6 +43,13 @@ const mix = (k: number, a: number[], b: number[]) => a.map((v, i) => v + (b[i] -
 const gray = (c: number[], bright: number, k: number) => { const g = Math.min(1, (c[0] * .3 + c[1] * .59 + c[2] * .11) * bright); return [...mix(k, c.slice(0, 3), [g, g, g]), ...c.slice(3)]; };
 /** цвет ясного неба биома по его температуре (calculateSkyColor) */
 export function skyColor(temp: number): RGB { const t = Math.max(-1, Math.min(1, temp / 3)), h = (.62222224 - t * .05) * 6, s = .5 + t * .1, i = Math.floor(h), f = h - i; return ([[1, 1 - s * (1 - f), 1 - s], [1 - s * f, 1, 1 - s], [1 - s, 1, 1 - s * (1 - f)], [1 - s, 1 - s * f, 1], [1 - s * (1 - f), 1 - s, 1], [1, 1 - s, 1 - s * f]][i % 6]).map(v => Math.trunc(v * 255) / 255); }
+/** Край (DimensionTypes.END): дымка, свет неба и свет, что есть всегда; небо чёрное, видно его только в цвете дымки */
+export const END_LOOK = { fog: rgb(0x181318), shine: rgb(0xac60cd), dim: rgb(0x3f473f) };
+/** вспышка в небе Края (EndFlashState): раз в 600 тиков, своя по времени и месту; сила 0…1, углы в градусах, на каком тике началась */
+export function endFlash(t: number) {
+  const n = Math.floor(t / 600), r = new GameRandom(BigInt(n)); r.float(); const from = r.int(201), long = 100 + r.int(Math.min(380, 600 - from) - 99), pitch = r.float() * 70 - 60, yaw = r.float() * 360 - 180, at = t - n * 600 - from;
+  return { k: at >= 0 && at <= long ? Math.sin(at * Math.PI / long) : 0, pitch, yaw, start: n * 600 + from, long };
+}
 export const FOG_COLOR = 0xc0d8ff, CLOUD_Y = 192.33;
 export type Look = { sun: number, moon: number, stars: number, sky: RGB, fog: RGB, /** с прозрачностью */ cloud: number[], glow: number[] };
 /** вид неба: sky, fog — цвета биома; rain — 0…1, storm — сколько в этом грозы */
