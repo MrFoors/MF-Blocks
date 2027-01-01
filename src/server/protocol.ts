@@ -10,6 +10,7 @@
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Done, Order } from './order.ts';
+import type { Guest } from './passage.ts';
 import type { RuleSet } from '../core/world/rules.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Banner } from '../core/world/banner.ts';
@@ -54,6 +55,7 @@ export type Live = {
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number, /** набеги (entity/raid.ts) */ raids?: RaidSave[],
+  /** кто ждёт у портала: пришёл сюда, ушёл отсюда (passage.ts) */ guests?: Guest[], gone?: Guest[], seen?: number,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
@@ -165,6 +167,9 @@ export type Action =
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean, /** измерение */ dim?: Dim }
   /** игрок вышел из портала другого измерения у клетки at: gate — клетка портала, что там уже есть; нет или его сломали — ядро построит новый вдоль оси */
   | { t: 'arrive', at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number] }
+  | /** игрок уходит в другой мир: попугаи с плеч — за ним */ { t: 'depart', to: Dim, at: [number, number, number] }
+  | /** ушедших записали в тот мир */ { t: 'sentOff', n: number[] }
+  | /** ответ на askGate */ { t: 'gate', cell?: [number, number, number] }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
   | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** чары этого предмета */ charms?: Record<string, number>, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы; флаг с узорами — его данные */ items?: [string, Stack[] | Banner] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
@@ -235,7 +240,9 @@ export type Event =
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
   | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
-  /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate }
+  /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate, /** на ком приехал */ steed?: number }
+  /** есть ли рядом с этой точкой портал в записях */ | { t: 'askGate', at: [number, number, number], r: number }
+  /** вошёл в портал верхом */ | { t: 'carried', to: Dim, at: [number, number, number], axis: 'x' | 'z', rel: [number, number, number] }
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */

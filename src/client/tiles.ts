@@ -10,6 +10,7 @@ import { threads } from '../core/worldgen/pool.ts';
 import { giveFile } from './workerFiles.ts';
 import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
+import type { Guest } from '../server/passage.ts';
 import { liveToDisk, chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { around, chunkMeshes, clearLand, dirty } from '../render/chunks.ts';
 import { closeLines, openLines } from '../render/meshJobs.ts';
@@ -94,11 +95,13 @@ const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(hom
 
 /** сколько кусков вокруг ещё не готово */ export const landLeft = () => Math.max(0, wanted() - world.chunks.size);
 /** открыть мир: step — ход работы, от 0 до 1 */
+/** у мира есть непринятые гости из портала */ let guests = false;
 export async function openEndless(step: (done: number) => void, carry?: Partial<Live>) { const mine = era;
   const raw = await dGet(WKEY + '/s'), saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}');
   // уже сохранялся, а записи нет. Хранилище молчит — не открываем: новым миром прежний не затираем. Ответило, что её нет (закрыли раньше, чем она легла) — постройки лежат отдельно, по кускам: какие — в списке mfb-edits, а у миров до него собираем по именам записей
   const had = !raw && store.get('mfb-made') && store.get('mfb-edits'); if (had) { if (!await dNone(WKEY + '/s')) throw Error('storage'); saved.i = JSON.parse(had); pieced = true; }
   else if (!raw && store.get('mfb-made')) { const at = WKEY + '/d/', l = await dKeys(WKEY + '/'); if (!l || l.includes(WKEY + '/s')) throw Error('storage'); saved.i = l.filter(u => u.startsWith(at)).map(u => +u.slice(at.length)); } edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
+  { const l = (JSON.parse(await dGet(WKEY + '/q') || '[]') as Guest[]).filter(g => g.n > (saved.live?.seen ?? 0)); guests = l.length > 0; if (guests) saved.live = { sim: [], ...saved.live, guests: [...saved.live?.guests ?? [], ...l] } as unknown as Live; } // пришли через портал, пока мир был закрыт (server/passage.ts); номера уже принятых — в seen
   try { kept = new Set(JSON.parse(store.get('mfb-gen') || '[]')); } catch { kept = new Set(); } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); const H = DIMS[DIM]; world.load({ pal: [], c: [], h: [H.min, H.min + H.height - 1] }); world.unsaved.clear(); bes.clear(); loadCore(carry ? { sim: [], ...saved.live, ...carry } as Live : saved.live, [], DIM);
   const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; made.lines = n; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; }); // девять кусков вокруг игрока; дальние приходят, пока готовятся блоки и иконки, и уже в игре. Раньше ждали всю видимую землю (просил пользователь 2026-12-27: вход долгий)
@@ -149,7 +152,7 @@ function journal(besDirty: boolean) {
 export function flushFast(besDirty: boolean) { if (!directDisk()) return false; liveToDisk(WKEY + '/s', journal(besDirty)); store.set('mfb-made', '1'); return true; }
 /** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
 export async function flushEndless(/** готовый JSON (liveText) */ live: string, besDirty: boolean) {
-  let ok = await dPut(WKEY + '/s', `{"live":${live},` + journal(besDirty)); if (ok) store.set('mfb-made', '1');
+  let ok = await dPut(WKEY + '/s', `{"live":${live},` + journal(besDirty)); if (ok) { store.set('mfb-made', '1'); if (guests) { guests = false; (await dataBox)?.delete(WKEY + '/q'); } } // гости теперь в записи мира
   store.set('mfb-edits', JSON.stringify([...edits])); for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
   if (!ok) saveWorld();
 }

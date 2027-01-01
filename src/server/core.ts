@@ -79,7 +79,8 @@ import { unseen } from '../core/entity/ai/pathFast.ts';
 import { HAS, MOVING, SIZE, aroundOf, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { fluidOf, Fluids } from '../core/world/fluid.ts';
-import { PORTAL, gateAt, raise, sheet } from '../core/world/portal.ts';
+import { PORTAL, gateAt, raise, sheet, type Axis, type Gate } from '../core/world/portal.ts';
+import { Passage } from './passage.ts';
 import type { Dim } from '../core/worldgen/dims.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
@@ -544,10 +545,12 @@ export class Core {
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = blankPerf(); if (a.on) this.perf.kinds = {}; break;
-      case 'arrive': { const w = this.world, B = 128 - 1, top = (x: number, z: number) => { let y = w.endless ? this.topOf(x, z) : w.top(x, z); for (; y >= w.min; y--) { const s = w.at(x, y, z); if (s && (fluidOf(s) || (this.env.boxes(s)?.length ?? 1) > 0)) break; } return y + 1; }, flag = (x: number, y: number, z: number, f: number) => ((info(w.at(x, y, z) ?? 'minecraft:air')?.flags ?? 0) & f) !== 0;
-        let g = a.gate && gateAt((x, y, z) => w.at(x, y, z), a.gate); if (!g) { const made = raise({ min: w.min, max: this.dim === 'the_nether' ? w.min + B : w.max, top, yields: (x, y, z) => { const s = w.at(x, y, z); return !s || flag(x, y, z, FLAG.replaceable) && !fluidOf(s); }, solid: (x, y, z) => flag(x, y, z, FLAG.solid) }, a.at, a.axis);
-          for (const [[x, y, z], s] of made.frame) if (s ? w.at(x, y, z) !== s : w.at(x, y, z)) this.red.setBlockAndUpdate(x, y, z, s); for (const [x, y, z] of sheet(made.gate)) this.put(K(x, y, z), PORTAL(a.axis)); g = made.gate; this.afterSim(this.red.take()); this.wake(); this.flushNow(); }
-        this.send({ t: 'arrived', gate: g }); break; } // PortalForcer: портал рядом есть — к нему, нет — новый
+      case 'arrive': { const gate = this.forge(a.at, a.axis, a.gate); let steed: number | undefined;
+        for (const g of this.passage.follow(gate)) { const e = g.ents[0] as Mob | undefined; if (g.with === 'birds') for (const b of g.ents as Mob[]) { this.mobs.remove(b); this.birds.push(b); this.birdT = this.level.time; } else if (e && !e.removed) { e.rider = { fwd: 0, side: 0, yaw: e.rot ?? 0, pitch: 0 }; steed = e.id; } }
+        if (this.birds.length) this.sayBirds(); this.wake(); this.send({ t: 'arrived', gate, steed }); break; }
+      case 'depart': this.passage.birds(a.to, this.birds.map(b => this.saveEnt(this.landed(b))), a.at); this.birds = []; this.sayBirds(); break;
+      case 'sentOff': this.passage.gone = this.passage.gone.filter(g => !a.n.includes(g.n)); break;
+      case 'gate': this.passage.answer(a.cell); this.wake(); break;
       case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 32; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'pause': if (this.halted === a.on) break; this.halted = a.on; if (a.on) { this.idle = !this.clock; this.stop(); } else { if (this.idle) this.idleSince = Date.now(); this.tellDay = true; this.wake(); } break; // простой до паузы уже засчитан (catchUp), сама пауза — нет
@@ -563,7 +566,7 @@ export class Core {
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.timed(() => this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones)); break;
       case 'drop': this.timed(() => this.streamDrop(a.k)); break;
-      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
+      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}), ...(this.passage.on ? this.passage.save() : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -726,9 +729,19 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   /** вернуть в мир — с новым номером: старый мог достаться другой */
   private restoreEnts(l: SimEnt[]) {
     const ids = new Map(l.map(s => [s.id, this.entId++])); for (const s of l) if ((s as Mob).mem?.anger) (s as Mob).mem = { ...(s as Mob).mem, anger: (s as Mob).mem!.anger.flatMap(([id, n]: [number, number]) => id < 0 ? [[id, n]] : ids.has(id) ? [[ids.get(id), n]] : []) }; // хранитель помнит, на кого злился
-    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s.kind === 'mob' ? BLANK : null, ...s, id: ids.get(s.id) } as SimEnt, { fx, poison, wither } = s as any; if (s.kind === 'mob' && (fx || poison || wither)) { delete (e as any).poison; delete (e as any).wither; ((e as Mob).fx = new Effects()).load({ ...fx, ...(poison ? { poison } : {}), ...(wither ? { wither } : {}) }); } /* до 25.12.2026 яд и иссушение лежали отдельно */ this.sim.push(e); secTouch(e); if ((e as Mob).raid) this.raids.back(e as Mob);
+    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s.kind === 'mob' ? BLANK : null, ...s, id: ids.get(s.id) } as SimEnt, { fx, poison, wither } = s as any; if (s.kind === 'mob' && (fx || poison || wither)) { delete (e as any).poison; delete (e as any).wither; ((e as Mob).fx = new Effects()).load({ ...fx, ...(poison ? { poison } : {}), ...(wither ? { wither } : {}) }); } /* до 25.12.2026 яд и иссушение лежали отдельно */ { const m = e as Mob; if (m.aboard !== undefined) m.aboard = ids.get(m.aboard); if (m.crew) m.crew = m.crew.flatMap(i => ids.get(i) ?? []); } /* седок и тот, на ком он сидит, — по новым номерам */ this.sim.push(e); secTouch(e); if ((e as Mob).raid) this.raids.back(e as Mob);
       if (e.kind === 'falling') this.falling.added.push([e.id, e.x, e.y, e.z, (e as Falling).state]); else (this.store(e).changed as Set<SimEnt>).add(e); }
   }
+  /** портал рядом есть — он, нет — новый (PortalForcer) */
+  private forge(at: [number, number, number], axis: Axis, cell?: [number, number, number]): Gate {
+    const w = this.world, B = 128 - 1, top = (x: number, z: number) => { let y = w.endless ? this.topOf(x, z) : w.top(x, z); for (; y >= w.min; y--) { const s = w.at(x, y, z); if (s && (fluidOf(s) || (this.env.boxes(s)?.length ?? 1) > 0)) break; } return y + 1; }, flag = (x: number, y: number, z: number, f: number) => ((info(w.at(x, y, z) ?? 'minecraft:air')?.flags ?? 0) & f) !== 0;
+        let g = cell ? gateAt((x, y, z) => w.at(x, y, z), cell) : null; if (!g) { const made = raise({ min: w.min, max: this.dim === 'the_nether' ? w.min + B : w.max, top, yields: (x, y, z) => { const s = w.at(x, y, z); return !s || flag(x, y, z, FLAG.replaceable) && !fluidOf(s); }, solid: (x, y, z) => flag(x, y, z, FLAG.solid) }, at, axis);
+          for (const [[x, y, z], s] of made.frame) if (s ? w.at(x, y, z) !== s : w.at(x, y, z)) this.red.setBlockAndUpdate(x, y, z, s); for (const [x, y, z] of sheet(made.gate)) this.put(K(x, y, z), PORTAL(axis)); g = made.gate; this.afterSim(this.red.take()); this.wake(); this.flushNow(); this.passage.made(g); }
+    return g; }
+  /** мобы, предметы, вагонетки — через портал */
+  private passage = new Passage({ dim: () => this.dim, sim: () => this.sim, get: (x, y, z) => this.world.at(x, y, z), minY: () => this.world.min, id: (x, y, z) => this.world.idAt(x, y, z), pal: () => this.world.pal, open: to => to !== 'the_nether' || this.rule('allow_entering_nether_using_portals') !== false,
+    take: e => { const s = this.saveEnt(e as SimEnt); this.goneEnt(e as SimEnt); this.sim.splice(this.sim.indexOf(e as SimEnt), 1); return s; }, put: l => { const n = this.sim.length; this.restoreEnts(l as SimEnt[]); this.wake(); return this.sim.slice(n); },
+    awake: (x, z) => !this.world.endless || this.awake.has(ck(x >> 6, z >> 6)), forge: (at, axis, cell) => this.forge(at, axis, cell), ask: (at, r) => this.send({ t: 'askGate', at, r }), carry: g => this.send({ t: 'carried', to: g.to, at: g.at, axis: g.axis, rel: g.rel }) });
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
   /** измерение открытого мира */ private dim: Dim = 'overworld'; private get hell() { return this.dim === 'the_nether'; }
   /** вода в Незере: шипение и дым вместо неё (BucketItem.emptyContents) */ private steam(x: number, y: number, z: number) { this.fx.push(['fizz', x, y, z]); this.wake(); }
@@ -757,7 +770,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; }); // снизу вверх, с севера на юг, с запада на восток
     this.hop.load(hk); this.ripen();
     const far = (e: SimEnt) => !!a.endless || !!a.stream && !this.world.chunks.has(chunkOf(e)), sim = (a.live?.sim || []) as SimEnt[]; this.waiting = sim.filter(far); this.restoreEnts(sim.filter(e => !far(e)));
-    this.ends.load(); this.wake();
+    this.passage.load(!!a.endless, a.live); this.ends.load(); this.wake();
   }
 
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
@@ -1265,14 +1278,15 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   private unperch(now = false) { if (!this.birds.length || !now && this.birdT + 20 >= this.level.time) return; for (const e of this.birds) { this.landed(e); this.mobs.back(e); } this.birds = []; this.sayBirds(); this.wake(); }
   /** что клиент знает о поводках; где был игрок и на сколько сдвинулся за тик (getKnownMovement) */ private ropes = '[]'; private pace = [0, 0, 0]; private trod: number[] | null = null;
   private tickEnts() {
+    if (this.level.time % 20 === 0) this.passage.greet();
     MOVING.hulls = this.mobs.fleet.size ? e => hulls(this.mobs, e) : null;
     { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
-    const loud = this.vibes.any, all = [...this.sim], one = (e: SimEnt) => { e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
+    const loud = this.vibes.any, all = [...this.sim], one = (e: SimEnt) => { if (this.passage.before(e)) return; const was = [e.x, e.y, e.z]; e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') { const K = this.perf.kinds; if (!K) this.mobs.tick(e as Mob); else { const t = performance.now(); this.mobs.tick(e as Mob); const q = K[(e as Mob).type] ??= [0, 0], d = performance.now() - t; q[0]++; q[1] += d; if (d > this.slow[1]) this.slow = [(e as Mob).type, d]; } } else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
       if (late) this.shot(e); if (loud && (e.kind === 'item' || e.kind === 'falling' || e.kind === 'tnt' || e.kind === 'minecart' || e.kind === 'xp')) { this.thud(e, y); if (e.onGround && !e.removed) this.stepOn(e, onPos(e, f32(.2), this.mobs.env.get)); }
       else if (e.onGround && !e.removed && e.kind !== 'mob' && (aroundOf(e, this.mobs.env.get, this.world.min)?.has ?? HAS.ore) & HAS.ore) this.graze(...onPos(e, f32(.2), this.mobs.env.get) as [number, number, number]);
-      if (!e.removed) secTouch(e); if (!e.removed && (e as Mob).crew?.length && !MOBS[(e as Mob).type].boat) this.mobs.ride(e as Mob, one); };
+      if (!e.removed) this.passage.after(e, was); if (!e.removed) secTouch(e); if (!e.removed && (e as Mob).crew?.length && !MOBS[(e as Mob).type].boat) this.mobs.ride(e as Mob, one); };
     for (const e of all) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт тот, на ком он сидит */ if (p.aboard !== undefined) { p.aboard = undefined; this.mobs.brain(p).steed = null; } if ((e.kind === 'mob' || e.kind === 'item' || e.kind === 'minecart') && !(e as Mob).rider && this.afar(e.x, e.z)) { if (e.kind === 'mob' && (this.level.time + e.id) % 20 === 0) this.mobs.idle(p); continue; } } one(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)
   }
   /** после изменений симуляции (сущности): соседи, опора, сигнал — как после тика редстоуна */
