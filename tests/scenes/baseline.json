@@ -416,6 +416,8 @@
  "moss-farm-4core": 0,
  "moss-farm-4core-off": 529,
  "natural": 0,
+ "nether-exit-open": 0,
+ "nether-portal": 0,
  "note-hopper": 0,
  "nylium": 0,
  "observer-pulse": 0,
@@ -521,10 +523,10 @@
  "torch-drop": 0,
  "torch-inverter": 0,
  "trapdoor-updates": 0,
+ "trapped-chest": 0,
  "trial-omen": 0,
  "trial-round": 0,
  "trial-slime": 0,
- "trapped-chest": 0,
  "tripwire": 0,
  "tripwire-more": 0,
  "turtle-hatch": 0,
@@ -539,6 +541,5 @@
  "wire-shapes": 0,
  "xp-bottle": 0,
  "xp-follow": 0,
- "xp-pit": 0,
- "nether-portal": 0
+ "xp-pit": 0
 }
