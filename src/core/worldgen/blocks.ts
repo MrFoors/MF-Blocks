@@ -4,7 +4,7 @@ import { hash } from './random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { LITTER, SPIKE, lies, spikeHolds, survives } from '../world/support.ts';
+import { LITTER, SPIKE, lies, opaque, spikeHolds, survives } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { at, normalNoise } from './density.ts';
@@ -27,7 +27,7 @@ const EARTH = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_b
 export function holds(w: Region, s: string, x: number, y: number, z: number) {
   const n = nameOf(s); if (LITTER.has(n)) return lies(n, w.get(x, y - 1, z));
   const drip = /^minecraft:(small|big)_dripleaf(_stem)?\b/.exec(s); if (drip) { const n = name(w, x, y - 1, z); return /half=upper/.test(s) ? n === 'small_dripleaf' : drip[1] === 'big' ? BIG.test(n) : SMALL.test(n) || EARTH.test(n) && w.get(x, y, z) === 'minecraft:water[level=0]'; }
-  if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z));
+  if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z)) || w.dark && opaque(w.get(x, y - 1, z));
   const nb = (a: number, b: number, c: number) => w.get(x + a, y + b, z + c);
   const low = 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min; if (SPIKE.test(n)) return spikeHolds(n, /direction=(\w+)/.exec(s)![1], nb, low);
   return survives(s, nb, low); // счёт от дна: нулевая высота у survives — пол редактора
@@ -47,6 +47,7 @@ export function test(p: any, tags: Tags): Test {
     case 'matching_block_tag': { const l = oneOf('#' + bare(p.tag), tags); return here((w, x, y, z) => l.has(name(w, x, y, z))); }
     case 'matching_fluids': { const l = oneOf(p.fluids, tags); return here((w, x, y, z) => { const q = fluidOf(w.get(x, y, z)); return l.has(!q ? 'empty' : (q.a >= 8 ? '' : 'flowing_') + q.t); }); }
     case 'inside_world_bounds': return here((w, x, y, z) => { const c = w.chunk(w.cx * 16, w.cz * 16)!; return y >= c.min && y < c.min + c.height; });
+    case 'height_range': { const at = (a: any, c: { min: number, deep: number }) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : a.below_top !== undefined ? c.min + c.deep - 1 - a.below_top : 32 + a.relative_to_sea_level); return here((w, _x, y) => { const c = w.around[4]; return y >= at(p.min_inclusive, c) && y <= at(p.max_inclusive, c); }); } // от моря считают только в Незере, оно на 32
     case 'solid': return here((w, x, y, z) => solid(w.get(x, y, z)));
     case 'replaceable': return here((w, x, y, z) => soft(w.get(x, y, z)));
     case 'has_sturdy_face': return here((w, x, y, z) => faceFull(w.get(x, y, z), p.direction));

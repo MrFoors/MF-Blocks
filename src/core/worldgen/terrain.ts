@@ -45,7 +45,7 @@ export class Terrain {
   /** А1: заполнить чанк; beard — постройки рядом, под которые подстроить землю. Возвращает расчёт воды — он же решает, чем заполнить туннели */
   fill(c: Chunk, beard?: Beard) {
     const { density: d } = this; d.reset(); const X = c.cx * 16, Z = c.cz * 16, a = this.wet(c.cx, c.cz, c.min, c.height), id = [c.pal.id(this.stone), 0, c.pal.id(LIQUID[WATER]), c.pal.id(LIQUID[LAVA])];
-    const H = !(a instanceof Aquifer) ? c.height : Math.min(c.height, Math.ceil((Math.max(this.roof(c, beard), a.high + 1, this.settings.sea_level) - c.min) / 32) * 32); // по 32 — чтобы у соседей чаще совпадало: общий край не считается дважды
+    const H = !(a instanceof Aquifer) ? c.deep : Math.min(c.height, Math.ceil((Math.max(this.roof(c, beard), a.high + 1, this.settings.sea_level) - c.min) / 32) * 32); // по 32 — чтобы у соседей чаще совпадало: общий край не считается дважды
     const p = d.sample(this.settings.noise_router.final_density, volume(16, H, 16, X, c.min, Z));
     if (R && a instanceof Aquifer) { // то же, что ниже, но на Rust (land.rs)
       R.P.set(p); R.begin(X, c.min, Z, H); if (beard) beardFast(R, beard); a.fast(R); const n = R.fill(id[STONE], id[WATER], id[LAVA]); c.ids.set(R.IDS.subarray(0, H << 8)); for (let i = 0; i < n; i++) { const m = R.MARKS[i]; c.marks.push([X + (m & 15), c.min + (m >> 8), Z + (m >> 4 & 15)]); } return a; }

@@ -40,7 +40,7 @@ function balls(n: number, rnd: GameRandom, x0: number, x1: number, y0: number, y
   for (let i = 0; i < n - 1; i++) if (R[i] > 0) for (let j = i + 1; j < n; j++) if (R[j] > 0) { const dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j], dr = R[i] - R[j]; if (dr * dr > dx * dx + dy * dy + dz * dz) { if (dr > 0) R[j] = -1; else R[i] = -1; } }
 }
 export class Ore {
-  readonly size: number; private lose: number; private targets: { state: string, rule: Rule }[]; private tags: Record<string, Set<string>>;
+  readonly size: number; protected lose: number; protected targets: { state: string, rule: Rule }[]; protected tags: Record<string, Set<string>>;
   /** номер состояния → ответ каждой замены (палитра одна на мир) */
   private known: (0 | 1 | 2)[][] = []; private pal: Palette | null = null; private out: number[] = [];
   /** o — файл игры worldgen/feature/ore_*.json */
@@ -74,5 +74,13 @@ export class Ore {
               c.put(at, this.out[t]); any = true; break; } } } } }
     return any; // ponytail: живые карты высот руда не меняет — камень на камень
   }
-  private airy(w: Region, x: number, y: number, z: number) { const a = (x: number, y: number, z: number) => { const c = w.chunk(x, z); return !c || c.idAt(x, y, z) < 2; }; return a(x, y - 1, z) || a(x, y + 1, z) || a(x, y, z - 1) || a(x, y, z + 1) || a(x - 1, y, z) || a(x + 1, y, z); }
+  protected airy(w: Region, x: number, y: number, z: number) { const a = (x: number, y: number, z: number) => { const c = w.chunk(x, z); return !c || c.idAt(x, y, z) < 2; }; return a(x, y - 1, z) || a(x, y + 1, z) || a(x, y, z - 1) || a(x, y, z + 1) || a(x - 1, y, z) || a(x + 1, y, z); }
+}
+/** ScatteredOreFeature: древние обломки — поодиночке, у воздуха не бывает */
+export class Crumbs extends Ore {
+  override place(w: Region, r: GameRandom, ox: number, oy: number, oz: number) {
+    for (let i = 0, n = r.int(this.size + 1); i < n; i++) { const d = Math.min(i, 7), one = () => Math.round(f(f(r.float() - r.float()) * d)), x = ox + one(), y = oy + one(), z = oz + one(), was = w.name(x, y, z);
+      for (const t of this.targets) if (tri(t.rule, was, this.tags) === 1 && (this.lose <= 0 || this.lose < 1 && r.float() >= this.lose || !this.airy(w, x, y, z))) { w.set(x, y, z, t.state); break; } }
+    return true;
+  }
 }

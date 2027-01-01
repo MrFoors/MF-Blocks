@@ -14,7 +14,8 @@ import { built, lay, type Built } from './built.ts';
 import { Places, type Start } from './places.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, Palette, Region } from './chunk.ts';
-import { DIMS, NetherClimate, type Dim } from './dims.ts';
+import { DIMS, HELL, NetherClimate, type Dim } from './dims.ts';
+import { ORDER_NETHER } from './gen/order.ts';
 import type { Files } from './density.ts';
 import { CAVES, DARK, Decorator, GROVE, PLANTS, UNDER, WOODS, YARD } from './features.ts';
 import { Terrain } from './terrain.ts';
@@ -56,8 +57,8 @@ export class Lands implements LandSource {
   }
   chunk(cx: number, cz: number, beard?: Beard, look?: (name: string, c: Chunk) => void) {
     let at = performance.now(); const step = (name: string, what: string, c: Chunk) => { const t = performance.now(); spend(what, t - at); look?.(name, c); at = performance.now(); };
-    const { t, climate: k } = this, { min, height } = DIMS[this.dim], c = new Chunk(cx, cz, this.pal, min, height); if (k) c.zones = { ids: k.chunk(t.density, cx, cz, c.min >> 2, c.height >> 2), names: k.biomes, zoom: this.zoom }; step('biomes', 'биомы', c);
-    const water = t.fill(c, beard); step('fill', 'камень, пещеры, вода', c); const top = this.s.build(c, t.stone); step('surface', 'поверхность', c); t.carve(c, this.k.mask(this.seed, cx, cz, this.k.same, -1, min, height), water, k ? top : undefined); step('carve', 'туннели', c); c.freeze(); return c; // ponytail: туннели во всех биомах одного измерения одни и те же
+    const { t, climate: k } = this, { min, height, deep } = DIMS[this.dim], c = new Chunk(cx, cz, this.pal, min, height, undefined, deep); if (k) c.zones = { ids: k.chunk(t.density, cx, cz, c.min >> 2, c.height >> 2), names: k.biomes, zoom: this.zoom }; step('biomes', 'биомы', c);
+    const water = t.fill(c, beard); step('fill', 'камень, пещеры, вода', c); const top = this.s.build(c, t.stone); step('surface', 'поверхность', c); t.carve(c, this.k.mask(this.seed, cx, cz, this.k.same, -1, min, deep), water, k ? top : undefined); step('carve', 'туннели', c); c.freeze(); return c; // ponytail: туннели во всех биомах одного измерения одни и те же
   }
 }
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
@@ -74,14 +75,14 @@ class Recent<T> { private m = new Map<string, T>(); private n: number; construct
     if (this.m.size > this.n) this.m.delete(this.m.keys().next().value!); return v; } }
 
 /** держатся сбоку или сверху */ const SIDEWAYS = /^minecraft:(vine|cocoa|shelf_mushroom|mangrove_propagule)\b/;
-/** в пещерах и в море сбоку — ещё лишайник и кораллы, а сверху висят шипы, лозы, корни и мох */ const WALLS = /^minecraft:(glow_lichen|sculk_vein|\w+_wall_fan)\b/, HANGING = /^minecraft:((pointed_dripstone|sulfur_spike)\b.*direction=down|cave_vines|pale_hanging_moss|hanging_roots)/, DRIP = /^minecraft:(big|small)_dripleaf/, WET = /waterlogged=true|seagrass|kelp/;
+/** в пещерах и в море сбоку — ещё лишайник и кораллы, а сверху висят шипы, лозы, корни и мох */ const WALLS = /^minecraft:(glow_lichen|sculk_vein|\w+_wall_fan)\b/, HANGING = /^minecraft:((pointed_dripstone|sulfur_spike)\b.*direction=down|cave_vines|weeping_vines|pale_hanging_moss|hanging_roots)/, DRIP = /^minecraft:(big|small)_dripleaf/, WET = /waterlogged=true|seagrass|kelp/;
 export class Endless {
   private seed: bigint; private dim: typeof DIMS[Dim]; private pal: Palette; private decor: Decorator; private land: LandSource['chunk']; private places: Places | null; private rock = new Map<number, boolean>();
   private lands = new Recent<Promise<Chunk>>(320); private decos = new Recent<Deco>(1024); private whole = new Recent<Promise<Map<string, Built>>>(64); private shafts = new Recent<Promise<Built | undefined>>(512); // чанк толщи — 196 КБ
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean, rails: boolean, dim: Dim) { this.dim = DIMS[dim]; this.halls = halls; this.rails = rails; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim === 'the_nether') return new Endless(seed, l.pal, await Decorator.load([], get, []), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), null, true, true, true, true, dim); // ponytail: пока без украшений и построек
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim === 'the_nether') return new Endless(seed, l.pal, await Decorator.load(HELL, get, undefined, [], ORDER_NETHER), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), null, true, true, true, true, dim); // ponytail: пока без построек
     const table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9, gen >= 17, dim); }
 
   /** толща чанка, уже подогнанная под постройки рядом */
@@ -114,7 +115,7 @@ export class Endless {
   }
   /** кусок (x, z) — номера 64×64, как у World.chunks */
   async tile(x: number, z: number): Promise<Tile> {
-    const { min: MIN_Y, height: HEIGHT, tall } = this.dim; const X = x * TILE - 2, Z = z * TILE - 2, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(Array.from({ length: SIDE * SIDE }, (_, i) => { const cx = X + i % SIDE, cz = Z + Math.floor(i / SIDE); return this.ground(cx, cz); })), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); if (p) { this.urgent++; const done = () => { this.urgent--; }; p.over(x0 - 1, z0 - 1, x1 + 1, z1 + 1, true).then(done, done); } // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
+    const { min: MIN_Y, height: HEIGHT } = this.dim; const X = x * TILE - 2, Z = z * TILE - 2, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(Array.from({ length: SIDE * SIDE }, (_, i) => { const cx = X + i % SIDE, cz = Z + Math.floor(i / SIDE); return this.ground(cx, cz); })), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); if (p) { this.urgent++; const done = () => { this.urgent--; }; p.over(x0 - 1, z0 - 1, x1 + 1, z1 + 1, true).then(done, done); } // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
     const land = await asked, here = await sites, put = new Map<string, Built[]>();
     const at = (cx: number, cz: number) => land[(cz - Z) * SIDE + cx - X], around = (cx: number, cz: number) => Array.from({ length: 9 }, (_, i) => at(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3)));
     const live = (cx: number, cz: number) => here.filter(({ fit, area: a }) => fit && cx >= a[0] && cx <= a[2] && cz >= a[1] && cz <= a[3]);
@@ -128,14 +129,14 @@ export class Endless {
       for (const { log, a, b, must } of parts) for (let i = a; i < b; i += 3) { const q = place(log, i), was = before(log, i), v = ids[q]; if (!must && this.halls && (v < 2 || this.rails && !this.soft(v)) && this.soft(was)) continue; if (must || v === was || this.soft(v) || this.woods && this.yields(v, log[i + 2])) ids[q] = log[i + 2]; }
       // соседи украшали порознь: под растением могло оказаться не то. Без опоры — убрать, снизу вверх (верх высокого уйдёт вслед за низом)
       const loose: number[] = []; for (const p of parts) if (p.order >= (this.caves ? 70000 : 90000) && !p.must) for (let i = p.a; i < p.b; i += 3) { const q = place(p.log, i); if (ids[q] === p.log[i + 2] && this.leans(p.log[i + 2])) loose.push(q); }
-      if (loose.length) { const done = new Chunk(cx, cz, this.pal, c.min, c.height, ids), near = around(cx, cz); near[4] = done; const r = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); // у соседей — земля без украшений: сбоку растения держатся только за неё
+      if (loose.length) { const done = new Chunk(cx, cz, this.pal, c.min, c.height, ids, c.deep), near = around(cx, cz); near[4] = done; const r = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); // у соседей — земля без украшений: сбоку растения держатся только за неё
         loose.sort((a, b) => a - b); const side = (s: string) => SIDEWAYS.test(s) || this.caves && WALLS.test(s), hang = this.woods ? loose.filter(q => { const s = this.pal.list[ids[q]]; return side(s) || this.caves && HANGING.test(s); }).reverse() : []; // лианы висят друг на друге — их сверху вниз
         for (const q of hang.length ? [...loose, ...hang] : loose) { const s = this.pal.list[ids[q]], x = cx * 16 + (q & 15), y = (q >> 8) + c.min, z = cz * 16 + (q >> 4 & 15); if (this.woods && side(s) && ((q & 15) % 15 === 0 || (q >> 4 & 15) % 15 === 0)) { rim.push([x & CH - 1, y, z & CH - 1]); continue; } /* держится, может быть, за дерево в соседнем чанке — проверим, когда готов весь кусок */ if (ids[q] && !holds(r, s, x, y, z)) ids[q] = WET.test(s) ? this.pal.id(SEA_WATER) : 0; } }
       const own = new Map<string, Data>(); for (const d of all) for (const [k, v, id] of d.data) { const [a, b, e] = k.split(',').map(Number); if (ids[c.index(a, b, e)] === id) own.set(k, v); } // блок на месте — его данные тоже
       for (const [k, v] of own) { const [a, b, e] = k.split(',').map(Number), n = slotsOf(this.pal.list[ids[c.index(a, b, e)]]), map = v.LootTable && MAPS.test(v.LootTable) && p ? await p.treasure(a, e) : null; bes.push([k, { ...v, ...v.LootTable && n && n !== 27 && { slots: n }, ...v.LootTable?.includes('abandoned_camp') && { biome: c.biome(a, b, e) }, ...map && { treasure: { ...map, map: (map.x >> 4 & 32767) * 65536 + (map.z >> 4 & 65535) } } }]); }
       for (const b of put.get(key(cx, cz)) ?? []) mobs.push(...b.mobs); mobs.push(...deco(cx, cz).mobs!);
       const wet = new Set<string>(); for (const m of [...c.marks, ...all.flatMap(d => d.marks)]) if (/^minecraft:(water|lava)\b/.test(this.pal.list[ids[c.index(...m)]])) wet.add(m.join()); flow.push(...wet);
-      if (c.zones) { area ??= { ids: new Uint8Array((tall >> 2) * 256), names: c.zones.names }; const n = HEIGHT >> 2, a = (cx - x * TILE) * 4, b = (cz - z * TILE) * 4; for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) for (let h = 0; h < tall >> 2; h++) area.ids[h << 8 | b + p << 4 | a + q] = c.zones.ids[((p + 1) * 6 + q + 1) * n + Math.min(h, n - 1)]; }
+      if (c.zones) { area ??= { ids: new Uint8Array((HEIGHT >> 2) * 256), names: c.zones.names }; const n = HEIGHT >> 2, a = (cx - x * TILE) * 4, b = (cz - z * TILE) * 4; for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) for (let h = 0; h < n; h++) area.ids[h << 8 | b + p << 4 | a + q] = c.zones.ids[((p + 1) * 6 + q + 1) * n + h]; }
       const ox = (cx - x * TILE) * 16, oz = (cz - z * TILE) * 16;
       for (let h = 0; h < HEIGHT; h++) { let l = layers[h]; for (let i = 0; i < 256; i++) { const v = ids[h << 8 | i]; if (v < 2) continue; let n = num.get(v); if (n === undefined) num.set(v, n = pal.push(this.pal.list[v]) - 1); if (!l) l = layers[h] = new Uint16Array(CH * CH); l[(oz + (i >> 4)) << 6 | ox + (i & 15)] = n; } }
     }
