@@ -75,7 +75,7 @@ export const skyLight = new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math
 export const SUN = new THREE.Vector3(0.55, 1, 0.35).normalize();
 export const sun = new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI);
 export const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); export const LAND = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)'); // телефон лёжа // ПК: целый масштаб интерфейса, тени детальнее
-sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.matches ? 4096 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.castShadow = false; /* включает applyShadows */ sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.matches ? 4096 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 export const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
 shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
