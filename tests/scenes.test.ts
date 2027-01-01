@@ -87,6 +87,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (paste) { core.handle({ t: 'load', world: new World().dump() }); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
     for (const [k, v] of bes) cells.push(['b:' + k, JSON.stringify(v)]); core.handle({ t: 'edit', cells, quiet: true }); }
   else core.handle({ t: 'load', world: w.dump(), bes } as any);
+  (core as any).passage.on = true; // портал Незера уводит, как в одиночном мире
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
   { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)
     if (ord.length) core.hop.load(ord.map(k => [k, core.world.get(k)!])); }
