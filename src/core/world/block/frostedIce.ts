@@ -7,7 +7,7 @@ const few = (r: Redstone, x: number, y: number, z: number, n: number) => DIRS.fi
 const between = (r: Redstone, a: number, b: number) => a + r.roll(b - a + 1);
 /** растаял сосед: лёд, у которого не осталось и двух, тает следом (neighborChanged) */
 const fall = (r: Redstone, x: number, y: number, z: number) => { for (const d of DIRS) { const p = next(x, y, z, d); if (ice(r, ...p) && few(r, ...p, 2)) melt(r, ...p); } };
-function melt(r: Redstone, x: number, y: number, z: number) { r.setBlockAndUpdate(x, y, z, 'minecraft:water[level=0]'); r.onLiquid?.(x, y, z); fall(r, x, y, z); }
+function melt(r: Redstone, x: number, y: number, z: number) { const dry = r.arid?.(x, y, z); r.setBlockAndUpdate(x, y, z, dry ? null : 'minecraft:water[level=0]'); if (!dry) { r.onLiquid?.(x, y, z); fall(r, x, y, z); } }
 const ageOf = (s: string) => +(/age=(\d)/.exec(s)?.[1] ?? 0);
 /** slightlyMelt: на ступень тоньше; true — растаял */
 function thin(r: Redstone, x: number, y: number, z: number) { const s = r.get(x, y, z)!, a = ageOf(s); if (a < 3) { r.setQuiet(K(x, y, z), `minecraft:frosted_ice[age=${a + 1}]`); return false; } melt(r, x, y, z); return true; }

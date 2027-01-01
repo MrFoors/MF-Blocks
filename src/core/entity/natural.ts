@@ -27,7 +27,7 @@ export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] 
 /** из одной стаи: первый и сколько уже есть */
 export type Pack = { n: number, first?: unknown, gang?: { baby?: boolean, camel?: boolean } };
 export type Wild = {
-  get: Get, /** то же номером состояния: правила опоры считаются по одному разу на вид и состояние */ ids?: { at: (x: number, y: number, z: number) => number, pal: string[] }, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
+  get: Get, /** то же номером состояния: правила опоры считаются по одному разу на вид и состояние */ ids?: { at: (x: number, y: number, z: number) => number, pal: string[] }, /** плотный ли блок (FLAG.conductor) — сразу по номеру, без строк */ wall?: (x: number, y: number, z: number) => boolean, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** мир с крышей (Незер) */ roof?: boolean, /** точка появления мира */ home: number[] | null,
   /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,
   /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice, /** память мира — перебор мест считает модуль на Rust (far — расстояние до того же hero, dice — тот же lot) */ ground?: Ground };
 
@@ -125,7 +125,8 @@ export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (ty
 export function leafless(w: Pick<Wild, 'get' | 'min' | 'top'>, x: number, z: number, leafy = false) { let y = w.top(x, z); for (; y >= w.min; y--) { const s = w.get(x, y, z); if (s && (leafy || !/_leaves\b/.test(s)) && (fluidOf(s) || flags(s) & FLAG.solid)) break; } return y; }
 /** первый свободный сверху: оцелоту и попугаю листва — в счёт */
 function ground(type: string, w: Wild, x: number, z: number) {
-  const y = leafless(w, x, z, type === 'ocelot' || type === 'parrot'), s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
+  let y = leafless(w, x, z, type === 'ocelot' || type === 'parrot'); if (w.roof) { y++; do y--; while (y >= w.min && w.get(x, y, z)); do y--; while (!w.get(x, y, z) && y > w.min); if (!WATER.test(type) && type !== 'strider') return LOW.test(w.get(x, y - 1, z) ?? '') ? y - 1 : y; return y; } // под крышей: сквозь неё до воздуха и по воздуху до дна (getTopNonCollidingPos)
+  const s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
 }
 /** случайное стад чанка (setDecorationSeed): от числа мира и места — в одном и том же мире стада всегда одни и те же */
 export function herdDice(seed: bigint, cx: number, cz: number): Dice { const r = new GameRandom(seed), a = r.long() | 1n, b = r.long() | 1n; return new GameRandom(BigInt.asIntN(64, BigInt(cx * 16) * a + BigInt(cz * 16) * b ^ seed)); }

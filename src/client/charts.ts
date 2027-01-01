@@ -9,12 +9,12 @@ import { ents } from '../render/ents.ts';
 import { chartOf, view } from '../render/item/chart.ts';
 import { wake } from '../render/scene.ts';
 import { own, pinv } from './inv.ts';
-import { SOLO, store } from './state.ts';
+import { DIM, SOLO, store } from './state.ts';
 import { dGet, dPut } from './ui/projects.ts';
 
 type Rec = { m: Chart, ver: number };
 const all = new Map<number, Rec | null>(), asked = new Set<number>(), late = new Set<number>(), url = (id: number) => 'https://mfb.local/map/' + id;
-export const HERE = SOLO?.id ?? 'editor', ID = 'minecraft:map_id', AIMS = 'minecraft:map_decorations', POST = 'minecraft:map_post_processing';
+/** в каком мире и измерении карта начата */ const here = () => (SOLO?.id ?? 'editor') + (DIM === 'overworld' ? '' : '/' + DIM); export const ID = 'minecraft:map_id', AIMS = 'minecraft:map_decorations', POST = 'minecraft:map_post_processing';
 const pack = (m: Chart) => { let s = ''; for (let i = 0; i < m.c.length; i += 8192) s += String.fromCharCode(...m.c.subarray(i, i + 8192)); return JSON.stringify({ ...m, c: btoa(s) }); };
 const unpack = (s: string): Chart => { const m = JSON.parse(s); return { ...m, c: Uint8Array.from(atob(m.c), c => c.charCodeAt(0)) }; };
 /** карта по номеру: null — нет такой, undefined — читается */
@@ -28,7 +28,7 @@ function save() { clearTimeout(timer); timer = undefined; for (const id of late)
 const soon = (id: number) => { late.add(id); timer ??= setTimeout(save, 5000); };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 /** новая карта: номер */
-export function add(m: Chart): number { const id = +(store.get('mfb-maps') || 0); store.set('mfb-maps', String(id + 1)); all.set(id, { m: { ...m, world: m.world ?? HERE }, ver: 0 }); soon(id); return id; }
+export function add(m: Chart): number { const id = +(store.get('mfb-maps') || 0); store.set('mfb-maps', String(id + 1)); all.set(id, { m: { ...m, world: m.world ?? here() }, ver: 0 }); soon(id); return id; }
 
 coreHooks.chart = e => { const r = all.get(e.id); if (!r) return; e.at.forEach((i, k) => { r.m.c[i] = e.v[k]; }); if (e.at.length) r.ver++; if (e.flags) r.m.flags = e.flags; soon(e.id); wake(); };
 /** игрок прогулки: x, z — координаты игры; ставит client/item/map.ts */
@@ -36,7 +36,7 @@ export const holder: { at: { x: number, z: number, yaw: number } | null } = { at
 const has = (id: number) => pinv.items.some(it => (it?.components as any)?.[ID] === id);
 view.of = id => {
   if (chart(id) === undefined) return undefined; const r = all.get(id); if (!r) return null; const frames = []; for (const e of ents.values()) if (e.item && chartOf(e.item) === id) frames.push(e);
-  return { m: r.m, ver: r.ver, marks: marks(r.m, holder.at && r.m.world === HERE && has(id) ? holder.at : null, r.m.aims, frames) };
+  return { m: r.m, ver: r.ver, marks: marks(r.m, holder.at && r.m.world === here() && has(id) ? holder.at : null, r.m.aims, frames, r.m.world?.endsWith('/the_nether') ? performance.now() / 50 : undefined) };
 };
 mc.chartInfo.of = chart; atlas.scale = id => chart(id)?.k ?? null;
 
@@ -55,8 +55,9 @@ export function tidy(): boolean {
 const live = new Set<number>();
 /** какие карты в руках: сказать ядру, что рисовать (только начатые в этом мире и не запертые) */
 export function hands(ids: (number | null)[]) {
+  ids = ids.filter(id => id !== null && (!live.has(id) || chart(id)?.world === here())); // ушёл в другое измерение с картой в руке
   for (const id of live) if (!ids.includes(id)) { live.delete(id); sendChart(id); }
-  for (const id of ids) { if (id === null || live.has(id)) continue; const m = chart(id); if (!m || m.lock || m.world !== HERE) continue; live.add(id); sendChart(id, m); }
+  for (const id of ids) { if (id === null || live.has(id)) continue; const m = chart(id); if (!m || m.lock || m.world !== here()) continue; live.add(id); sendChart(id, m); }
 }
 export { flagAt };
 export const idOf = (it: It | null | undefined): number | null => (it?.components as any)?.[ID] ?? null;

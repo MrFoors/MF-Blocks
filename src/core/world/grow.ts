@@ -153,9 +153,10 @@ export class Growth {
   /** случайный тик портала */ onPortal: ((x: number, y: number, z: number) => void) | null = null;
   /** листва опала — добыча */ onDecay: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** сосулька капает (drip.ts): v — случайное число */
-  drip(x: number, y: number, z: number, v: number) { const d = drip(this.get, [x, y, z], v); if (!d) return; if ('clay' in d) this.set(...d.clay, 'minecraft:clay'); else this.onDrip?.(...d.pot, d.delay); }
+  drip(x: number, y: number, z: number, v: number) { const d = drip(this.get, [x, y, z], v); if (!d) return; if ('clay' in d) { if (!this.arid?.(...d.clay)) this.set(...d.clay, 'minecraft:clay'); } else this.onDrip?.(...d.pot, d.delay); }
   /** растёт сама или сталагмит под ней */
   stalk(x: number, y: number, z: number, down: boolean) { for (const c of grown(this.get, [x, y, z], down, this.min)) this.set(...c); }
+  /** вода здесь испаряется (WATER_EVAPORATES) */ arid: ((x: number, y: number, z: number) => boolean) | null = null;
   /** капля полетела в котёл: долетит через delay тиков */ onDrip: ((x: number, y: number, z: number, delay: number) => void) | null = null;
   /** сверка со сценой: случайное — от зерна, как в игре */ dice: Dice | null = null;
   /** сундук открыт (медный не зеленеет) */ ajar: (x: number, y: number, z: number) => boolean = () => false; /** хорус вырос, засох */ onSound: ((x: number, y: number, z: number, ev: string) => void) | null = null;
@@ -175,7 +176,7 @@ export class Growth {
     if (ages(n, p)) { grows(this.ager, x, y, z, s); return; }
     if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
-      if (this.light(x, y, z, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
+      if (this.light(x, y, z, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' && !this.arid?.(x, y, z) ? 'minecraft:water[level=0]' : null);
       return;
     }
     if (n in CROPS) {

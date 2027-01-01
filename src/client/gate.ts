@@ -20,8 +20,8 @@ import { me } from './item/item.ts';
 import { boxesAt, leave, remount } from './walk.ts';
 import type { Guest } from '../server/passage.ts';
 
-/** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false };
-/** сколько тиков в портале; пауза после перехода, пока не вышел; сила картинки; клетка, где вошёл */ let time = 0, rest = 10, haze = 0, cell: [number, number, number] = [0, 0, 0];
+/** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false, /** сила портала 0…1: пелена и качка (darkness.ts) */ haze: 0 };
+/** сколько тиков в портале; пауза после перехода, пока не вышел; клетка, где вошёл */ let time = 0, rest = 10, cell: [number, number, number] = [0, 0, 0];
 const veil = document.createElement('div'); veil.id = 'gateOv'; veil.hidden = true; $('walkUI').prepend(veil);
 
 /** клетка портала, которой касается игрок: вся клетка, а не тонкое полотно — как у всех сущностей (сцена nether-go) */
@@ -31,7 +31,7 @@ function touched(w: Walker): [number, number, number] | null {
 }
 /** тик игрока: true — пора идти */
 export function gateTick(w: Walker) {
-  if (trip.on) return; const at = touched(w), was = haze; haze = Math.max(0, Math.min(1, haze + (at && !rest ? .0125 : -.05))); if (haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (haze || was) { veil.hidden = !haze; veil.style.opacity = String(haze < 1 ? haze ** 4 * .8 + .2 : 1); }
+  if (trip.on) return; const at = touched(w), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
   if (rest) { if (at) rest = 10; else rest--; return; } // getDimensionChangingDelay: у игрока 10 тиков, и они не идут, пока он в портале
   if (!at) { time = Math.max(0, time - 4); return; } if (!time) cell = at;
   if (!SOLO || !world.endless || me.riding() || w.life?.dead || DIM === 'overworld' && !rule('allow_entering_nether_using_portals')) return;
@@ -53,8 +53,8 @@ type Due = { at: [number, number, number], gate?: [number, number, number], axis
 const due = (): Due | null => { try { return JSON.parse(store.get('mfb-gate') || 'null'); } catch { return null; } };
 
 coreHooks.askGate = async (at, r) => sendGate((SOLO && await known(DIM, at, r) || undefined) as [number, number, number] | undefined);
-/** вошёл верхом: конь или вагонетка уже уходят, игрок — с ними */
-coreHooks.carried = async e => { const w = me.w; if (!w || trip.on) return; await goThere(w, e.to, e.at, async () => ({ at: e.at, gate: (await known(e.to, e.at, e.to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: e.axis, rel: e.rel })); sound('block.portal.travel', .25, Math.random() * .4 + .8); };
+/** вошёл верхом: конь или вагонетка уже уходят, игрок — с ними; или его жемчуг улетел в портал и ждёт хозяина */
+coreHooks.carried = async e => { const w = me.w; if (!w || trip.on || w.life?.dead) return; if (e.pearl) me.alight(); await goThere(w, e.to, e.at, async () => ({ at: e.at, gate: (await known(e.to, e.at, e.to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: e.axis, rel: e.rel })); sound('block.portal.travel', .25, Math.random() * .4 + .8); };
 /** кто ушёл через портал, пока игрок был здесь, — в запись того мира; там подождут */
 async function sendOff(to: Dim, l: Guest[]) {
   if (!l.length) return; const k = dimUrl(SOLO!.id, to) + '/q', was = JSON.parse(await dGet(k) || '[]') as Guest[], n = new Set(was.map(g => g.n)); if (await dPut(k, JSON.stringify([...was, ...l.filter(g => !n.has(g.n))]))) sendSentOff(l.map(g => g.n));
@@ -67,7 +67,7 @@ async function cross(w: Walker, at: [number, number, number]) {
 }
 /** открыть другое измерение у точки (координаты игры); due — ещё и найти там портал. Возродиться дома — без портала */
 export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
-  if (trip.on) return; trip.on = true; haze = time = 0; veil.hidden = true;
+  if (trip.on) return; trip.on = true; time = 0; veil.hidden = true; // качка проходит уже на той стороне, как в игре
   try {
     openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
     leaveDim(to); store.set('mfb-gate', task ? JSON.stringify(task) : ''); w.place(p[0], p[1] - .5, p[2]); w.vx = w.vy = w.vz = 0; w.fallDist = 0; store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); // одним махом: закрыли вкладку — откроется уже здесь

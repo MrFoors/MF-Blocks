@@ -38,7 +38,7 @@ export class Redstone {
   /** форма блока со связями (стена, забор…) от соседей */ onConnect?: (k: string, s: string) => string;
   /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */ onShapeSupport?: (k: string, s: string) => boolean;
   /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */ onPush?: (k: string, moved: string, dir: Dir, extending: boolean, source: boolean, p: number, np: number) => void;
-  /** небо над датчиком: свет с учётом ночи и погоды, угол солнца */ sun?: (x: number, y: number, z: number) => [number, number]; /** сколько раз открыт контейнер в клетке */ readonly open = new Map<string, number>(); /** пересчитать открывших */ recount?: (x: number, y: number, z: number) => void;
+  /** небо над датчиком: свет с учётом ночи и погоды, угол солнца */ sun?: (x: number, y: number, z: number) => [number, number] | null; /** сколько раз открыт контейнер в клетке */ readonly open = new Map<string, number>(); /** пересчитать открывших */ recount?: (x: number, y: number, z: number) => void;
   /** ночь ли для глазалии; её случайное; раскрылась или закрылась */ night?: (x: number, y: number, z: number) => boolean; bloomDice?: (x: number, y: number, z: number) => { int: (n: number) => number, double: () => number }; onBloom?: (x: number, y: number, z: number, what: 'open' | 'close', long: boolean) => void;
   /** коралл без воды: сколько ещё сверх 60 тиков (0…39) */ dries?: (x: number, y: number, z: number) => number; /** верхушка лозы срезана: возраст новой (0…24) */ sprouts?: (x: number, y: number, z: number) => number;
   /** поршень сломал блок (добыча, Block.dropResources) */ onBreak?: (x: number, y: number, z: number, s: string) => void;
@@ -48,6 +48,7 @@ export class Redstone {
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string, /** кусок сосульки: падает сразу; урон за блок высоты */ hurts?: number) => void) | null = null;
   /** нотный блок зазвенел от сигнала */ onNote: ((x: number, y: number, z: number) => void) | null = null;
   /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
+  /** вода здесь испаряется (WATER_EVAPORATES) */ arid: ((x: number, y: number, z: number) => boolean) | null = null;
   /** свет в клетке с учётом ночи и погоды (getMaxLocalRawBrightness) */ onGlow: ((x: number, y: number, z: number) => number) | null = null; /** случайное 0…n−1 (в сверке — из записи) */ roll = (n: number) => Math.floor(Math.random() * n);
   /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts), высушенный гаст ожил (driedGhast.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
   /** крик крикуна кончился (block/sculk.ts) */ onShriek?: (x: number, y: number, z: number) => void;

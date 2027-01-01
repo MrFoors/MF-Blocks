@@ -310,6 +310,7 @@ export async function eatParticles(item: string, x: number, y: number, z: number
 const shapeOf = (state: string) => info(state)?.outline?.length ? info(state)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
 /** блок сломан: x, y, z — клетка (координаты редактора) */
 export function breakParticles(state: string, x: number, y: number, z: number) {
+  if (/^minecraft:((soul_)?fire|barrier|structure_void)\b/.test(state)) return; // огонь гаснет без крошек (BaseFireBlock), у остальных — noTerrainParticles
   for (const b of shapeOf(state)) {
     const w = [0, 1, 2].map(a => Math.min(1, b[a + 3] - b[a])), n = w.map(v => Math.max(2, Math.ceil(v / .25)));
     for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {

@@ -7,7 +7,7 @@
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
 import { GEYSER, jet, thrown } from '../world/geyser.ts';
-import { fluidOf, flowVec, solid } from '../world/fluid.ts';
+import { fluidOf, flowVec, lava, solid } from '../world/fluid.ts';
 import { Effects } from './effects.ts';
 import { slide } from '../world/honey.ts';
 import { fallDamage } from '../world/landing.ts';
@@ -364,7 +364,7 @@ export class Walker {
   private step(i: Input) {
     this.px = this.x; this.py = this.y; this.pz = this.z;
     this.oWalkDist = this.walkDist; this.oBob = this.bob; this.oFov = this.fov;
-    this.wet = this.fluidPush('water', .014); this.hot = this.fluidPush('lava', .0023333333333333335) > 0; // Entity.baseTick — до движения
+    this.wet = this.fluidPush('water', .014); this.hot = this.fluidPush('lava', lava.push) > 0; // Entity.baseTick — до движения
     this.base();
     if (this.noJumpDelay > 0) this.noJumpDelay--;
     if (this.vx * this.vx + this.vz * this.vz < 9e-6) this.vx = this.vz = 0; // как в игре: мелочь гасится

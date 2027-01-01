@@ -7,6 +7,7 @@ import { cam, frameHooks, dist, scene, skyLight, sun } from '../render/scene.ts'
 import { backdrop as sky, tone } from '../render/sky.ts';
 import { lit, mood as glow } from '../render/lit.ts';
 import { me } from './item/item.ts';
+import { trip } from './gate.ts';
 import { DIM } from './state.ts';
 import { mood } from './ui/bossBar.ts';
 import { world } from '../editor/edit.ts';
@@ -15,8 +16,8 @@ const FADE = 22, lights = [sun, skyLight], base = lights.map(l => l.intensity), 
 /** свет, что есть всегда (ambient_light_color измерения) */ const DARK = [10, 10, 10].map(v => v / 255), HELL = [48, 40, 33].map(v => v / 255);
 let sway = 0, spin = 0, swung = false; const AXIS = new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2), M = new THREE.Matrix4();
 function dizzy(dt: number) {
-  sway = Math.max(0, Math.min(1, sway + (me.w && me.w.fx.left('nausea') > 60 ? dt / 150 : -dt / 20))); if (!me.w) sway = 0; if (!sway) { if (swung) cam.updateProjectionMatrix(); swung = false; spin = 0; return false; }
-  spin += 7 * dt; const s = (5 / (sway * sway + 5) - sway * .04) ** 2, a = spin * Math.PI / 180; swung = true; twist = [a, s]; return true;
+  sway = Math.max(0, Math.min(1, sway + (me.w && me.w.fx.left('nausea') > 60 ? dt / 150 : -dt / 20))); if (!me.w) sway = 0; const gate = me.w ? trip.haze : 0, k = Math.max(sway, gate); if (!k) { if (swung) cam.updateProjectionMatrix(); swung = false; spin = 0; return false; }
+  spin += (gate * 20 + sway * 7) / (gate + sway) * dt; /* портал крутит почти втрое быстрее тошноты (tickSpinningEffect) */ const s = (5 / (k * k + 5) - k * .04) ** 2, a = spin * Math.PI / 180; swung = true; twist = [a, s]; return true;
 }
 let twist = [0, 1];
 // перед самым рисованием: обзор за кадр мог поменяться. Рука не крутится, как и в игре
