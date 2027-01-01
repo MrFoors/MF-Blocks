@@ -51,6 +51,8 @@ export class Islet implements Feature {
     return true;
   }
 }
+/** EndGatewayFeature: врата у дальних островов. Блоков не ставит — отдаёт место жильцом куска `end_gateway` (клетка самих врат, коренная порода — вокруг); ведут на 100, 50, 0 */
+export class Gate implements Feature { place(w: Region, _r: GameRandom, x: number, y: number, z: number) { w.around[4].mobs.push({ type: 'end_gateway', x: x + .5, y, z: z + .5, yaw: 0 }); return true; } }
 const SIDES: Dir[] = ['north', 'east', 'south', 'west'], BACK: Record<string, Dir> = { north: 'south', east: 'west', south: 'north', west: 'east' };
 /** ChorusPlantFeature, ChorusFlowerBlock.generatePlant: куст хоруса сразу взрослый */
 export class Chorus implements Feature {
