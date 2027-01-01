@@ -4,13 +4,15 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { GameRandom } from '../core/random.ts';
 import { BIOMES } from '../core/world/biomes.ts';
-import { CLOUD_Y, FOG_COLOR, look, moonPhase, skyColor, skyShine } from '../core/world/day.ts';
+import { CLOUD_Y, END_LOOK, endFlash, FOG_COLOR, look, moonPhase, skyColor, skyShine } from '../core/world/day.ts';
 import { me } from '../client/item/item.ts';
 import { DIM } from '../client/state.ts';
 import { dayTime } from '../client/day.ts';
 import { levels } from '../client/weather.ts';
 import { world } from '../editor/edit.ts';
 import { cam, frameHooks, gfx, grid, scene, shadowFloor, dist } from './scene.ts';
+import { mood as boss } from '../client/ui/bossBar.ts';
+import { sound } from '../client/sound.ts';
 import { flashing } from './lightning.ts';
 import { early, lit, mood } from './lit.ts';
 
@@ -48,6 +50,14 @@ const PHASES = ['full_moon', 'waning_gibbous', 'third_quarter', 'waning_crescent
 /** картинка из игры как есть (без пересчёта цвета), строки сверху вниз */
 function pic(path: string) { let t = pics.get(path); if (!t) { pics.set(path, t = new THREE.Texture()); const p = t; Object.assign(p, { flipY: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false });
   mc.picture(path).then(i => { p.image = i; p.needsUpdate = true; }).catch(e => console.error(path, e)); } return t; }
+
+// Край (renderEndSky, renderEndFlash): куб из одной картинки, повторённой 16 раз; вспышка 120×120 — сила и в цвете, и в прозрачности
+const endU = { map: { value: null as THREE.Texture | null }, k: { value: 1 } }, endSky = put((() => {
+  const p: number[] = [], uv: number[] = [], ix: number[] = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), H = Math.PI / 2;
+  for (const [x, z] of [[0, 0], [H, 0], [-H, 0], [Math.PI, 0], [0, H], [0, -H]]) { const n = p.length / 3; m.makeRotationFromEuler(new THREE.Euler(x, 0, z)); for (const [a, b] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { p.push(...v.set(a * 100, -100, b * 100).applyMatrix4(m)); uv.push(a < 0 ? 0 : 16, b < 0 ? 0 : 16); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+  const g = verts(p); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+})(), mat({ uniforms: endU, vertexShader: `varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); ${FAR} }`, fragmentShader: 'varying vec2 q; uniform sampler2D map; uniform float k; void main(){ gl_FragColor = vec4(texture2D(map, q).rgb * (40. / 255.) * k, 1.); }' }), 1001); endSky.visible = false;
+const flare = body(60, false); root.add(flare.o); flare.o.rotation.order = 'YXZ'; let boomed = 0;
 
 // звёзды: 1500 попыток от зерна игры 10842, остаются попавшие в шар
 const starU = { a: { value: 0 } }; const stars = put((() => {
@@ -107,7 +117,12 @@ frameHooks.push(Object.assign(now => {
   cam.getWorldDirection(fwd); let F = l.fog; const west = Math.sin(l.sun * D) > 0 ? -1 : 1, face = fwd.x * west * l.glow[3], mix = (k: number, a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k); if (face > 0) F = mix(face, F, l.glow);
   const near = Math.max(0, Math.min(1, Math.min(512, dist() || 256) / 16 / 32)), S = wet ? l.sky.map((v, i) => v * (1 - wet * (i < 2 ? .5 : .4))) : l.sky; F = mix(1 - (.25 + .75 * near) ** .25, F, S);
   const hell = DIM === 'the_nether'; if (hell) { F = mix(1 - (.25 + .75 * near) ** .25, biome.fog, [0, 0, 0]); mood.k = mood.sun = 0; } // Skybox.NONE: ни неба, ни света от него, вокруг — туман биома
-  const deep = tone.water ?? (hell ? F : null); if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
+  const end = DIM === 'the_end'; endSky.visible = end && !tone.water; flare.o.visible = false;
+  if (end) { F = mix(1 - (.25 + .75 * near) ** .25, END_LOOK.fog, [0, 0, 0]); const f = endFlash(t); mood.sky = END_LOOK.shine; mood.k = boss().fog ? f.k / 3 : f.k; mood.sun = 0; // солнца нет — света от неба ровно столько, сколько даёт вспышка
+    if (!endU.map.value) { const m = endU.map.value = pic('environment/end_sky'); m.wrapS = m.wrapT = THREE.RepeatWrapping; } endU.k.value = dim;
+    if (f.k > 1e-5 && endSky.visible) { flare.o.visible = true; flare.u.map.value = pic('environment/celestial/end_flash'); flare.u.a.value = f.k * f.k * dim; flare.o.rotation.set((-90 - f.pitch) * D, (180 - f.yaw) * D, 0); }
+    if (boomed !== f.start && t >= f.start + 30 && t < f.start + f.long) { boomed = f.start; const a = f.pitch * D, b = f.yaw * D; void sound('weather.end_flash', 20, 1, [p.x - Math.sin(b) * Math.cos(a) * 10, p.y - Math.sin(a) * 10, p.z + Math.cos(b) * Math.cos(a) * 10]); } } // громкость 20 — чтобы не глохло: в игре этот звук от расстояния не зависит
+  const deep = tone.water ?? (hell || end ? F : null); if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
   backdrop.setRGB(F[0], F[1], F[2], THREE.SRGBColorSpace); (scene.background as THREE.Color).copy(backdrop); scene.fog?.color.copy(backdrop);
   dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
   const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }
