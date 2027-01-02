@@ -11,6 +11,7 @@ import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { askew, flushArr } from './texarr.ts';
 import { anisoNow, gfx, type Gfx } from './gfx.ts';
+import { gaze } from './eyes.ts';
 export { gfx, type Gfx };
 import { edgeOf, lit, litFor, paintLight, pace } from './lit.ts';
 import { tickAnims } from './anim.ts';
@@ -222,7 +223,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); if (!bench.still) tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); cull(); took('видимое', t0); paintLight(); t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); renderer.shadowMap.needsUpdate = false; // тени выключены — three.js сам не сбрасывает, и редактор никогда не отдыхал
-  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); drawHand(); } pin(); queued(); }
+  gaze(renderer); if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); drawHand(); } pin(); queued(); }
 // рука от первого лица (render/player.ts): своя сцена поверх мира — как в игре, глубина очищена, своё поле зрения 70° (GameRenderer.renderItemInHand)
 /** рука — поверх мира: ей отдана ближняя пятидесятая часть глубины. Мира там почти нет: это первые 2 % расстояния до ближней границы камеры. Раньше перед рукой стирали глубину всего экрана — видеокарта телефона посреди кадра делает это дорого (Mali-G57: рука стоила 6,8 мс из 38, 2026-12-27) */
 export function drawHand() { const gl = renderer.getContext(); renderer.autoClear = false; gl.depthRange(0, .02); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; gl.depthRange(0, 1); renderer.autoClear = true; }
