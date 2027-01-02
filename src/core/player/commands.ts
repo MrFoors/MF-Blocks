@@ -86,7 +86,7 @@ const mode: Arg = { read(r) { const from = r.at, s = r.word(); if (!MODES.includ
 /** дерево: solo — одиночный мир (в редакторе — только перенос), cheats — «Разрешить команды» */
 export function tree(solo: boolean, cheats: boolean): Node {
   const ent = who(false, false), folk = who(false, true), one1 = who(true, true), num = (name: string, min?: number, max?: number, run?: string, ...kids: Node[]) => arg(name, int(min, max), run, ...kids);
-  const go = [arg('location', vec3, 'tp'), ...solo ? [arg('destination', who(true, false), 'tpTo'), arg('targets', ent, undefined, arg('location', vec3, 'tp'), arg('destination', who(true, false), 'tpTo'))] : []], all: Node[] = cheats ? [lit('teleport', undefined, ...go), { ...lit('tp', undefined, ...go), same: 'teleport' }] : [];
+  const go = [arg('location', vec3, 'tp'), ...solo ? [arg('destination', who(true, false), 'tpTo'), arg('targets', ent, undefined, arg('location', vec3, 'tp', arg('rotation', rotation, 'tp')), arg('destination', who(true, false), 'tpTo'))] : []], all: Node[] = cheats ? [lit('teleport', undefined, ...go), { ...lit('tp', undefined, ...go), same: 'teleport' }] : [];
   if (solo) all.push(lit('seed', 'seed'), lit('help', 'help', arg('command', text, 'help')));
   if (solo && cheats) {
     const xpWhat = (run: string) => ['points', 'levels'].map(w => lit(w, run)), xp = () => [lit('add', undefined, arg('target', folk, undefined, num('amount', undefined, undefined, 'xpAdd', ...xpWhat('xpAdd')))), lit('set', undefined, arg('target', folk, undefined, num('amount', 0, undefined, 'xpSet', ...xpWhat('xpSet')))), lit('query', undefined, arg('target', one1, undefined, ...xpWhat('xpQuery')))];
