@@ -13,6 +13,7 @@ import { G } from './dark.ts';
 import { frame } from './grid.ts';
 import { HINT, ROWS } from './rows.ts';
 import { closePad, openPad } from './padEdit.ts';
+import { openKeys } from './keyPick.ts';
 import { GROUPS, KEYS, boundTo, clash, keyName, wheelBy } from '../keys.ts';
 
 export type Host = {
@@ -215,7 +216,7 @@ el.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || drag)
 el.addEventListener('scroll', () => showTip(''), true);
 el.onclick = async e => {
   if (eaten) { eaten = false; return; } const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (asked && !b?.dataset.kb) { asked = ''; drawOpts(H); } if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
-  if (d.kb) { asked = d.kb; return drawOpts(H); } if (d.kr) return bind(d.kr); if (d.allk !== undefined) { await H.apply('keys', {}); return drawOpts(H); } if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
+  if (d.kb) { const id = d.kb; if (touch) return openKeys(N('key.' + id, id), () => [boundTo(id, mine())], c => void bind(id, c), false); asked = id; return drawOpts(H); } if (d.kr) return bind(d.kr); if (d.allk !== undefined) { await H.apply('keys', {}); return drawOpts(H); } if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
   if (d.key === 'full') { if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {}); else await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } else if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
   else if (d.key) { const key = d.key, l = opts(key).map(([v]) => v), i = l.indexOf(key === 'full' ? !!document.fullscreenElement : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
   else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }
