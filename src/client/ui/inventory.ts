@@ -15,6 +15,8 @@ import { damageOf, maxDamage } from '../../core/player/gear.ts';
 import { Menu, creativePick, invSlot, shines, type It } from '../../core/player/inventory.ts';
 import { fromName, own, pinv, toBar, toss } from '../inv.ts';
 import { Count } from './count.ts';
+import { fxShow } from './fxList.ts';
+import { me } from '../item/item.ts';
 import { drawHand, handAt } from './slots.ts';
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
@@ -53,7 +55,7 @@ export function invList() {
   // как в игре (SessionSearchTrees): всё из всех вкладок по порядку — каждое зелье, стрела и книга, — и ищет по всей подсказке, а не только по названию. По английскому имени — сверх игры
   const all = mc.searchItems(); return q ? all.filter(n => n.includes(q.replace(/ /g, '_')) || words(n).includes(q)) : all;
 }
-export function openInv() { if (invHook.own?.()) return; mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
+export function openInv() { if (invHook.own?.()) return; mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (me.w) fxShow(() => { const r = box.getBoundingClientRect(); return [r.left + 195 * S, r.top, S]; }); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); S = cap(S); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
@@ -61,7 +63,7 @@ export function layoutInv() {
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
 }
-export function closeInv() { if (invTab === INVT) { invHook.tab?.(null, () => S); if (hand.carried) { pinv.add(hand.carried); toBar(); } } hand.carried = null; drawHand(null, S); g?.cnt?.end(); clearTimeout(g?.timer); hover = null; hideTip(); inv.hidden = true; g = null; stopScroll(); ui(); }
+export function closeInv() { fxShow(null); if (invTab === INVT) { invHook.tab?.(null, () => S); if (hand.carried) { pinv.add(hand.carried); toBar(); } } hand.carried = null; drawHand(null, S); g?.cnt?.end(); clearTimeout(g?.timer); hover = null; hideTip(); inv.hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
 // окно собирается один раз (и заново — при смене темы, языка, ресурспака): в стороне, ждём все картинки, включая картинки
 // выбранных вкладок и оба фона, и только потом показываем — без мигания. Дальше смена вкладки и открытие — в том же кадре,

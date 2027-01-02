@@ -68,7 +68,7 @@ import { chatEl, clearChat, closeChat, openChat, tell } from './ui/chat.ts';
 import { f3Hook, f3Key, f3Off, f3Up, optEl, optKey } from './ui/debug.ts';
 import { gizmos } from '../render/gizmos.ts';
 import './darkness.ts';
-import { charge, vignette } from './ui/overlay.ts';
+import { bare as noHud, charge, hideHud, pumpkin, shoot, vignette } from './ui/overlay.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
 import '../render/glow.ts';
@@ -160,7 +160,7 @@ addEventListener('resize', () => { if (walker && stick.id < 0) applyPad(); }); /
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName(); napEnd();
-  if (!walker) return; f3Off(); document.body.classList.remove('ghost'); seeAll(false); watch(null); const was = walker; saveLife(); statEnd(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; f3Off(); hideHud(false); pumpkin(false); document.body.classList.remove('ghost'); seeAll(false); watch(null); const was = walker; saveLife(); statEnd(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -217,13 +217,13 @@ export function walkFrame(now: number) {
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(face.pitch + v.bobPitch) * R, (180 - face.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
   drawScope(); if (walker.ghost) { if (!view) placePlayer(null); else if (other) { placePlayer(null); stepBack(other.yaw, other.pitch, other.far); } else thirdPerson(v); placeHand(null); ghostAim(); } else if (view) { thirdPerson(v); placeHand(null); }
-  else { placePlayer(null); placeHand(walker.life?.dead || scoping() ? null : { hidden: walker.fx.has('invisibility'), a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
+  else { placePlayer(null); placeHand(walker.life?.dead || scoping() || noHud.on ? null : { hidden: walker.fx.has('invisibility'), a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan((gfx.fov ?? 70) / 2 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
-  fireOverlay(walker.fire > 0 && !walker.ghost); wallOverlay(nap.side || walker.ghost ? undefined : walker.blinds(v.x, v.y, v.z));
+  pumpkin(!view && !walker.ghost && !wIn.scope && pinv.items[39]?.id === 'minecraft:carved_pumpkin'); fireOverlay(walker.fire > 0 && !walker.ghost); wallOverlay(nap.side || walker.ghost ? undefined : walker.blinds(v.x, v.y, v.z));
   lifeHud(); napFrame(guiS()); menuFrame(walker.ghost);
 }
 /** наблюдатель: прицел — только на том, что нажимается (Hud.canRenderCrosshairForSpectator) */
@@ -669,6 +669,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (nap.side) { e.stopImmediatePropagation(); if (e.code === 'Escape' && !e.repeat) getUp(); if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); } return; }
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
+  if (e.code === 'F1' || e.code === 'F2') { e.preventDefault(); if (!e.repeat) e.code === 'F1' ? hideHud() : shoot(); return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return walker.life?.dead ? exitWalk() : openPause(); }
   if (gone()) return; // экран смерти клавиш не слушает: E открывала инвентарь поверх «Возродиться»
   if (walker.ghost) { if (/^Key[QF]$/.test(e.code)) return; if (e.code === 'KeyE') return void (e.repeat || own.table(null)); } // наблюдатель: вещи не трогает, а свой инвентарь открыть может

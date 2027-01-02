@@ -13,6 +13,7 @@ import { G } from './dark.ts';
 import { frame } from './grid.ts';
 import { HINT, ROWS } from './rows.ts';
 import { closePad, openPad } from './padEdit.ts';
+import { KINDS, volKey } from '../soundKind.ts';
 import { openKeys } from './keyPick.ts';
 import { GROUPS, KEYS, boundTo, chord, clash, keyName, shortKey, wheelBy } from '../keys.ts';
 
@@ -49,6 +50,7 @@ const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], hold = ()
   filter: () => [[false, N('options.textureFiltering.none', 'None')], [true, N('options.textureFiltering.anisotropic', 'Anisotropic')]], anis: () => [[2, '2x'], [4, '4x'], [8, '8x']],
   often: () => [['default', N('options.music_frequency.default', 'Default')], ['frequent', N('options.music_frequency.frequent', 'Frequent')], ['constant', N('options.music_frequency.constant', 'Constant')]],
   atk: () => [['off', off0()], ['cross', N('options.attack.crosshair', 'Crosshair')], ['bar', N('options.attack.hotbar', 'Hotbar')]] };
+for (const k of KINDS) VIDEO[volKey(k)] = ['soundCategory.' + k, cap(k)];
 /** ползунок по списку значений */ const STEPS = new Set(['res', 'gui', 'pre', 'anis']);
 /** ползунок без списка: от, до, шаг, подпись */
 const FREE: Record<string, [number, number, number, (v: number) => string]> = {
@@ -59,7 +61,7 @@ const FREE: Record<string, [number, number, number, (v: number) => string]> = {
   dist: [32, 512, 16, v => v > 512 ? cap(t('all2')) : chunks(v / 16)], sim: [5, 32, 1, v => chunks(v)], cloudFar: [2, 128, 1, v => chunks(v)],
   mips: [0, 4, 1, v => v ? String(v) : off0()], beasts: [.5, 5, .25, v => Math.round(v * 100) + '%'], blur: [0, 10, 1, v => v ? String(v) : off0()], rain: [3, 10, 1, v => fill('options.blocks', '%s', v)],
   fadeIn: [0, 2, .05, v => v ? fill('options.chunkFade.seconds', '%s s', v.toFixed(2)) : N('options.chunkFade.none', '0')],
-  vol: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))], music: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))],
+  vol: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))], ...Object.fromEntries(KINDS.map(k => [volKey(k), [0, 1, .01, (v: number) => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))]])),
   fov: [30, 110, 1, v => v === 70 ? N('options.fov.min', '70') : v === 110 ? N('options.fov.max', '110') : String(v)],
 };
 /** по порядку от меньшего: «авто» и «всё» у нас нулём — «авто» слева, «всё» справа */
@@ -85,7 +87,7 @@ const items = (...k: string[]) => k.map(x => item(x)).join('');
 function page(p: string): [string, string, string] {
   switch (p) {
     case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
-    case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + item('music') + ['record', 'weather', 'block', 'hostile', 'neutral', 'player', 'ambient'].map(k => btn('', `${N('soundCategory.' + k, k)}: ${N('options.on', t('on'))}`, false, true)).join('') + item('often') + grey('options.musicToast', 'Music Toast', N('options.musicToast.never', 'Never'))];
+    case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + items(...KINDS.map(volKey)) + item('often') + grey('options.musicToast', 'Music Toast', N('options.musicToast.never', 'Never'))];
     // VideoSettingsScreen: те же строки в том же порядке. Своё (чёткость, счётчик кадров…) — на странице «MF-Blocks»
     case 'video': return [N('options.videoTitle', t('gGfx')), '', title('options.video.display.header', 'Display') + grey('options.fullscreen.exclusive.mode', 'Fullscreen Resolution', N('options.fullscreen.current', '—'), true)
       + items('limit') + grey('options.vsync', 'VSync', on0()) + items('idle', 'gui', 'full') + grey('options.exclusiveFullscreen', 'Exclusive Fullscreen', off0()) + items('gamma') + grey('options.graphicsApi', 'Graphics API', 'WebGL')

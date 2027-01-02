@@ -9,6 +9,7 @@ import { world } from '../../editor/edit.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { own, pinv, toBar, nameOf } from '../inv.ts';
 import { ownMenu, tableMenu, type Menu, type It } from '../../core/player/inventory.ts';
+import { fxShow } from './fxList.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml, L } from './slots.ts';
 import { hand, hideTip, invHook, tipFor } from './inventory.ts';
@@ -31,10 +32,10 @@ export function openOwn(k: string | null = null) {
   obox.innerHTML = `<div class="cbg win" style="height:166px;background-image:url('${G(k ? 'container/crafting_table' : 'container/inventory')}')"></div>` +
     `<div class="ct" style="left:${k ? 29 : 97}px;top:6px">${L('container.crafting', 'Crafting')}</div>` + (k ? `<div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div>` : '') +
     (k ? slotHtml(0, 124, 35) + cells + std(10, 84) : slotHtml(0, 154, 28) + cells + ARMOR.map((a, i) => slotHtml(5 + i, 8, 8 + i * 18, icon(a))).join('') + std(9, 84) + slotHtml(45, 77, 62, icon('shield')) + '<canvas class="doll" style="left:26px;top:8px;width:49px;height:70px"></canvas>');
-  ownEl.hidden = false; layout(); draw();
+  ownEl.hidden = false; layout(); draw(); if (!k) fxShow(() => { const r = obox.getBoundingClientRect(); return [r.right, r.top, S]; });
   openBook({ box: obox, type: 'crafting', menu: () => menu, gw: w, grid: grid.map((_, i) => 1 + i), result: 0, big: !!k, at: k ? [5, 34] : [104, 61], S: () => S, changed: () => { toBar(); draw(); }, relayout: () => { layout(); draw(); } });
 }
-export function closeOwn() { if (!menu) return; closeBook(); menu.close(grid); menu = null; table = null; ownEl.hidden = true; hideTip(); drawSlots(obox, null, S); toBar(); }
+export function closeOwn() { if (!menu) return; closeBook(); fxShow(null); menu.close(grid); menu = null; table = null; ownEl.hidden = true; hideTip(); drawSlots(obox, null, S); toBar(); }
 function layout() {
   S = Math.min((innerWidth - 12) / 176, (innerHeight - 24) / 166); S = cap(S);
   let left; [S, left] = bookFit(176, S);

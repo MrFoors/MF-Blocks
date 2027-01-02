@@ -570,3 +570,11 @@ body.ghost #hud > *, body.ghost #hudW > :not(#hud, #spyM), body.ghost #cross:not
 .toast.rcp .at { left: 1.8px; top: 1.8px; width: 9.6px; height: 9.6px; }
 .toast.two .h { transition: opacity .3s 1.8s; } .toast.two.on .h { opacity: 0; } .toast.two .late { opacity: 0; transition: opacity .3s 2.1s; } .toast.two.on .late { opacity: 1; }
 .featT { color: #5f5; } .featC { color: #a0a; }
+
+/* эффекты у инвентаря (ui/fxList.ts) */
+#fxL { position: fixed; z-index: 23; transform-origin: 0 0; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; } #fxL[hidden] { display: none; } body.fxL #effs { display: none; }
+#fxL > div { position: absolute; left: 0; box-sizing: border-box; height: 32px; width: max-content; max-width: var(--w); border: 4px solid transparent; border-image: none 4 fill / 4px stretch; image-rendering: pixelated; }
+#fxL img { position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; } #fxL p { margin: 3px 3px 0 28px; } #fxL b, #fxL i { display: block; font: inherit; white-space: nowrap; overflow: hidden; } #fxL i { color: #7f7f7f; text-shadow: 1px 1px #1f1f1f; }
+#fxL.small > div { width: 32px; } #fxL.small p { display: none; } #fxL.small > div:hover { z-index: 1; } #fxL.small > div:hover p { display: block; position: absolute; right: 100%; top: 0; margin: 0 6px 0 0; padding: 3px 4px; background: #100010f0; }
+/* F1 */
+body.noHud #walkUI > :not(#fireOv, #wallOv, #gateOv, #deathOv, .pb), body.noHud #fps, body.noHud #toasts, body.noHud #hudW, body.noHud #more, body.noHud #bossW { opacity: 0 !important; } body.noHud #walkUI > .pb { opacity: .12 !important; }
