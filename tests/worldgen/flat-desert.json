@@ -1,1 +1,1 @@
-{"only": "all", "flat": "desert", "ground": [["minecraft:bedrock", 1], ["minecraft:stone", 3], ["minecraft:sandstone", 52], ["minecraft:sand", 8]], "biomes": ["minecraft:desert"], "chunks": [[40, 40], [41, 40], [47, 45], [60, -50], [-44, 51], [-70, -30]]}
+{"only": "all", "flat": "desert", "ground": [["minecraft:bedrock", 1], ["minecraft:stone", 3], ["minecraft:sandstone", 52], ["minecraft:sand", 8]], "biomes": ["minecraft:desert"], "chunks": [[40, 40], [41, 40], [44, 43], [47, 45]]}
