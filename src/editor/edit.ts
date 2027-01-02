@@ -108,7 +108,7 @@ export const coreHooks: { // по одному в строке — чаты до
   mobUsed?: (what: string, id: number, fish?: [string, string, number, number], hand?: Item | null) => void,
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
-  rideFell?: (dmg: number) => void,
+  rideFell?: (dmg: number) => void, steed?: (hp: number, max: number) => void,
   /** команда чата выполнена */ order?: (e: Extract<Event, { t: 'order' }>) => void,
   effect?: (id: string, ticks: number, amp?: number, soft?: boolean) => void,
   hit?: (e: Extract<Event, { t: 'hit' }>) => void,
@@ -257,6 +257,7 @@ function onEvent(e: Event) {
     case 'order': coreHooks.order?.(e); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
+    case 'steed': coreHooks.steed?.(e.hp, e.max); break;
     case 'sleep': coreHooks.sleep?.(e); break;
     case 'arrived': coreHooks.arrived?.(e.gate, e.steed); break;
     case 'rift': coreHooks.rift?.(e); break; case 'askGate': coreHooks.askGate?.(e.at, e.r); break; case 'carried': coreHooks.carried?.(e); break;

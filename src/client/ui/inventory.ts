@@ -149,6 +149,7 @@ export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
   tipFor(itemOf(el), el, x, y, S, el?.dataset.h != null ? pinv.items[+el.dataset.h] : null);
 }
+/** имя предмета — как первая строка подсказки: цвет редкости, своё имя — курсивом */ export const heldName = (n: string, it: It) => mc.itemTip(mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || [[{ t: mc.nameOf(n) }]], it, 0, 0, n)[0];
 /** подсказка предмета n у слота el (или в точке x, y) */
 export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S, it?: It | null) {
   if (!n || !el) return hideTip(); const S = s;

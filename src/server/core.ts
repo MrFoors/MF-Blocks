@@ -79,6 +79,7 @@ import { INSTANT } from '../core/world/potion.ts';
 import { allied, crown } from '../core/entity/monster/illager.ts';
 import { ruleOf } from '../core/world/rules.ts';
 import { aim } from '../core/entity/ai/goal/patrol.ts';
+import { llamas } from '../core/entity/npc/wanderingTrader.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
 import { unseen } from '../core/entity/ai/pathFast.ts';
 import { ABYSS, HAS, MOVING, SIZE, aroundOf, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
@@ -427,7 +428,7 @@ export class Core {
     this.level.onEntities = () => { if (!this.sim.length && !this.player && !this.bolts.length) return; this.strays(); this.tickEnts(); if (this.bolts.length) this.bolts = this.bolts.filter(b => tickBolt(b, this.boltEnv)); this.playerInside(); if (this.player) this.stepPlayer(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
-    this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
+    this.red.onPush = (k, moved, dir, extending, source, p, np) => { const [x, y, z] = P3(k); if (!p) this.fx.push(['slide', x, y, z, dir, extending ? 1 : 0, source ? 1 : 0, moved]); if (!this.sim.length) return; pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
     this.red.onConnect = (k, s) => { const [x, y, z] = P3(k), g = (q: string) => this.red.viewAt(q) ?? w.get(q), nb: Record<string, string | undefined> = {};
       for (const [n, d] of Object.entries(SIDES)) nb[n] = g(K(x + d[0], y, z + d[1])); nb.up = g(K(x, y + 1, z)); return B.connect(s, nb); };
     this.red.onShapeSupport = (k, s) => { if (!needsSupport(s)) return false; const [x, y, z] = P3(k), get = (q: string) => this.red.viewAt(q) ?? w.get(q);
@@ -550,7 +551,7 @@ export class Core {
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'order': this.wake(); this.send({ t: 'order', ...order(a, { sim: () => this.sim, mobs: this.mobs, carts: this.carts, level: this.level, diff: () => this.guard?.diff ?? 2, remove: e => { if (e.kind === 'falling') this.falling.remove(e as Falling); else this.store(e as SimEnt).remove(e as never); this.wake(); },
         cart: (type, p) => { this.carts.spawn(p[0], p[1], p[2], type); }, tnt: p => { this.tnt.spawn(p[0], p[1], p[2]); }, bolt: p => this.bolt(p[0], p[1], p[2]), orb: p => { this.xp.award(p[0], p[1], p[2], 1); },
-        changed: l => { for (const k of l) if (this.bes.has(k) && !keepsData(this.world.get(k) || null)) this.setData('b:' + k, null); this.fluids.touch(l); this.afterSim(this.red.take()); if (this.rules.gravity) this.fallTouch(l); this.grow.touch(l); this.wake(); } }) }); break;
+        changed: l => { for (const k of l) if (this.bes.has(k) && !keepsData(this.world.get(k) || null)) this.setData('b:' + k, null); this.fluids.touch(l); if (this.rules.redstone) this.red.touch(l); this.afterSim(this.red.take()); if (this.rules.gravity) this.fallTouch(l); this.grow.touch(l); this.wake(); } }) }); break;
       case 'breath': { const [x, y, z] = a.pos, c = this.sim.find(e => (e as Cloud).what === 'area_effect_cloud' && (e as Cloud).brew.color === undefined && Math.abs(e.x - x) < (e as Cloud).r + 2.3 && Math.abs(e.z - z) < (e as Cloud).r + 2.3 && e.y < y + 3.8 && e.y + .5 > y - 2) as Cloud | undefined; if (c) c.r = c.wide = f32(c.r - .5); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'brush': this.brushAt(...P3(a.k) as [number, number, number], a.side); break;
@@ -581,7 +582,7 @@ export class Core {
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.timed(() => this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones)); break;
       case 'drop': this.timed(() => this.streamDrop(a.k)); break;
-      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}), ...(this.passage.on ? this.passage.save() : {}), ...(this.ends.fights.has(HOME) ? { dragon: this.ends.fights.get(HOME)!.st } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
+      case 'liveDump': { const live: Live = { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest, trader: [this.odd.trader.wait, this.odd.trader.odds] } : {}), ...(this.raids.busy ? { raids: this.raids.save() } : {}), ...(this.passage.on ? this.passage.save() : {}), ...(this.ends.fights.has(HOME) ? { dragon: this.ends.fights.get(HOME)!.st } : {}) }; this.send(a.text ? { t: 'liveText', text: JSON.stringify(live), ...a.to && { to: a.to } } : { t: 'live', live }); return; }
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -776,7 +777,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
-    this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.odd = odd(a.live?.rest); this.raids.load(a.live?.raids); this.bells.clear(); this.omenAt = null; this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
+    this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.odd = odd(a.live?.rest, a.live?.trader); this.raids.load(a.live?.raids); this.bells.clear(); this.omenAt = null; this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
     this.deep = !!a.deep; MOVING.floor = !this.deep; this.dim = a.dim ?? 'overworld'; this.fluids.hell = this.hell; this.light.mask = this.hell ? 15 : 255; if (a.live?.ticks) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
     if (a.endless) for (const [k, n] of this.naps) if (!n.red && !n.ticks) { this.awake.add(k); this.lull(k); } // при записи эти куски жили: их дела — им, а не в пустой мир
     // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
@@ -1309,7 +1310,10 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   /** слетают: прыгнул, упал, в воде, ранили, вышел из прогулки; только сели — ещё секунду сидят */
   private unperch(now = false) { if (!this.birds.length || !now && this.birdT + 20 >= this.level.time) return; for (const e of this.birds) { this.landed(e); this.mobs.back(e); } this.birds = []; this.sayBirds(); this.wake(); }
   /** что клиент знает о поводках; где был игрок и на сколько сдвинулся за тик (getKnownMovement) */ private ropes = '[]'; private pace = [0, 0, 0]; private trod: number[] | null = null;
+  /** здоровье скакуна — на экран (Hud.extractVehicleHealth) */ private steedHp = '0,0';
+  private tellSteed() { const e = this.sim.find(e => e.kind === 'mob' && (e as Mob).rider && !e.removed) as Mob | undefined, m = e && MOBS[e.type], hp = e && !m!.boat ? Math.ceil(e.hp) : 0, max = e && !m!.boat ? m!.maxHp?.(e) ?? m!.hp : 0, k = hp + ',' + max; if (k !== this.steedHp) { this.steedHp = k; this.send({ t: 'steed', hp, max }); } }
   private tickEnts() {
+    this.tellSteed();
     if (this.level.time % 20 === 0) this.passage.greet();
     MOVING.floor = !this.deep; MOVING.hulls = this.mobs.fleet.size ? e => hulls(this.mobs, e) : null;
     { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
@@ -1426,9 +1430,9 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
   strangeEnv(w = this.wildEnv()): Strange {
     const m = this.mobs, p3 = (c: number[]) => [c[0], c[1], c[2], c[0] + 1, c[1] + 1, c[2] + 1], diff = () => this.guard?.diff ?? 2;
     return { ...w, hero: () => { const p = this.hero(); return p && [p.x, p.y, p.z].map(Math.floor); }, diff, hard: () => effective(diff(), this.day.t, 0, MOON[moonPhase(this.day.t)]), clock: () => this.day.t, dim: () => this.dusk(),
-      village: c => m.places.far(c), beds: c => m.places.near(c, 48, t => t === 'home', 'taken').length, cats: (c, side) => { const a = p3(c).map((v, i) => v + (i % 3 === 1 ? 8 : side) * (i < 3 ? -1 : 1)); return this.entitiesIn(a).filter(e => (e as Mob).type === 'cat').length; },
+      village: c => m.places.far(c), bell: c => m.places.near(c, 48, t => t === 'meeting')[0]?.at ?? null, free: a => !boxesNear(w.get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7)), beds: c => m.places.near(c, 48, t => t === 'home', 'taken').length, cats: (c, side) => { const a = p3(c).map((v, i) => v + (i % 3 === 1 ? 8 : side) * (i < 3 ? -1 : 1)); return this.entitiesIn(a).filter(e => (e as Mob).type === 'cat').length; },
       hut: ([x, y, z]) => [...this.world.zones.values()].some(q => q.id === 'swamp_hut' && q.boxes.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])),
-      born: (type, at, yaw, o) => { const e = m.hatch(type, at, yaw, type !== 'pillager'); if (o?.keep) e.keep = true; if (type === 'pillager') { e.patrol = { on: true, ...(o?.chief ? { to: aim(m.brain(e)) } : {}) }; if (o?.chief) crown(e); } } };
+      born: (type, at, yaw, o) => { const e = m.hatch(type, at, yaw, type !== 'pillager'); if (o?.keep) e.keep = true; if (o?.to) { llamas(m, e); e.mem = { stay: 48000, aim: o.to, home: o.to }; } if (type === 'pillager') { e.patrol = { on: true, ...(o?.chief ? { to: aim(m.brain(e)) } : {}) }; if (o?.chief) crown(e); } } };
   }
   /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
   private tops = new Map<number, { y: Int16Array, n: number, /** где лежит в памяти мира */ p: number }>();

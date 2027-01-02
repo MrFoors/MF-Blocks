@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 export const VERSION = '26.3';
 export type Game = {
   version: string,
-  blocks: { /** громкость, высота, события: сломали, шаг, поставили, бьют, упал */ sound: [number, number, string, string, string, string, string], name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
+  blocks: { instrument: string, /** громкость, высота, события: сломали, шаг, поставили, бьют, упал */ sound: [number, number, string, string, string, string, string], name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
   states: { path: number[], /** цвет на карте (MapColor.id) */ color: number[], block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[], center: number[], rigid: number[], offset: number[] },
   shapes: number[][][], strings: string[],
 };
@@ -119,6 +119,12 @@ ${types.map(t => '  ' + t + ',').join('\n')}
 export const SOUND_OF: Record<string, number> = {${of.map(v => { const [n, i] = v.split(':'); return `${n}:${i}`; }).join(',')}};
 `;
 }
+
+/** чем играет нотный блок над этим блоком (а у голов — под ним); арфу не пишем */
+export const renderNotes = (g: Game) => `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
+// Инструмент нотного блока (BlockState.instrument) → блоки через пробел; остальные — арфа
+export const NOTES: Record<string, string> = ${JSON.stringify(Object.fromEntries([...new Set(g.blocks.map(b => b.instrument))].filter(i => i !== 'harp').map(i => [i, g.blocks.filter(b => b.instrument === i).map(b => b.name.replace(/^minecraft:/, '')).join(' ')])))};
+`;
 
 export function render(g: Game) {
   const t = inert(g), lines = Object.entries(t).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `  ${JSON.stringify(k)}: ${v === 1 ? 1 : JSON.stringify(v)},`);
@@ -296,6 +302,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/states.ts`, renderStates(g));
   writeFileSync(`${root}src/core/world/gen/connect.ts`, renderConnect(g));
   writeFileSync(`${root}src/core/world/gen/sounds.ts`, renderSounds(g));
+  writeFileSync(`${root}src/core/world/gen/notes.ts`, renderNotes(g));
   writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
   writeFileSync(`${root}src/core/world/gen/loot.ts`, renderLoot(root));
   writeFileSync(`${root}src/core/world/gen/trades.ts`, renderTrades(root));

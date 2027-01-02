@@ -28,6 +28,7 @@ import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, renderer, frameHooks, cam, wake } from './scene.ts';
 import { RING, powers } from '../core/world/shelves.ts';
 import { openLid } from './lids.ts';
+import { slide } from './slides.ts';
 import { corner, foodOn } from './roast.ts';
 import './finds.ts';
 import { trialFx } from './trial.ts';
@@ -225,6 +226,7 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'conduit') { conduitHook.set(f.slice(1) as number[]); continue; }
   if (f[0] === 'beam') { setBeam(f.slice(1) as number[]); continue; }
   if (f[0] === 'lid') { openLid(`${f[1]},${f[2]},${f[3]}`, !!f[4]); continue; }
+  if (f[0] === 'slide') { slide(f); continue; }
   if (f[0] === 'bolt') { strike(f[1], f[2], f[3], f[4], !!f[5]); continue; }
   if (f[0] === 'nest' || f[0] === 'nestWait') { const [t, x, y, z, n] = f; nestFx(t, x, y, z, n); continue; }
   if (f[0] === 'trial' || f[0] === 'hang' || f[0] === 'vault') { trialFx(f); continue; }
