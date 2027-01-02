@@ -379,7 +379,7 @@ deathEl.addEventListener('pointercancel', () => hot(null));
 deathEl.addEventListener('click', e => { if ((e as PointerEvent).pointerType === 'touch') e.stopPropagation(); }, true); // нажал уже pointerup
 function showDeath(src: Src | null) {
   died();
-  if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
+  if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); if (!chatEl.hidden) closeChat();
   const keep = !!rule('keep_inventory'); if (SOLO?.hard) soloPatch({ over: true });
   if (!keep) for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it && !charmsOf(it).vanishing_curse) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
   if (!keep) { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); sendXp([w.x + .5, w.y + .5, w.z + .5], n, true); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
@@ -670,8 +670,9 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return walker.life?.dead ? exitWalk() : openPause(); }
+  if (gone()) return; // экран смерти клавиш не слушает: E открывала инвентарь поверх «Возродиться»
   if (walker.ghost) { if (/^Key[QF]$/.test(e.code)) return; if (e.code === 'KeyE') return void (e.repeat || own.table(null)); } // наблюдатель: вещи не трогает, а свой инвентарь открыть может
-  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
+  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } toss({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
   if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); wKeys.clear(); return openChat(e.code === 'Slash' ? '/' : ''); }
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
