@@ -92,10 +92,11 @@ export function boxesAt(x: number, y: number, z: number) {
 // «сырые» движения есть на Windows, macOS, ChromeOS; на Linux Chrome их не даёт (NotSupportedError) — там сразу обычный захват, пока жест
 // пользователя ещё действует (повтор после отказа уже без жеста — захвата не было, прогулка мигала и закрывалась). mouseHeld — мышь была захвачена
 let rawMouse = !/Linux/.test(navigator.userAgent) || /Android|CrOS/.test(navigator.userAgent), mouseHeld = false;
+/** экран смерти: мышь нужна кнопкам. Клавиша, закрывшееся окно или запоздалый ответ браузера забирали её, и до «Главного меню» было не дотянуться (заметил пользователь 2027-01-02) */ const gone = () => !!walker?.life?.dead;
 function lockMouse() {
-  const el = $('walkUI') as any; if (!el.requestPointerLock) return;
+  const el = $('walkUI') as any; if (!el.requestPointerLock || gone()) return;
   // после Esc Chrome секунду с лишним не даёт захват — просим ещё, пока действует нажатие (одиночный мир: Esc → «Играть» — мышь терялась, заметил пользователь 2026-12-25)
-  const plain = (n = 0) => (el.requestPointerLock() as any)?.catch?.(() => { if (n < 8) setTimeout(() => { if (walker && !document.pointerLockElement && !anyWin()) plain(n + 1); }, 400); });
+  const plain = (n = 0) => (el.requestPointerLock() as any)?.catch?.(() => { if (n < 8) setTimeout(() => { if (walker && !document.pointerLockElement && !anyWin() && !gone()) plain(n + 1); }, 400); });
   if (!rawMouse) { plain(); return; }
   let r: any; try { r = el.requestPointerLock({ unadjustedMovement: true }); } catch { r = null; }
   if (r?.catch) r.catch((e: any) => { if (e?.name === 'NotSupportedError') rawMouse = false; if (walker && !document.pointerLockElement) plain(); });
@@ -377,17 +378,17 @@ function showDeath(src: Src | null) {
   const by = killer && (src === 'mob' || src === 'arrow' || src === 'explosion') ? N('entity.minecraft.' + killer, killer) : '';
   const why = src && rule('show_death_messages') ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';
   if (why) tell(why);
-  if (rule('immediate_respawn') && !SOLO?.hard) { const w = walker!; sendPlayer([w.x + .2, w.y + .5, w.z + .2, w.x + .8, w.y + .5 + w.height(), w.z + .8], guarded()); deathEl.innerHTML = ''; deathEl.hidden = false; return void respawn(); } // без экрана
+  if (rule('immediate_respawn')) { const w = walker!; sendPlayer([w.x + .2, w.y + .5, w.z + .2, w.x + .8, w.y + .5 + w.height(), w.z + .8], guarded()); deathEl.innerHTML = ''; deathEl.hidden = false; return void respawn(); } // без экрана
   if (document.pointerLockElement) document.exitPointerLock();
   // места — как в игре, в точках интерфейса: заголовок ×2 на 60, причина 85, счёт 100, кнопки 200×20 на высота/4 + 72 и + 96; экран ниже — всё выше, но не налезая
   const S = Math.min(guiS(), innerHeight / 170, innerWidth / 210), H = innerHeight / S, up = Math.max(0, 60 - H / 4), btn = (id: string, y: number, s: string) => `<button id="${id}" style="top:${y}px" disabled>${s}</button>`, top = Math.min(H / 4 + 72, H - 48);
   deathEl.style.setProperty('--s', String(S)); for (const n of ['', '_highlighted', '_disabled']) deathEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
   deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${SOLO?.hard ? N('deathScreen.title.hardcore', 'Game over!') : N('deathScreen.title', 'You Died!')}</h1><p style="top:${94 - up}px;width:${Math.min(320, innerWidth / S - 8)}px;white-space:normal;transform:translate(-50%,-100%)">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, SOLO?.hard ? N('deathScreen.spectate', 'Spectate World') : N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, SOLO ? N('deathScreen.titleScreen', t('toTitle')) : t('deathExit'))}</div>`;
   deathEl.hidden = false;
-  setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = !!SOLO?.hard && b.id === 'respawnB'), 1000); // как в игре: кнопки — через 20 тиков
+  setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = false), 1000); // как в игре: кнопки — через 20 тиков
   ($('respawnB') as HTMLButtonElement).onclick = respawn; ($('deathX') as HTMLButtonElement).onclick = exitWalk;
 }
-export const respawn = async () => { const h = homeAt(); if (SOLO && h.dim !== DIM && walker) await goThere(walker, h.dim, h.at ?? [spawn[0], spawn[1] + .5, spawn[2]]); if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
+export const respawn = async () => { if (SOLO?.hard && gone()) { setMode('spectator', false); if (DESK.matches) lockMouse(); } /* хардкор: дальше — только смотреть (PlayerList.respawn → GameType.SPECTATOR) */ const h = homeAt(); if (SOLO && h.dim !== DIM && walker) await goThere(walker, h.dim, h.at ?? [spawn[0], spawn[1] + .5, spawn[2]]); if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
 export const reborn = () => spawnAt(spawn, spawn[3]);
 function spawnAt(p: number[], yaw: number) {
   const w = walker; if (!w) return; if (!w.life?.dead) { w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; return; }
@@ -667,7 +668,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 }, { capture: true });
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3') { if (gmSel) gmClose(true); f3Up(); } }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — пауза; но только если мышь и правда была захвачена (неудачная попытка
-  const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
+  if (document.pointerLockElement && gone()) return document.exitPointerLock(); const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
   if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !nap.side && !walker.life?.dead) openPause(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 { const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(optEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(pauseEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
