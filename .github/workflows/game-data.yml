@@ -55,6 +55,8 @@ jobs:
               if [ -n "$R" ] && { git diff --quiet "$B" HEAD -- "$s" || git diff --quiet "$R" HEAD -- "$s" tools/MF-GameDump; }; then git checkout -q HEAD -- "$f"; fi
             done
           fi
+          # порядок рецептов в items.json у игры каждый раз свой; записыватель не менялся — это шум, и двум записям подряд он мешает слиться
+          if git fetch -q origin main && git diff --quiet FETCH_HEAD HEAD -- tools/MF-GameDump; then git checkout -q HEAD -- data/game/*/items.json; fi
           git add data/game
           if git diff --cached --quiet; then echo "данные не изменились"; exit 0; fi
           git -c user.name=MF-GameDump -c user.email=noreply@github.com commit -m "Данные игры: состояния блоков (MF-GameDump)"

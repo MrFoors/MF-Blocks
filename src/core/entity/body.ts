@@ -1,4 +1,6 @@
 // Тело моба (LivingEntity.travel и всё вокруг): падает, скользит, плавает, лезет, толкается, наступает на плиты. Урон и жизнь — mobs.ts
+import type { Cart } from './minecart.ts';
+import { shove } from './vehicle/cartCrew.ts';
 import { bubble } from './tnt.ts';
 import type { Brain } from './ai/brain.ts';
 import { mindOf } from './ai/mind.ts';
@@ -34,7 +36,7 @@ export abstract class MobBody {
 
   /** коробка для воды, если сидит в лодке (modifyPassengerFluidInteractionBox): что ниже борта — сухо; null — сухо совсем */
   private dry(e: Mob) {
-    const v = e.aboard === undefined ? undefined : this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (!v || !MOBS[v.type].boat || this.sunk(v)) return undefined; const b = box(e).map((q, i) => q + (i < 3 ? .001 : -.001)), top = v.y + v.tall!;
+    const v = e.aboard === undefined ? undefined : this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (!v || !MOBS[v.type]?.boat || this.sunk(v)) return undefined; const b = box(e).map((q, i) => q + (i < 3 ? .001 : -.001)), top = v.y + v.tall!;
     if (top >= b[4]) return null; b[1] = Math.max(b[1], top); return b;
   }
   /** лодка под водой */ private sunk(v: Mob) { return !!(MOBS[v.type].act?.(v, this.brain(v))! & 128); }
@@ -159,12 +161,12 @@ export abstract class MobBody {
   /** твёрдые мобы (шалкеры) */ readonly shells = new Set<Mob>();
   /** сцены: болванчик записи — не сущность, толкаться не может */ ghost = false; /** …но датчики ума его видят (сцена с "watch") */ watched = false;
   /** мобы для поиска соседей; список собирается заново каждый тик и как только кто-то появился или пропал. Таблица координат одна на всех (seat), поэтому чужой список — тоже повод */
-  private crowd: Mob[] = []; private crowdT = -1; private crowdN = -1; private big: number[] = [];
+  private crowd: Mob[] = []; private crowdT = -1; private crowdN = -1; private big: number[] = []; /** вагонетки */ private wheels: Cart[] = [];
   /** мобы, до которых от точки не больше far по x и по z (лишние возможны, пропущенных нет), — в порядке общего списка; огромные — всегда */
   protected close(x: number, z: number, far: number, /** far — без полширины соседа: её добавить каждому свою */ own = false) {
     const { list } = this.env, t = this.env.time();
     if (this.crowdT !== t || this.crowdN !== list.length || WHO !== this.crowd) {
-      this.crowdT = t; this.crowdN = list.length; const c: Mob[] = this.crowd = []; this.big = []; for (const o of list) if (o.kind === 'mob') { if (o.wide! > 2.5) this.big.push(c.length); c.push(o as Mob); } seat(c);
+      this.crowdT = t; this.crowdN = list.length; const c: Mob[] = this.crowd = []; this.big = []; this.wheels = []; for (const o of list) if (o.kind === 'minecart') this.wheels.push(o as Cart); else if (o.kind === 'mob') { if (o.wide! > 2.5) this.big.push(c.length); c.push(o as Mob); } seat(c);
     }
     const out: Mob[] = [], { crowd, big } = this, S = SPOTS, W = WIDE, n = crowd.length, R = bodyFast(); let b = 0;
     if (R && !big.length && R.spots === S) { const k = R.near(x, z, far, own ? 1 : 0, n), o = R.out; for (let i = 0; i < k; i++) out.push(crowd[o[i]]); return out; }
@@ -182,8 +184,10 @@ export abstract class MobBody {
       if (q && (q.hp <= 0 || q.bed || q.sunk || M!.airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p) continue;
       if (hull || o.hull) { const b = box(o); if (!(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2])) continue; } else { const [h, t] = dims(o); if (!(a[0] < o.x + h && a[3] > o.x - h && a[1] < o.y + t && a[4] > o.y && a[2] < o.z + h && a[5] > o.z - h)) continue; }
       if (q && M!.rooted?.(this.brain(q))) continue; if (hits) hits.push(o); else hits = [o]; }
+    if (this.wheels.length) { const q = this.wheels.filter(c => { if (c.removed || Math.abs(c.x - ex) > 9 || Math.abs(c.z - ez) > 9) return false; const b = box(c); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }); if (q.length) { (hits ??= []).push(...q); } }
     if (!hits) return; this.cram(e, hits);
     for (const o of hits) {
+      if (o.kind === 'minecart') { shove(o as Cart, e); continue; }
       if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
       m.rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1

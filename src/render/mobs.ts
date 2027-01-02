@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { MOBS, bodyOf } from '../core/entity/kinds.ts';
+import { seatY } from '../core/entity/vehicle/cartCrew.ts';
 import type { MobView } from '../core/entity/mob.ts';
 import { crowd, cam, frameTime, scene, wake } from './scene.ts';
 import { took, beat } from './prof.ts';
@@ -102,6 +103,11 @@ function tick(v: View) {
   const L = LOOKS[v.type], gx = v.to.x - v.from.x, gz = v.to.z - v.from.z, go = Math.sqrt(gx * gx + gz * gz), d = Math.max(Math.min(go * (L.stride?.(v) ?? 4), L.top ?? 1), L.trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (L.ease ?? .4); if (v.dead || v.act & 1 << 25) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   L.tick?.(v);
 }
+/** седок вагонетки — ровно там, где нарисована она сама: у неё свой счёт кадров, и порознь они разъезжались. null — слез */
+export function hold(id: number, at: THREE.Vector3 | null, dy = 0) {
+  const v = mobs.get(id); if (!v) return; if (!at) { v.held = undefined; return; }
+  (v.held ??= new THREE.Vector3()).set(at.x, at.y + dy + seatY(v.type, v.baby), at.z); v.obj.position.copy(v.held);
+}
 function step(at: number) {
   const t0 = performance.now(), now = frameTime(at); const T = beat.ms; let n = Math.floor((now - ticked) / T), live = false; if (n > 0) { ticked += n * T; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
   const pt = part = Math.max(0, Math.min(1, (now - ticked) / T)); flicker(now);
@@ -109,7 +115,7 @@ function step(at: number) {
     if (v.label) v.label.visible = shown === undefined || shown === id;
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0 || v.left > 0 || !v.to.equals(v.goal);
     if (moving || v.spd || v.spdO || v.dead || v.sw || v.flame || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || L.moves?.(v)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
-    v.obj.position.lerpVectors(v.from, v.to, pt); const yaw = lerp(pt, v.yawO, v.yaw) + (v.act & 64 && LOOKS[v.type].shakes ? Math.cos(Math.floor(v.age) * 3.25) * Math.PI * .4 : 0); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
+    v.obj.position.lerpVectors(v.from, v.to, pt); if (v.held) v.obj.position.copy(v.held); const yaw = lerp(pt, v.yawO, v.yaw) + (v.act & 64 && LOOKS[v.type].shakes ? Math.cos(Math.floor(v.age) * 3.25) * Math.PI * .4 : 0); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (L.onBack ? Math.PI : Math.PI / 2); // падает набок
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     if (!v.obj.visible) continue; L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw); // спрятан (crowd.hide) — позу не считаем
