@@ -14,7 +14,7 @@ import { frame } from './grid.ts';
 import { HINT, ROWS } from './rows.ts';
 import { closePad, openPad } from './padEdit.ts';
 import { openKeys } from './keyPick.ts';
-import { GROUPS, KEYS, boundTo, clash, keyName, wheelBy } from '../keys.ts';
+import { GROUPS, KEYS, boundTo, chord, clash, keyName, shortKey, wheelBy } from '../keys.ts';
 
 export type Host = {
   /** открытые страницы: [] — главная; ['packs', 'conf'] — конфликты поверх паков */ path(): string[], go(page: string): void, back(): void,
@@ -119,12 +119,15 @@ function binds() {
   const name = (id: string) => N('key.' + id, id);
   return GROUPS.map(([g, l]) => `<h2 class="kG">${esc(N('key.category.minecraft.' + g, g))}</h2>` + [...l].sort((a, b) => name(a[0]).localeCompare(name(b[0]), st.lang)).map(([id, d]) => {
     const now = d ? boundTo(id, mine()) : '', same = d ? clash(id, mine()) : [], k = esc(keyName(now)), y = (a: string, b: string, c = '') => `<em>${a}<b${c}>${k}</b>${b}</em>`, tip = same.length ? N('controls.keybinds.duplicateKeybinds', 'This key is also used for:\n%s').replace(/%(1\$)?s/, same.map(name).join(', ')) : '';
-    return `<div class="kB"><span>${esc(name(id))}</span><button class="mcB${same.length ? ' dup' : ''}" ${d ? `data-kb="${id}"` : 'disabled'} title="${esc(tip)}"><span>${asked === id ? y('> ', ' <', ' class="u"') : same.length ? y('[ ', ' ]') : k}</span></button><button class="mcB" ${d && now !== d ? `data-kr="${id}"` : 'disabled'}><span>${esc(N('controls.reset', 'Reset'))}</span></button></div>`; }).join('')).join('');
+    return `<div class="kB"><span>${esc(name(id))}</span><button class="mcB${same.length ? ' dup' : ''}" ${d ? `data-kb="${id}"` : 'disabled'} title="${esc(tip)}"><span>${asked === id ? first ? `<em>&gt; <b class="u">${esc(shortKey(first))} + …</b> &lt;</em>` : y('> ', ' <', ' class="u"') : same.length ? y('[ ', ' ]') : k}</span></button><button class="mcB" ${d && now !== d ? `data-kr="${id}"` : 'disabled'}><span>${esc(N('controls.reset', 'Reset'))}</span></button></div>`; }).join('')).join('');
 }
-async function bind(id: string, code?: string) { const l = { ...mine() }; if (code === undefined || code === KEYS.get(id)) delete l[id]; else l[id] = code; asked = ''; await H.apply('keys', l); drawOpts(H); }
-// ждём клавишу: Escape снимает, остальное — назначает; кнопка мыши — тоже
-addEventListener('keydown', e => { if (!asked || el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && e.code) void bind(asked, e.code === 'Escape' ? '' : e.code); }, true);
-let eaten = false; el.addEventListener('pointerdown', e => { eaten = false; if (!asked || e.pointerType !== 'mouse') return; e.preventDefault(); e.stopPropagation(); eaten = true; void bind(asked, 'Mouse' + e.button); }, true);
+async function bind(id: string, code?: string) { const l = { ...mine() }; if (code === undefined || code === KEYS.get(id)) delete l[id]; else l[id] = code; asked = first = ''; await H.apply('keys', l); drawOpts(H); }
+// ждём клавишу: отпустил — одна, зажал её и нажал другую — сочетание (просил пользователь 2027-01-02); кнопки мыши — тоже; Escape снимает. F3 занята отладкой
+let first = ''; const key1 = (c: string) => { if (c === 'F3') return; if (first && first !== c) return void bind(asked, chord(first, c)); first = c; drawOpts(H); }, key0 = (c: string) => { if (first === c) void bind(asked, c); };
+addEventListener('keydown', e => { if (!asked || el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat || !e.code) return; if (e.code === 'Escape') void bind(asked, ''); else key1(e.code); }, true);
+addEventListener('keyup', e => { if (!asked || el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); key0(e.code); }, true); addEventListener('blur', () => { first = ''; });
+let eaten = false; el.addEventListener('pointerdown', e => { eaten = false; if (!asked || e.pointerType !== 'mouse') return; e.preventDefault(); e.stopPropagation(); eaten = true; key1('Mouse' + e.button); }, true);
+addEventListener('pointerup', e => { if (asked && eaten && e.pointerType === 'mouse') key0('Mouse' + e.button); }, true);
 addEventListener('mouseup', e => { if (eaten && e.button > 2) e.preventDefault(); }, true); // боковая кнопка — не «Назад» браузера
 
 // ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
@@ -216,7 +219,7 @@ el.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || drag)
 el.addEventListener('scroll', () => showTip(''), true);
 el.onclick = async e => {
   if (eaten) { eaten = false; return; } const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (asked && !b?.dataset.kb) { asked = ''; drawOpts(H); } if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
-  if (d.kb) { const id = d.kb; if (touch) return openKeys(N('key.' + id, id), () => [boundTo(id, mine())], c => void bind(id, c), false); asked = id; return drawOpts(H); } if (d.kr) return bind(d.kr); if (d.allk !== undefined) { await H.apply('keys', {}); return drawOpts(H); } if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
+  if (d.kb) { const id = d.kb; if (touch) return openKeys(N('key.' + id, id), () => [boundTo(id, mine())], c => void bind(id, c), false); asked = id; first = ''; return drawOpts(H); } if (d.kr) return bind(d.kr); if (d.allk !== undefined) { await H.apply('keys', {}); return drawOpts(H); } if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
   if (d.key === 'full') { if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {}); else await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } else if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
   else if (d.key) { const key = d.key, l = opts(key).map(([v]) => v), i = l.indexOf(key === 'full' ? !!document.fullscreenElement : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
   else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }

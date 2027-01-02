@@ -1,7 +1,7 @@
 // Кнопки на экране телефона: свои места, размеры и новые кнопки (просил пользователь 2027-01-02; устройство — как в MojoLauncher: у кнопки место, размер, видимость, до четырёх действий и залипание).
 // Здесь — раскладка и нажатия; редактор — ui/padEdit.ts. Места — в долях экрана, лёжа и стоя — разные раскладки
 import { gfx } from '../render/gfx.ts';
-import { KEYS, does, keyName, strike, tapKey } from './keys.ts';
+import { KEYS, does, keyName, shortKey, strike, tapKey } from './keys.ts';
 import { $ } from './text.ts';
 import './pad.css';
 
@@ -16,7 +16,7 @@ const now = (): Pad => gfx.pad?.[side()] ?? {};
 /** что может кнопка кроме действий из «Назначения клавиш» */ export const EXTRA: Record<string, string> = { pause: 'Escape', f3: 'F3' };
 const codeOf = (id: string) => EXTRA[id] ?? KEYS.get(id);
 /** подпись: своя или клавиша, как на кнопках MojoLauncher */
-export const label = (b: Btn) => b.name || (b.keys ?? []).map(id => id[0] === '=' ? id === '=Escape' ? 'Esc' : keyName(id.slice(1)) : id === 'pause' ? 'Esc' : id === 'f3' ? 'F3' : keyName(KEYS.get(id) ?? '')).join('+') || '?';
+export const label = (b: Btn) => b.name || (b.keys ?? []).map(id => id[0] === '=' ? id === '=Escape' ? 'Esc' : shortKey(id.slice(1)) : id === 'pause' ? 'Esc' : id === 'f3' ? 'F3' : keyName(KEYS.get(id) ?? '')).join('+') || '?';
 
 /** расставить: p — раскладка (в редакторе — та, что правят), edit — спрятанные видны бледными */
 export function applyPad(p: Pad = now(), edit = false) {
@@ -40,9 +40,9 @@ export function stickZone(p: Pad = now()) {
 /** открывают окно — по отпусканию: иначе палец «отпускал» бы уже в нём, а клавиатура телефона не показывалась */
 const LATE = new Set(['inventory', 'chat', 'command', 'advancements', 'pause', 'f3'].map(codeOf));
 const held = new Map<string, number | null>(); // кнопка → палец; null — залипла
-/** нажатия кнопки: действие — его клавишей по умолчанию, клавиша — как настоящая: что на ней назначено, то и будет */
-const hits = (id: string, late: boolean) => (now()[id]?.keys ?? []).filter(k => (k[0] === '=' ? does(k.slice(1)) : [codeOf(k)]).some(c => LATE.has(c)) === late);
-const strikeAll = (l: string[], on: boolean) => { for (const k of l) { const c = codeOf(k); if (k[0] === '=') tapKey(k.slice(1), on); else if (c) strike(c, on); } };
+/** нажатия кнопки: действие — его клавишей по умолчанию, клавиши — как настоящие и вместе, поэтому кнопка «Ctrl + G» — тоже сочетание */
+const hits = (id: string, late: boolean) => { const l = now()[id]?.keys ?? [], slow = does(l.filter(k => k[0] === '=').map(k => k.slice(1))).some(c => LATE.has(c)); return l.filter(k => (k[0] === '=' ? slow : LATE.has(codeOf(k))) === late); };
+const strikeAll = (l: string[], on: boolean) => { for (const k of on ? l : [...l].reverse()) { const c = codeOf(k); if (k[0] === '=') tapKey(k.slice(1), on); else if (c) strike(c, on); } };
 const off = (id: string) => { held.delete(id); strikeAll(hits(id, false), false); $('walkUI').querySelector(`.pb[data-pb="${id}"]`)?.classList.remove('on'); };
 export function padDown(e: HTMLElement, pointer: number) {
   const id = e.dataset.pb!; if (held.has(id)) return now()[id]?.stick ? off(id) : undefined;

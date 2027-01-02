@@ -1,11 +1,11 @@
 // Редактор кнопок телефона (просил пользователь 2027-01-02, по образцу MojoLauncher): кнопки — настоящие, поверх затемнения. Ведёшь — двигаешь, коснулся — настраиваешь; у джойстика видно область касания и её углы
 import { gfx, saveGfx } from '../../render/gfx.ts';
-import { GROUPS } from '../keys.ts';
+import { GROUPS, shortKey } from '../keys.ts';
 import { BUILT, EXTRA, applyPad, label, side, stickZone, type Btn, type Pad, type Zone } from '../pad.ts';
 import { $, t } from '../text.ts';
 import { N, esc, fit, skinVars } from './options.ts';
 import { cap, hudBar, most } from './scale.ts';
-import { closeKeys, openKeys, shortKey, uses } from './keyPick.ts';
+import { closeKeys, many2, openKeys, uses } from './keyPick.ts';
 
 const el = document.createElement('div'); el.id = 'padE'; el.hidden = true; document.body.append(el);
 let all: { l: Pad, p: Pad } = { l: {}, p: {} }, sel = '', list = false, done: (() => void) | null = null, wasHidden = true, drag: { id: string, on: string, x: number, y: number, cx: number, cy: number, z: Zone, moved: boolean } | null = null;
@@ -28,7 +28,7 @@ function draw() {
   const b = sel ? pad()[sel] ?? {} : null, step = (k: string, name: string, v: number) => `<div class="st">${btn(k + '-', '−')}<span>${esc(name)}: ${Math.round(v * 100)}%</span>${btn(k + '+', '+')}</div>`, was = el.querySelector('.ls')?.scrollTop ?? 0;
   let body: string; if (!b) body = `<p>${esc(t('pdHint'))}</p>`;
   else if (list) body = `<div class="ls">` + [...GROUPS.map(([g, l]) => [N('key.category.minecraft.' + g, g), l.filter(a => a[1]).map(a => a[0])] as [string, string[]]), ['', Object.keys(EXTRA)] as [string, string[]]].filter(([, l]) => l.length).map(([g, l]) => `<h2>${esc(g)}</h2>` + l.map(id => btn('k:' + id, actName(id), false, !!b.keys?.includes(id))).join('')).join('') + '</div>' + btn('back', N('gui.done', 'Done'));
-  else body = `<h1>${esc(NAME[sel]?.() ?? (b.keys?.map(actName).join(' + ') || t('pdBtn')))}</h1>` + step('k', t('pdSize'), b.k ?? 1) + step('o', t('pdSee'), b.o ?? 1)
+  else body = `<h1>${esc(NAME[sel]?.() ?? (many2((b.keys ?? []).filter(k => k[0] === '=').map(k => k.slice(1))) || b.keys?.map(actName).join(' + ') || t('pdBtn')))}</h1>` + step('k', t('pdSize'), b.k ?? 1) + step('o', t('pdSee'), b.o ?? 1)
     + (b.keys ? `<div class="two">${btn('list', t('pdDo'))}${btn('key', t('pdKey'))}</div>` + `<input class="mcIn" type="search" maxlength="12" value="${esc(b.name ?? '')}" placeholder="${esc(t('pdName'))}" aria-label="${esc(t('pdName'))}">` + btn('stick', `${t('pdHold')}: ${b.stick ? N('options.key.toggle', 'Toggle') : N('options.key.hold', 'Hold')}`) + btn('del', t('pdDel')) : btn('hide', t(b.hide ? 'pdShow' : 'pdHide'), false));
   const g = hudBar(), where = !sel ? '' : (b!.x ?? (r => (r.left + r.width / 2) / innerWidth)(at(sel).getBoundingClientRect())) < .5 && innerWidth > innerHeight ? ' rt' : innerWidth > innerHeight ? ' lt' : ''; // панель — напротив выбранного, чтобы его не закрыть
   el.innerHTML = `<div class="hb" style="width:${182 * g}px;height:${22 * g}px">${esc(t('pdBar'))}</div><div class="zn" hidden>${['00', '10', '01', '11'].map(c => `<i data-c="${c}"></i>`).join('')}<b>${esc(t('pdZone'))}</b></div><div class="so" hidden></div><div class="gx" hidden></div><div class="gy" hidden></div>

@@ -142,7 +142,7 @@ export function enterWalk(/** место появления; нет — куда
   }
 }
 /** в полном экране — нам, а не браузеру: Esc и те, что с Ctrl закрывают и открывают вкладки (бежать — Ctrl+W). Остальные не трогаем: иначе не работают Win+Shift+S, Win+Пробел, Alt+Tab (просил пользователь 2026-12-24) */
-const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', ...Object.values(gfx.keys ?? {}).filter(k => k && !k.startsWith('Mouse'))])?.catch(() => {});
+const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', ...Object.values(gfx.keys ?? {}).flatMap(k => k.split('+')).filter(k => k && !k.startsWith('Mouse'))])?.catch(() => {});
 let spawn = [0, 0, 0, 0]; // где вошёл в прогулку — там и возрождаешься
 /** во весь экран. Мир открыли прямо по адресу (или F5) — нажатия ещё не было, и браузер откажет: тогда — с первым щелчком */
 let wantFull = false; const goFull = () => { wantFull = false; if (document.fullscreenElement) { ourFull = true; return void lockKeys(); } document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; settle(); return lockKeys(); }).catch(() => { wantFull = true; }); };

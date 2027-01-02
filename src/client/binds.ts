@@ -14,14 +14,26 @@ export type Binds = Record<string, string>; // действие → клавиш
 export const boundTo = (id: string, b: Binds) => b[id] ?? KEYS.get(id)!;
 /** правые Shift и Ctrl у нас работали всегда — пока действие на своей клавише и их самих никуда не назначили */
 const TWIN: Record<string, string> = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft' };
-/** что услышит игра вместо нажатой клавиши; null — ничего не менять. Одна клавиша на двух действиях — сработают оба, как в игре */
-export function heard(raw: string, b: Binds, ghost = false): string[] | null {
-  const to = [...new Set([...KEYS].filter(([id]) => boundTo(id, b) === raw && id !== (ghost ? 'pickItem' : 'spectatorHotbar')).map(([, d]) => d))];
+/** сочетание — две клавиши через «+» (просил пользователь 2027-01-02; в самой Java такого нет). Порядок не важен, правый Ctrl — как левый */
+const same1 = (k: string) => TWIN[k] ?? k;
+export const chord = (a: string, c: string) => same1(a) === same1(c) ? same1(a) : same1(a) + '+' + same1(c);
+const alike = (a: string, c: string) => a === c || a.includes('+') && a.split('+').reverse().join('+') === c;
+const acts = (ghost: boolean) => [...KEYS].filter(([id]) => id !== (ghost ? 'pickItem' : 'spectatorHotbar'));
+/** нажали raw, пока держат held: действия на этих двух клавишах вместе; нет таких — null */
+export function paired(raw: string, b: Binds, ghost: boolean, held: Iterable<string>): { to: string[], with: string[] } | null {
+  const r = same1(raw), h = new Set([...held].map(same1)), to = new Set<string>(), w = new Set<string>(); if (!h.size) return null;
+  for (const [id, d] of acts(ghost)) { const p = boundTo(id, b).split('+'); if (p.length !== 2 || !p.includes(r)) continue; const o = p[0] === r ? p[1] : p[0]; if (h.has(o)) { to.add(d); w.add(o); } }
+  return to.size ? { to: [...to], with: [...w] } : null;
+}
+/** что услышит игра вместо нажатой клавиши; null — ничего не менять. Одна клавиша на двух действиях — сработают оба, как в игре. Сочетание главнее одиночной */
+export function heard(raw: string, b: Binds, ghost = false, held: Iterable<string> = []): string[] | null {
+  const two = paired(raw, b, ghost, held); if (two) return two.to;
+  const to = [...new Set(acts(ghost).filter(([id]) => boundTo(id, b) === raw).map(([, d]) => d))];
   if (to.length) return to.length === 1 && to[0] === raw ? null : to;
-  const d = TWIN[raw] ?? raw, mine = [...KEYS].filter(([, k]) => k === d); return !mine.length || d !== raw && mine.some(([id]) => boundTo(id, b) === d) ? null : []; // своё действие отсюда ушло — клавиша молчит
+  const d = same1(raw), mine = [...KEYS].filter(([, k]) => k === d); return !mine.length || d !== raw && mine.some(([id]) => boundTo(id, b) === d) ? null : []; // своё действие отсюда ушло — клавиша молчит
 }
 /** с кем ещё делит клавишу (KeyBindsList: обе по умолчанию — не в счёт) */
-export const clash = (id: string, b: Binds) => { const k = boundTo(id, b); return k ? [...KEYS].filter(([o, d]) => o !== id && boundTo(o, b) === k && (d !== k || KEYS.get(id) !== k)).map(([o]) => o) : []; };
+export const clash = (id: string, b: Binds) => { const k = boundTo(id, b); return k ? [...KEYS].filter(([o, d]) => o !== id && alike(boundTo(o, b), k) && (d !== k || KEYS.get(id) !== k)).map(([o]) => o) : []; };
 
 // ─── МЫШЬ ────────────────────────────────────────────────────────────────
 /** чувствительность 0…200 % → множитель поворота: 100 % — 1 (MouseHandler.turnPlayer) */ export const turnBy = (pct: number) => (pct / 200 * .6 + .2) ** 3 * 8;
