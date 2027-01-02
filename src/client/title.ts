@@ -16,11 +16,13 @@ import { dear, full, grab, halt, later, look as sizes, work, type Kind } from '.
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, put } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
+import { stage } from './music.ts';
 import { going, moveTo } from './worlds.ts';
 
 const main = document.createElement('div'); main.id = 'main'; main.className = 'wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
 /** меню закрыто: на странице уже мир или редактор */ let gone = false;
 const worlds = savesEl, set = $('set'), home = document.createComment(''); set.before(home); /* настройки у меню и у игры одни — вернём на место */ main.append(bg, face, worlds, set); document.body.append(main);
+stage.ready = () => !main.querySelector('.got'); // пока качается игра — без музыки: сеть нужнее ей
 const LOGO = logo(), splash = Math.random();
 
 // ─── КАКОЙ ЭКРАН ОТКРЫТ ──────────────────────────────────────────────────
@@ -65,7 +67,7 @@ async function leave(query: string) {
   if (going.on) return; halt(true); if (query.startsWith('?world') && matchMedia('(min-width:900px) and (pointer:fine)').matches) seize();
   if (query.startsWith('?world')) openLoading(); else { document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; }
   if (!await moveTo(query)) return;
-  try { gone = true; set.hidden = true; set.innerHTML = ''; home.replaceWith(set); main.remove(); openHere(); worldGfx(); going.on = false; await import('./boot.ts'); $('load').style.zIndex = ''; } catch (e) { mc.noteErr(e); location.reload(); }
+  try { gone = true; stage.now = () => null; stage.cut(); set.hidden = true; set.innerHTML = ''; home.replaceWith(set); main.remove(); openHere(); worldGfx(); going.on = false; await import('./boot.ts'); $('load').style.zIndex = ''; } catch (e) { mc.noteErr(e); location.reload(); }
 }
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
   if (id === 'quit') quit(); else if (id === 'edit') leave('?edit'); else if (id === 'lang') push('set', 'lang'); else if (id === 'worlds' && !soloList().length) { blank(); push('create'); } /* миров нет — сразу создание, как в игре */ else push(id); };
