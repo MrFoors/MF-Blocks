@@ -1,6 +1,7 @@
 // Бесконечный мир: любой кусок 64×64 по числу мира, в любом порядке — один и тот же. Без браузера: файлы игры и толщу даёт хозяин.
-// В игре два соседних чанка украшаются по очереди, и стык зависит от того, кто успел первым. Здесь каждый чанк украшает чистую толщу вокруг себя,
-// его правки запоминаются отдельно; готовый чанк — толща плюс правки девяти соседей, в порядке украшений (сначала жеоды, потом породы, руды…)
+// В игре соседние чанки украшаются по очереди, и стык зависит от того, как шёл игрок. Здесь очередь твёрдая (RANK): чанк видит всё, что уже поставили соседи раньше него,
+// поэтому гриб не вырастет в чужом дереве. Его правки запоминаются отдельно; готовый чанк — толща плюс правки девяти соседей по очереди.
+// До версии 18 каждый украшал чистую толщу, будто он первый, а правки сводились в порядке украшений (сначала жеоды, потом породы, руды…)
 import { DECOR, spend, spent } from '../tally.ts';
 import type { Area, Dump } from '../world/world.ts';
 import { runs } from '../world/mend.ts';
@@ -33,7 +34,18 @@ export { GEN };
 const SEA_WATER = 'minecraft:water[level=0]';
 /** правило материала первой версии: без поверхности */
 export const BARE = { type: 'sequence', sequence: ['bedrock_floor', 'overworld/copper_ore_vein', 'overworld/iron_ore_vein', 'overworld/underground'] };
-export const TILE = 4; const PLAIN = 'plains', CH = 64, SIDE = TILE + 4;
+export const TILE = 4; const PLAIN = 'plains', CH = 64;
+/** какой по счёту украшается чанк — по месту в участке 4×4 (ряды — z): у любых двух соседей, и по диагонали, числа разные. Порядок подобран так, чтобы участок тянул за собой меньше чужих чанков: 7 сверх прежних 36.
+ *  ponytail: чанки через один друг друга не видят: достают один до другого только концом ветки; свести — правила yields */
+const RANK = [1, 7, 10, 4, 3, 12, 13, 6, 9, 14, 15, 11, 0, 5, 2, 8], rank = (cx: number, cz: number) => RANK[(cz & 3) << 2 | cx & 3];
+const AROUND = Array.from({ length: 9 }, (_, i): [number, number] => [i % 3 - 1, Math.floor(i / 3) - 1]);
+/** чьи украшения нужны участку (от его угла) и чья толща: сам с каймой, а для очереди — ещё и те, кто украсился раньше их */
+function needs(turns: boolean) {
+  const deco: [number, number][] = [], land: [number, number][] = [], seen = new Set<string>(), add = (l: [number, number][], what: string, x: number, z: number) => { const k = what + x + ',' + z; if (!seen.has(k)) { seen.add(k); l.push([x, z]); } };
+  for (let z = -1; z <= TILE; z++) for (let x = -1; x <= TILE; x++) add(deco, 'd', x, z); if (turns) for (const [x, z] of deco) for (const [a, b] of AROUND) if (rank(x + a, z + b) < rank(x, z)) add(deco, 'd', x + a, z + b); // список растёт на ходу
+  for (const [x, z] of deco) for (const [a, b] of AROUND) add(land, 'l', x + a, z + b); return { deco, land, lo: Math.min(...land.flat()), side: Math.max(...land.flat()) - Math.min(...land.flat()) + 1 };
+}
+const ALONE = needs(false), TURNS = needs(true);
 /** готовый кусок 64×64: блоки (вид — как в World.dump), сундуки и рассадники, где жидкость потечёт */
 export type Tile = { pal: string[], data: Dump['c'][number], bes: [string, Data][], flow: string[], area?: Area, /** жильцы построек — родятся, когда игрок придёт сюда впервые */ mobs?: Mob[], /** зоны построек, что начинаются здесь: имя и зона */ zones?: [string, Zone][] };
 
@@ -80,12 +92,13 @@ class Recent<T> { private m = new Map<string, T>(); private n: number; construct
 export class Endless {
   private seed: bigint; private dim: typeof DIMS[Dim]; private pal: Palette; private decor: Decorator; private land: LandSource['chunk']; private places: Places | null; private rock = new Map<number, boolean>();
   private lands = new Recent<Promise<Chunk>>(320); private decos = new Recent<Deco>(1024); private whole = new Recent<Promise<Map<string, Built>>>(64); private shafts = new Recent<Promise<Built | undefined>>(512); // чанк толщи — 196 КБ
-  private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean, rails: boolean, dim: Dim) { this.dim = DIMS[dim]; this.halls = halls; this.rails = rails; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
+  private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean, rails: boolean, turns: boolean, dim: Dim) { this.turns = turns; this.dim = DIMS[dim]; this.halls = halls; this.rails = rails; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim !== 'overworld') return new Endless(seed, l.pal, await (dim === 'the_end' ? Decorator.load(END, get, ['end_island', 'chorus_plant', 'end_gateway', 'end_spike', 'end_platform'], [], ORDER_END) : Decorator.load(HELL, get, undefined, [], ORDER_NETHER)), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), await Places.load(seed, get, gen, dim), true, true, true, true, dim);
-    const table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9, gen >= 17, dim); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim !== 'overworld') return new Endless(seed, l.pal, await (dim === 'the_end' ? Decorator.load(END, get, ['end_island', 'chorus_plant', 'end_gateway', 'end_spike', 'end_platform'], [], ORDER_END) : Decorator.load(HELL, get, undefined, [], ORDER_NETHER)), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), await Places.load(seed, get, gen, dim), true, true, true, true, gen >= 18, dim);
+    const table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9, gen >= 17, gen >= 18, dim); }
 
+  /** чанк видит украшения соседей, что были раньше */ private turns: boolean;
   /** толща чанка, уже подогнанная под постройки рядом */
   private ground = (cx: number, cz: number) => this.lands.get(key(cx, cz), async () => this.land(cx, cz, await this.places?.beard(cx, cz)));
   /** порода, поверх которой ложится руда соседа */
@@ -95,14 +108,20 @@ export class Endless {
   private yields(was: number, now: number) { return this.rank(now) > this.rank(was) && this.rank(was) < 3; }
   private rank(id: number) { let v = this.ranks.get(id); if (v === undefined) { const s = this.pal.list[id]; this.ranks.set(id, v = id < 2 ? 0 : /_leaves\b/.test(s) ? 2 : /_(log|stem|block)\b|mangrove_roots/.test(s) && !/^minecraft:((grass|snow|(pale_)?moss|dripstone|\w+_coral)_block|big_dripleaf)/.test(s) ? 4 : /^minecraft:(water|lava|snow|ice)\b/.test(s) ? 3 : replaceable(s) || needsSupport(s) ? 1 : 3); } return v; }
   private lean = new Map<number, boolean>(); /** нужна ли опора */ private leans(id: number) { if (id < 2) return false; let v = this.lean.get(id); if (v === undefined) this.lean.set(id, v = needsSupport(this.pal.list[id]) || this.caves && DRIP.test(this.pal.list[id])); return v; }
-  /** украсить чанк на чистой толще: запомнить правки и убрать их */
-  private decorate(cx: number, cz: number, near: Chunk[], put: Built[], live: Start[]): Deco {
+  /** правки соседа — поверх того, что есть: обычно клетка та же, что видел он; если нет, дерево вытесняет листву, а порода не ложится в пустоту постройки */
+  private blend({ log, a, b, must }: Part, ids: Uint16Array, put: (at: number, id: number) => void) {
+    for (let i = a; i < b; i += 3) { const q = place(log, i), was = before(log, i), v = ids[q]; if (must || v === was || !(this.halls && (v < 2 || this.rails && !this.soft(v)) && this.soft(was)) && (this.soft(v) || this.woods && this.yields(v, log[i + 2]))) put(q, log[i + 2]); }
+  }
+  /** украсить чанк: на чистой толще, а с очередью — поверх того, что уже поставили соседи (early: где сосед и его правки). Запомнить правки и убрать всё */
+  private decorate(cx: number, cz: number, near: Chunk[], put: Built[], live: Start[], early: [number, number, Deco][]): Deco {
     const t0 = performance.now(), cut: number[][] = near.map(() => []), order: number[] = [], mobs: Mob[] = [], own = near[4], marks = near.map(c => c.marks.length); for (const c of near) c.record();
+    for (const [a, b, d] of early) AROUND.forEach(([p, q], i) => { const x = a + p, z = b + q; if (x < -1 || x > 1 || z < -1 || z > 1) return; const c = near[(z + 1) * 3 + x + 1], set = (at: number, id: number) => c.put(at, id); for (const part of d[i].parts) this.blend(part, c.ids, set); });
+    const from = near.map(c => c.logged);
     const keep = (l: Iterable<[string, Data]>) => { for (const [k, d] of l) own.data.set(k, d); }, todo = [...put.map(b => ({ step: b.step, index: b.index, go: () => { for (const [x, y, z, s] of b.cells) { own.set(x, y, z, s); if (b.kind === 'stronghold' && s === SEA_WATER) own.marks.push([x, y, z]); /* фонтан потечёт */ } keep(b.data); } })),
       ...live.map(s => ({ step: KINDS[s.kind].step, index: KINDS[s.kind].index, go: () => { const w = lay(s, r, this.decor.extra); keep(w.data); mobs.push(...w.mobs); } }))].sort((a, b) => a.step - b.step || a.index - b.index);
     const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.logged)); };
     this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } });
-    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo()), parts: Part[] = []; let a = 0; cut[i].forEach((b, j) => { if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); mobs.push(...own.mobs.splice(0)); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
+    const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo().subarray(from[i])), parts: Part[] = []; let a = 0; cut[i].forEach((e, j) => { const b = e - from[i]; if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); mobs.push(...own.mobs.splice(0)); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }
   /** /locate */ async locate(q: { kinds?: string[], biome?: string, at: number[] }) { const [x, y, z] = q.at, p = this.places; if (!p) return null; if (q.kinds) return p.locate(new Set(q.kinds), x, z); const at = await p.biomeNear(q.biome!, x, y, z); return at && { kind: q.biome!, at }; }
   private next: [number, number][] = []; private busy = false; /** сколько кусков прямо сейчас ждут построек: поиск впрок уступает */ private urgent = 0;
@@ -116,18 +135,19 @@ export class Endless {
   }
   /** кусок (x, z) — номера 64×64, как у World.chunks */
   async tile(x: number, z: number): Promise<Tile> {
-    const { min: MIN_Y, height: HEIGHT } = this.dim; const X = x * TILE - 2, Z = z * TILE - 2, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(Array.from({ length: SIDE * SIDE }, (_, i) => { const cx = X + i % SIDE, cz = Z + Math.floor(i / SIDE); return this.ground(cx, cz); })), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); if (p) { this.urgent++; const done = () => { this.urgent--; }; p.over(x0 - 1, z0 - 1, x1 + 1, z1 + 1, true).then(done, done); } // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
-    const land = await asked, here = await sites, put = new Map<string, Built[]>();
+    const { min: MIN_Y, height: HEIGHT } = this.dim; const need = this.turns ? TURNS : ALONE, SIDE = need.side, X = x * TILE + need.lo, Z = z * TILE + need.lo, p = this.places, x0 = X + 1, z0 = Z + 1, x1 = X + SIDE - 2, z1 = Z + SIDE - 2, asked = Promise.all(need.land.map(([a, b]) => this.ground(x * TILE + a, z * TILE + b))), sites = p ? new Promise(ok => setTimeout(ok)).then(() => p.over(x0, z0, x1, z1)) : Promise.resolve([]); sites.catch(() => { }); if (p) { this.urgent++; const done = () => { this.urgent--; }; p.over(x0 - 1, z0 - 1, x1 + 1, z1 + 1, true).then(done, done); } // потоки толщи уже при деле — тем временем ищем порталы, шахты, корабли
+    const land: Chunk[] = [], got = await asked, here = await sites, put = new Map<string, Built[]>(), wanted = new Set(need.deco.map(([a, b]) => key(x * TILE + a, z * TILE + b))); need.land.forEach(([a, b], i) => { land[(b - need.lo) * SIDE + a - need.lo] = got[i]; });
     const at = (cx: number, cz: number) => land[(cz - Z) * SIDE + cx - X], around = (cx: number, cz: number) => Array.from({ length: 9 }, (_, i) => at(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3)));
     const live = (cx: number, cz: number) => here.filter(({ fit, area: a }) => fit && cx >= a[0] && cx <= a[2] && cz >= a[1] && cz <= a[3]);
     await Promise.all(here.filter(s => !s.fit).flatMap(s => { const l: Promise<void>[] = [], name = `${s.kind}:${s.cx},${s.cz}`, [bx, bz, ex, ez] = s.area;
-      for (let cz = Math.max(z0, bz); cz <= Math.min(z1, ez); cz++) for (let cx = Math.max(x0, bx); cx <= Math.min(x1, ex); cx++) l.push(this.shafts.get(name + ':' + key(cx, cz), () => built(p!, s, cx, cz, this.ground, this.seed, make => this.whole.get(name, make))).then(b => { if (b) { const k = key(cx, cz), q = put.get(k); if (q) q.push(b); else put.set(k, [b]); } })); return l; }));
-    const deco = (cx: number, cz: number) => this.decos.get(key(cx, cz), () => this.decorate(cx, cz, around(cx, cz), put.get(key(cx, cz)) ?? [], live(cx, cz))), mobs: Mob[] = [];
+      for (let cz = Math.max(z0, bz); cz <= Math.min(z1, ez); cz++) for (let cx = Math.max(x0, bx); cx <= Math.min(x1, ex); cx++) if (wanted.has(key(cx, cz))) l.push(this.shafts.get(name + ':' + key(cx, cz), () => built(p!, s, cx, cz, this.ground, this.seed, make => this.whole.get(name, make))).then(b => { if (b) { const k = key(cx, cz), q = put.get(k); if (q) q.push(b); else put.set(k, [b]); } })); return l; }));
+    const first = (cx: number, cz: number) => this.turns ? AROUND.filter(([a, b]) => rank(cx + a, cz + b) < rank(cx, cz)).sort((p, q) => rank(cx + p[0], cz + p[1]) - rank(cx + q[0], cz + q[1])) : [];
+    const deco = (cx: number, cz: number): Deco => this.decos.get(key(cx, cz), () => this.decorate(cx, cz, around(cx, cz), put.get(key(cx, cz)) ?? [], live(cx, cz), first(cx, cz).map(([a, b]) => [a, b, deco(cx + a, cz + b)]))), mobs: Mob[] = [];
     const layers: (Uint16Array | undefined)[] = Array(HEIGHT), bes: Tile['bes'] = [], flow: string[] = [], /** лианы на границах чанков */ rim: [number, number, number][] = [], pal = [''], num = new Map<number, number>([[0, 0], [1, 0]]); let area: Area | undefined; const t0 = performance.now(), d0 = spent(DECOR + 'деревья, руды, постройки');
     for (let cz = z * TILE; cz < (z + 1) * TILE; cz++) for (let cx = x * TILE; cx < (x + 1) * TILE; cx++) {
-      const c = at(cx, cz), ids = c.ids.slice(), all = Array.from({ length: 9 }, (_, i) => deco(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))[8 - i]); // сосед i пишет в нас своей клеткой 8 − i
-      const parts = all.flatMap((d, i) => d.parts.map(p => ({ ...p, from: i }))).sort((a, b) => a.order - b.order || a.from - b.from);
-      for (const { log, a, b, must } of parts) for (let i = a; i < b; i += 3) { const q = place(log, i), was = before(log, i), v = ids[q]; if (!must && this.halls && (v < 2 || this.rails && !this.soft(v)) && this.soft(was)) continue; if (must || v === was || this.soft(v) || this.woods && this.yields(v, log[i + 2])) ids[q] = log[i + 2]; }
+      const c = at(cx, cz), ids = c.ids.slice(), turn = AROUND.map(([a, b]) => rank(cx + a, cz + b)), all = Array.from({ length: 9 }, (_, i) => deco(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))[8 - i]); // сосед i пишет в нас своей клеткой 8 − i
+      const parts = all.flatMap((d, i) => d.parts.map(p => ({ ...p, from: i }))).sort((a, b) => this.turns ? turn[a.from] - turn[b.from] : a.order - b.order || a.from - b.from), write = (at: number, id: number) => { ids[at] = id; };
+      for (const part of parts) this.blend(part, ids, write);
       // соседи украшали порознь: под растением могло оказаться не то. Без опоры — убрать, снизу вверх (верх высокого уйдёт вслед за низом)
       const loose: number[] = []; for (const p of parts) if (p.order >= (this.caves ? 70000 : 90000) && !p.must) for (let i = p.a; i < p.b; i += 3) { const q = place(p.log, i); if (ids[q] === p.log[i + 2] && this.leans(p.log[i + 2])) loose.push(q); }
       if (loose.length) { const done = new Chunk(cx, cz, this.pal, c.min, c.height, ids, c.deep), near = around(cx, cz); near[4] = done; const r = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); // у соседей — земля без украшений: сбоку растения держатся только за неё
