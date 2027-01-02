@@ -94,7 +94,7 @@ export function done(e: Done, tell: Say, N: Word) {
     else if (run === 'fxClear') { ok = id ? w.fx.has(id) : w.fx.list.length > 0; w.fx.clear(id || undefined); }
     else if (run === 'fxGive') { const amp = args.amplifier ?? 0, now = /^instant_|^saturation$/.test(id), n = e.path.includes('infinite') ? 2 ** 30 : now ? args.seconds ?? 1 : (args.seconds ?? 30) * 20;
       if (id === 'instant_health') L?.heal(4 << amp); else if (id === 'instant_damage') L?.hurt('magic', 6 << amp); else { const had = w.fx.left(id) + ':' + w.fx.level(id); w.affect(id, n, amp); ok = had !== w.fx.left(id) + ':' + w.fx.level(id); } }
-    else if (run === 'tp' || run === 'tpTo') move(e.to!, tell);
+    else if (run === 'tp' || run === 'tpTo') move(e.to!, tell, e.turn);
     if (ok) list.unshift({ type: 'player' }); }
   if (run === 'fxGive') secs = e.path.includes('infinite') ? 0 : args.seconds ?? 30;
   const n = list.length, one = n === 1, who = one ? calls(list[0], N) : n, say = (key: string, single: string, many: string, ...v: unknown[]) => tell(N(`commands.${key}.success.${one ? 'single' : 'multiple'}`, one ? single : many, ...v));
@@ -105,8 +105,8 @@ export function done(e: Done, tell: Say, N: Word) {
   tell(e.dest ? N('commands.teleport.success.entity.' + how, what + '%s', who, calls(e.dest, N)) : N('commands.teleport.success.location.' + how, what + '%s, %s, %s', who, ...e.to!.map(v => v.toFixed(6))));
 }
 /** перенести игрока */
-function move(p: number[], tell: Say) {
+function move(p: number[], tell: Say, turn?: number[]) {
   const w = me.w!;
-  const go = () => { if (me.w !== w) return; coreHooks.teleport!(p); w.vy = 0; if (world.endless && !world.chunks.has(ck(Math.floor(p[0]) >> 6, Math.floor(p[2]) >> 6))) tell(t('tpWait')); };
+  const go = () => { if (me.w !== w) return; coreHooks.teleport!(p); w.vy = 0; if (turn) [w.yaw, w.pitch] = turn; if (world.endless && !world.chunks.has(ck(Math.floor(p[0]) >> 6, Math.floor(p[2]) >> 6))) tell(t('tpWait')); };
   if (me.riding()) { me.alight(); setTimeout(go, 300); } else go(); // слез — ядро ставит рядом с тем, на чём ехал: ждём, иначе вернёт назад
 }
