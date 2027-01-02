@@ -76,3 +76,6 @@
 #set .kB { display: grid; grid-template-columns: minmax(0, 1fr) 75px 50px; gap: 5px; align-items: center; min-height: 20px; } #set .kB > span { line-height: 9px; overflow: hidden; } #set .gr:has(.kB) { row-gap: 0; }
 #set .kB .dup { position: relative; overflow: visible; } #set .kB .dup::before { content: ''; position: absolute; left: -9px; top: -2px; width: 3px; height: 17px; background: #ff0; } #set .kB em { font-style: normal; color: #ff5; } #set .kB em b { font-weight: inherit; color: #fff; } #set .kB em .u { text-decoration: underline; }
 #set .gr .kG { margin: 8px 0 3px; font-weight: bold; text-decoration: underline; }
+
+/* ползунок и стрелка к отдельным мобам */
+#set .slGo { display: flex; gap: 2px; min-width: 0; } #set .slGo .mcSl { flex: 1; width: 0; } #set .slGo .mcB { flex: none; width: 20px; display: grid; place-items: center; } #set .slGo svg { width: 7px; height: 4px; fill: #fff; stroke: none; shape-rendering: crispEdges; }

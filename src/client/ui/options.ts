@@ -13,7 +13,7 @@ import { G } from './dark.ts';
 import { frame } from './grid.ts';
 import { HINT, ROWS } from './rows.ts';
 import { closePad, openPad } from './padEdit.ts';
-import { KINDS, volKey } from '../soundKind.ts';
+import { KINDRED, KINDS, VOICED, kindOf as soundOf, volKey } from '../soundKind.ts';
 import { openKeys } from './keyPick.ts';
 import { GROUPS, KEYS, boundTo, chord, clash, keyName, shortKey, wheelBy } from '../keys.ts';
 
@@ -39,7 +39,8 @@ const el = $('set'), cap = (s: string) => s && s[0].toUpperCase() + s.slice(1), 
 const GAME: Record<string, string> = { gui: 'options.guiScale', diff: 'options.difficulty', mode: 'selectWorld.gameMode' };
 /** строки экрана «Настройки графики» и поле зрения: ключ игры и запасное название, пока слова игры не скачаны */
 const VIDEO: Record<string, [string, string]> = { sens: ['options.sensitivity', 'Sensitivity'], wheel: ['options.mouseWheelSensitivity', 'Scroll Sensitivity'], wheelStep: ['options.discrete_mouse_scroll', 'Discrete Scrolling'], invX: ['options.invertMouseX', 'Invert Mouse X'], invY: ['options.invertMouseY', 'Invert Mouse Y'], sneakT: ['key.sneak', 'Sneak'], sprintT: ['key.sprint', 'Sprint'], attackT: ['key.attack', 'Attack/Destroy'], useT: ['key.use', 'Use Item/Place Block'], sprintWin: ['options.sprintWindow', 'Sprint Window'], fov: ['options.fov', 'FOV'], vol: ['soundCategory.master', 'Volume'], music: ['soundCategory.music', 'Music'], often: ['options.music_frequency', 'Music Frequency'], pre: ['options.graphics.preset', 'Graphics'], limit: ['options.framerateLimit', 'Max Framerate'], idle: ['options.inactivityFpsLimit', 'Reduce FPS when'], full: ['options.fullscreen', 'Fullscreen'], gamma: ['options.gamma', 'Brightness'], blend: ['options.biomeBlendRadius', 'Biome Blend'], dist: ['options.renderDistance', 'Render Distance'], sim: ['options.simulationDistance', 'Simulation Distance'], ao: ['options.ao', 'Smooth Lighting'], shades: ['options.entityShadows', 'Entity Shadows'], clouds: ['options.renderClouds', 'Clouds'], parts: ['options.particles', 'Particles'], mips: ['options.mipmapLevels', 'Mipmap Levels'], beasts: ['options.entityDistanceScaling', 'Entity Distance'], blur: ['options.accessibility.menu_background_blurriness', 'Menu Background Blur'], cloudFar: ['options.renderCloudsDistance', 'Cloud Distance'], cutout: ['options.cutoutLeaves', 'See-Through Leaves'], filter: ['options.textureFiltering', 'Texture Filtering'], anis: ['options.maxAnisotropy', 'Anisotropic Filtering'], rain: ['options.weatherRadius', 'Weather Radius'], savei: ['options.autosaveIndicator', 'Autosave Indicator'], vign: ['options.vignette', 'Vignette'], atk: ['options.attackIndicator', 'Attack Indicator'], fadeIn: ['options.chunkFade', 'Chunk Fade Time'], autoJump: ['options.autoJump', 'Auto-Jump'] };
-const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => touch && /^inv[XY]$/.test(key) ? `${t('pdInv')} ${key[3]}` : VIDEO[key] ? N(...VIDEO[key]) : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
+const mobName = (m: string) => N('entity.minecraft.' + m, cap(m.replace(/_/g, ' ')));
+const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => key.startsWith('m_') ? [key.slice(2), KINDRED[key.slice(2)]].filter(Boolean).map(mobName).join(', ') : touch && /^inv[XY]$/.test(key) ? `${t('pdInv')} ${key[3]}` : VIDEO[key] ? N(...VIDEO[key]) : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
 const fill = (k: string, d: string, v: string | number) => N(k, d).replace(/%(1\$)?s/, String(v)), chunks = (v: number) => fill('options.chunks', '%s', v), off0 = () => N('options.off', t('off')), on0 = () => N('options.on', t('on'));
 /** выбор по кругу: слова игры */
 const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], hold = (): [any, string][] => [[false, N('options.key.hold', 'Hold')], [true, N('options.key.toggle', 'Toggle')]], LISTS: Record<string, () => [any, string][]> = {
@@ -51,6 +52,7 @@ const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], hold = ()
   often: () => [['default', N('options.music_frequency.default', 'Default')], ['frequent', N('options.music_frequency.frequent', 'Frequent')], ['constant', N('options.music_frequency.constant', 'Constant')]],
   atk: () => [['off', off0()], ['cross', N('options.attack.crosshair', 'Crosshair')], ['bar', N('options.attack.hotbar', 'Hotbar')]] };
 for (const k of KINDS) VIDEO[volKey(k)] = ['soundCategory.' + k, cap(k)];
+/** громкость — доля, подпись в процентах */ const loudness: [number, number, number, (v: number) => string] = [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))];
 /** ползунок по списку значений */ const STEPS = new Set(['res', 'gui', 'pre', 'anis']);
 /** ползунок без списка: от, до, шаг, подпись */
 const FREE: Record<string, [number, number, number, (v: number) => string]> = {
@@ -61,7 +63,7 @@ const FREE: Record<string, [number, number, number, (v: number) => string]> = {
   dist: [32, 512, 16, v => v > 512 ? cap(t('all2')) : chunks(v / 16)], sim: [5, 32, 1, v => chunks(v)], cloudFar: [2, 128, 1, v => chunks(v)],
   mips: [0, 4, 1, v => v ? String(v) : off0()], beasts: [.5, 5, .25, v => Math.round(v * 100) + '%'], blur: [0, 10, 1, v => v ? String(v) : off0()], rain: [3, 10, 1, v => fill('options.blocks', '%s', v)],
   fadeIn: [0, 2, .05, v => v ? fill('options.chunkFade.seconds', '%s s', v.toFixed(2)) : N('options.chunkFade.none', '0')],
-  vol: [0, 1, .01, v => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))], ...Object.fromEntries(KINDS.map(k => [volKey(k), [0, 1, .01, (v: number) => v ? Math.round(v * 100) + '%' : N('options.off', t('off'))]])),
+  vol: loudness, ...Object.fromEntries([...KINDS.map(volKey), ...VOICED.map(m => 'm_' + m)].map(k => [k, loudness])),
   fov: [30, 110, 1, v => v === 70 ? N('options.fov.min', '70') : v === 110 ? N('options.fov.max', '110') : String(v)],
 };
 /** по порядку от меньшего: «авто» и «всё» у нас нулём — «авто» слева, «всё» справа */
@@ -87,7 +89,9 @@ const items = (...k: string[]) => k.map(x => item(x)).join('');
 function page(p: string): [string, string, string] {
   switch (p) {
     case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
-    case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + items(...KINDS.map(volKey)) + item('often') + grey('options.musicToast', 'Music Toast', N('options.musicToast.never', 'Never'))];
+    // отдельные мобы (просил пользователь 2027-01-02): стрелка у ползунка вида; итог — общая × вид × моб
+    case 'mobs_hostile': case 'mobs_neutral': { const k = p.slice(5) as 'hostile' | 'neutral'; return [N('soundCategory.' + k, k), '', item(volKey(k), true) + VOICED.filter(m => soundOf(`entity.${m}.`) === k).sort((a, b) => mobName(a).localeCompare(mobName(b), st.lang)).map(m => item('m_' + m)).join('')]; }
+    case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + KINDS.map(k => k === 'hostile' || k === 'neutral' ? `<div class="slGo">${item(volKey(k))}<button class="mcB" data-go="mobs_${k}" aria-label="${esc(t('opMobs'))}" title="${esc(t('opMobs'))}"><svg viewBox="0 0 7 4"><path d="M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z"/></svg></button></div>` : item(volKey(k))).join('') + item('often') + grey('options.musicToast', 'Music Toast', N('options.musicToast.never', 'Never'))];
     // VideoSettingsScreen: те же строки в том же порядке. Своё (чёткость, счётчик кадров…) — на странице «MF-Blocks»
     case 'video': return [N('options.videoTitle', t('gGfx')), '', title('options.video.display.header', 'Display') + grey('options.fullscreen.exclusive.mode', 'Fullscreen Resolution', N('options.fullscreen.current', '—'), true)
       + items('limit') + grey('options.vsync', 'VSync', on0()) + items('idle', 'gui', 'full') + grey('options.exclusiveFullscreen', 'Exclusive Fullscreen', off0()) + items('gamma') + grey('options.graphicsApi', 'Graphics API', 'WebGL')
