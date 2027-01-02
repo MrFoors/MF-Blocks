@@ -97,7 +97,7 @@ body.walking #stList{display:none!important}
 .rbT{position:absolute;left:-30px;width:35px;height:27px;cursor:pointer}#rbook .rbT .bg{left:0;top:0;width:35px;height:27px}#rbook .rbT .ic{top:5px}.rbT.sel{transform:translateX(-2px)}
 #rbq{position:absolute;left:25px;top:13px;width:81px;height:14px;padding:0 3px;border:0;outline:0;background:none;color:#fff;font:inherit}#rbq::placeholder{color:#a0a0a0;font-style:italic}
 #rbook #rbf{left:110px;top:12px;width:26px;height:16px;pointer-events:auto;cursor:pointer}
-.rbR{position:absolute;width:25px;height:25px;cursor:pointer}#rbook .rbR .bg{left:0;top:0;width:25px;height:25px}#rbook .rbR .ic{left:4px;top:4px}#rbook .rbR.many .two{left:5px;top:5px}#rbook .rbR.many .one{left:3px;top:3px}
+.rbR.new{animation:rbNew .75s;transform-origin:8px 12px}@keyframes rbNew{50%{transform:scale(1.1)}}.rbR{position:absolute;width:25px;height:25px;cursor:pointer}#rbook .rbR .bg{left:0;top:0;width:25px;height:25px}#rbook .rbR .ic{left:4px;top:4px}#rbook .rbR.many .two{left:5px;top:5px}#rbook .rbR.many .one{left:3px;top:3px}
 #rbook .rbP{top:137px;width:12px;height:17px;pointer-events:auto;cursor:pointer}#rbn{position:absolute;left:50px;width:46px;top:141px;text-align:center;color:#fff}
 #rbo{position:absolute;z-index:2;border:4px solid transparent;border-image:none 4 fill/4px;image-rendering:pixelated;box-sizing:border-box}.rbV{position:absolute;margin:-4px;width:24px;height:24px;cursor:pointer}#rbook .rbV .bg{left:0;top:0;width:24px;height:24px}#rbook .rbV .ic{width:6px;height:6px}
 .rbG{position:absolute;inset:0;background:#ff000030;pointer-events:none}.rbG.big::before{content:'';position:absolute;inset:-4px;background:#ff000030}.rbG::after{content:'';position:absolute;inset:0;background:#ffffff30}
@@ -567,5 +567,6 @@ body.ghost #hud > *, body.ghost #hudW > :not(#hud, #spyM), body.ghost #cross:not
 #toasts { position: fixed; right: 0; top: 0; z-index: 29; transform: scale(var(--s, 2)); transform-origin: 100% 0; pointer-events: none; image-rendering: pixelated; }
 .toast { position: absolute; right: 0; width: 160px; height: 32px; background-size: 160px 32px; transform: translateX(100%); transition: transform .6s cubic-bezier(.33, 0, .67, .33); font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; white-space: nowrap; }
 .toast.on { transform: none; } .toast img { position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; } .toast span { position: absolute; left: 30px; }
+.toast.rcp .at { left: 1.8px; top: 1.8px; width: 9.6px; height: 9.6px; }
 .toast.two .h { transition: opacity .3s 1.8s; } .toast.two.on .h { opacity: 0; } .toast.two .late { opacity: 0; transition: opacity .3s 2.1s; } .toast.two.on .late { opacity: 1; }
 .featT { color: #5f5; } .featC { color: #a0a; }

@@ -5,7 +5,7 @@ import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
 
-const c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map() }, () => {});
+const used: string[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map() }, m => { if (m.t === 'feat' && m.k === 'smelted') used.push(m.f.name!); });
 const w = new World(); w.set('0,0,0', 'minecraft:furnace[facing=north,lit=false]');
 c.handle({ t: 'load', world: w.dump() }); c.stop();
 type It = { Slot: number, id: string, count: number };
@@ -20,4 +20,5 @@ put(0, null); put(0, 'oak_log'); run(199); assert.equal(out(), 0, 'брёвна:
 run(1); assert.equal(out(), 1, '200 тиков — один уголь');
 run(100); put(0, 'oak_log', 10); assert.equal(cook(), 100, 'то же сырьё — не сбивается');
 put(0, 'birch_log'); assert.equal(cook(), 0, 'другое сырьё — заново'); run(199); assert.equal(out(), 1); run(1); assert.equal(out(), 2);
+(c as unknown as { player: number[] }).player = [2, 0, 2, 2.6, 1.8, 2.6]; put(2, null); assert.deepEqual(used, ['furnace oak_log', 'furnace birch_log'], 'забрал — ядро сообщило, по каким рецептам (player/recipes.ts)');
 console.log('ok — печь через окно'); process.exit(0);

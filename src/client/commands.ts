@@ -13,6 +13,8 @@ import { bare, type It } from '../core/player/inventory.ts';
 import type { Done, Named } from '../server/order.ts';
 import { nameOf as wordOf } from '../core/assets/mc.ts';
 import { give, pinv, toBar } from './inv.ts';
+import { teach } from './recipes.ts';
+import { ALL } from '../core/player/recipes.ts';
 import { sound } from './sound.ts';
 import { setHome } from './bed.ts';
 import { seek } from './tiles.ts';
@@ -50,6 +52,8 @@ export function command(run: string, args: Record<string, any>, path: string[], 
       if (run === 'xpQuery') return tell(N('commands.experience.query.' + w, `%s has %s experience ${w}`, ME(), lv ? L.lvl : Math.floor(L.xp * L.need)));
       if (run === 'xpAdd') { if (lv) L.giveLevels(n); else if (n < 0) L.takeXp(n); else L.giveXp(n); return tell(N(`commands.experience.add.${w}.success.single`, `Gave %s experience ${w} to %s`, n, ME())); }
       if (lv) L.lvl = n; else { if (n >= L.need) throw new Err('commands.experience.set.points.invalid', "Cannot set experience points above the maximum points for the player's current level"); L.xp = Math.fround(n / L.need); } return tell(N(`commands.experience.set.${w}.success.single`, `Set %s experience ${w} on %s`, n, ME())); }
+    case 'recipe': { folk(args.targets); const give = path.includes('give'), n = teach(args.recipe ? [args.recipe] : ALL.keys(), give); if (!n) throw give ? new Err('commands.recipe.give.failed', 'No new recipes were learned') : new Err('commands.recipe.take.failed', 'No recipes could be forgotten');
+      return tell(give ? N('commands.recipe.give.success.single', 'Unlocked %s recipe(s) for %s', n, ME()) : N('commands.recipe.take.success.single', 'Took %s recipe(s) from %s', n, ME())); }
     case 'enchant': { const who = args.targets as Selector, id = args.enchantment as string, q = TRADES.enchants[id], lvl = args.level ?? 1; if (lvl > q.max) throw new Err('commands.enchant.failed.level', '%s is higher than the maximum level of %s supported by that enchantment', lvl, q.max);
       if (!who.self) folk({ ...who, mobs: false }); // ponytail: у мобов вещи в руках не зачаровываем — только у игрока
       const it = pinv.items[st.slot]; if (!it) throw new Err('commands.enchant.failed.itemless', '%s is not holding any item', ME()); const M = 'minecraft:', KEY = M + 'enchantments', c = (it.components ?? {}) as Record<string, any>, had = (c[KEY]?.levels ?? c[KEY] ?? {}) as Record<string, number>;

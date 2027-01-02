@@ -12,6 +12,8 @@ import { me } from './item/item.ts';
 import { DIM, SOLO, st, store } from './state.ts';
 import { within } from './tiles.ts';
 import { fact, item } from './stats.ts';
+import { bagged, did, didAt, splash } from './recipes.ts';
+import { idOf } from '../core/player/recipes.ts';
 
 const KEY = 'mfb-feats';
 export const feats = { now: new Feats(), /** выполнено */ earned: (_: Feat) => { } }; let whose = '';
@@ -47,18 +49,18 @@ coreHooks.swap = cells => {
     if (v && nameOf(v) !== nameOf(was)) { const [x, y, z] = k.split(',').map(Number); feat('placed_block', { place: spot(x, y, z) }); } } });
 };
 beamHooks.lit = ([x, y, z], n) => { const p = me.w && feet(me.w); if (p && Math.abs(p[0] - x - .5) < 11 && Math.abs(p[2] - z - .5) < 11 && p[1] > y - 10 && p[1] < y + 6) feat('construct_beacon', { n }); };
-Menu.crafted = (it, grid) => { item('crafted', it, it.count); if (it.id === 'minecraft:decorated_pot') feat('recipe_crafted', { name: 'decorated_pot', grid }); };
-coreHooks.feat = (t, f) => { const p = f.entity?.away && me.w ? [me.w.x + .5, me.w.y + .5, me.w.z + .5].map((v, i) => f.entity!.away![i] - v) : undefined; feat(t, p ? { ...f, entity: { ...f.entity!, away: p } } : f); }; // ядро шлёт место моба, а правилам нужно расстояние
+Menu.crafted = (it, grid, i) => { did(idOf('crafting_table', i)); item('crafted', it, it.count); if (it.id === 'minecraft:decorated_pot') feat('recipe_crafted', { name: 'decorated_pot', grid }); };
+coreHooks.feat = (t, f) => { if (t === 'smelted') return didAt(...f.name!.split(' ') as [string, string]); /* забрал из печи: по каким рецептам */ const p = f.entity?.away && me.w ? [me.w.x + .5, me.w.y + .5, me.w.z + .5].map((v, i) => f.entity!.away![i] - v) : undefined; feat(t, p ? { ...f, entity: { ...f.entity!, away: p } } : f); }; // ядро шлёт место моба, а правилам нужно расстояние
 
 // ─── СМОТРИМ САМИ ───
 let bag: (It | null)[] = [], n = 0, asked = '', inside: string[] = [], on = '', fx = '';
 const HOUSES = ['trial_chambers', 'end_city', 'fortress', 'bastion_remnant', 'stronghold'];
 setInterval(() => {
   const w = me.w; if (!w || !SOLO || st.paused || bench.on) return; const f = mine();
-  if (pinv.items.some((it, i) => it !== bag[i])) { bag = [...pinv.items]; feat('inventory_changed', { items: bag }); }
+  if (pinv.items.some((it, i) => it !== bag[i])) { bag = [...pinv.items]; bagged(bag); feat('inventory_changed', { items: bag }); }
   if (ridden.id !== null && String(ridden.id) !== on) feat('started_riding'); on = String(ridden.id);
   const now = w.fx.list.map(e => e[0]).join(); if (now !== fx) { fx = now; feat('effects_changed', { effects: now.split(',') }); }
-  if (++n % 4) return; const at = cell(w), k = at.join() + DIM; // раз в секунду, как ServerPlayer.tick → LOCATION
+  splash(); if (++n % 4) return; const at = cell(w), k = at.join() + DIM; // раз в секунду, как ServerPlayer.tick → LOCATION
   const go = () => { const p = you(); p.place!.in = inside; feat('location', { player: p }); };
   if (k === asked || !f.wants('location')) return go(); asked = k; within(HOUSES, at).then(l => { inside = l; go(); }, go);
 }, 250);

@@ -12,6 +12,7 @@ import { L } from './slots.ts';
 import { hideTip, tipFor } from './inventory.ts';
 import { FUEL } from '../../core/world/gen/items.ts';
 import { sound } from '../sound.ts';
+import { knows, recipeHooks, seen } from '../recipes.ts';
 import { TABS, amounts, canCraft, collections, place, shows, spread, type Amounts, type BookType, type Recipe } from '../../core/player/book.ts';
 import type { It, Menu } from '../../core/player/inventory.ts';
 
@@ -23,7 +24,7 @@ const opt = (t: BookType) => saved[t] ??= [false, false], save = () => store.set
 let h: Host | null = null, el: HTMLElement | null = null, tab = 0, page = 0, query = '', wide = false, tick = 0, timer: any, list: Recipe[][] = [], have: Amounts = new Map(), over: Recipe[] | null = null, ghost = new Map<number, It[]>(), last: Recipe | null = null;
 const spr = (n: string) => G('sprites/recipe_book/' + n), T = (k: string, d: string) => L('gui.recipebook.' + k, d), it = (id: string): It => ({ id: 'minecraft:' + id, count: 1 });
 const isOpen = () => !!h && opt(h.type)[0];
-const fit = (r: Recipe) => shows(r, h!.gw, h!.grid.length / h!.gw);
+const fit = (r: Recipe) => knows(r.id) && shows(r, h!.gw, h!.grid.length / h!.gw);
 /** окно: масштаб и сдвиг с книгой (updateScreenPosition). w0 — ширина окна, S0 — масштаб без книги; вернёт масштаб и левый край окна */
 export function bookFit(w0: number, S0: number): [number, number] {
   wide = false; if (!isOpen()) return [S0, (innerWidth - w0 * S0) / 2];
@@ -63,6 +64,7 @@ export function refresh() {
   const f = el.querySelector<HTMLImageElement>('#rbf')!; f.src = spr(f.dataset.f + (only ? 'filter_enabled' : 'filter_disabled'));
   el.querySelector('#rbn')!.textContent = pages > 1 ? `${page + 1}/${pages}` : ''; for (const p of el.querySelectorAll<HTMLElement>('.rbP')) p.hidden = +p.dataset.p! < 0 ? page <= 0 : page >= pages - 1;
   icons();
+  el.querySelectorAll<HTMLElement>('.rbR').forEach((b, i) => { const c = list[page * 20 + i]; if (c && seen(options(c).map(r => r.id))) { b.classList.add('new'); setTimeout(() => b.classList.remove('new'), 750); } }); // новый — подмигнёт (RecipeButton.animationTime)
 }
 const extra = (m: Menu | null) => m ? (h!.type === 'crafting' ? h!.grid : [0, 1, 2]).map(i => m.slots[i].get()) : [];
 const visibleTabs = () => TABS[h!.type].flatMap(([c], i) => !c || collections(h!.type).some(g => g[0].cat === c && g.some(fit)) ? [i] : []);
@@ -122,5 +124,6 @@ document.addEventListener('pointerup', e => { const p = press; press = null; if 
   if (p.t.dataset.v != null) return put(over![+p.t.dataset.v], e.shiftKey); const c = list[page * 20 + +p.t.dataset.r!]; if (c) { const o = options(c); put(o[tick % o.length], e.shiftKey); } }, true);
 document.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; hideTip(); }, true);
 document.addEventListener('pointermove', e => { if (!h || !el || e.pointerType !== 'mouse' || el.hidden) return; const t = (e.target as HTMLElement).closest?.<HTMLElement>('.rbR'); if (t && el.contains(t) && !over) tipFor(t.dataset.name!, t, e.clientX, e.clientY - 8, h.S()); else if (el.contains(e.target as Node)) hideTip(); });
+recipeHooks.redraw = () => refresh();
 /** простая подпись (кнопка «только доступные») */
 const tipFor0 = (s: string, t: HTMLElement) => { tipFor('stone', t, undefined, undefined, h!.S()); document.getElementById('tip')!.textContent = s; setTimeout(hideTip, 1200); };
