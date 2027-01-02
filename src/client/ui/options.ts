@@ -79,7 +79,7 @@ const items = (...k: string[]) => k.map(x => item(x)).join('');
 /** страница: заголовок, под ним (шапка), список */
 function page(p: string): [string, string, string] {
   switch (p) {
-    case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms', 'skin3d') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
+    case 'skin': return [N('options.skinCustomisation.title', t('sSkin')), '', item('skin', true) + btn('data-skin="own"', t('skOwn') + '…', false, H.menu) + btn('data-skin="nick"', t('skNick') + '…', false, H.menu) + items('arms') + (H.menu ? `<p>${esc(t('opSkin'))}</p>` : '')];
     case 'sound': return [N('options.sounds.title', t('sVol')), '', item('vol', true) + item('music') + ['record', 'weather', 'block', 'hostile', 'neutral', 'player', 'ambient'].map(k => btn('', `${N('soundCategory.' + k, k)}: ${N('options.on', t('on'))}`, false, true)).join('') + item('often') + grey('options.musicToast', 'Music Toast', N('options.musicToast.never', 'Never'))];
     // VideoSettingsScreen: те же строки в том же порядке. Своё (чёткость, счётчик кадров…) — на странице «MF-Blocks»
     case 'video': return [N('options.videoTitle', t('gGfx')), '', title('options.video.display.header', 'Display') + grey('options.fullscreen.exclusive.mode', 'Fullscreen Resolution', N('options.fullscreen.current', '—'), true)
@@ -87,12 +87,12 @@ function page(p: string): [string, string, string] {
       + title('options.video.quality.header', 'Quality') + item('pre', true) + items('blend', 'dist') + grey('options.prioritizeChunkUpdates', 'Chunk Builder', N('options.prioritizeChunkUpdates.nearby', 'Nearby')) + items('sim', 'ao', 'clouds', 'parts', 'mips', 'shades')
       + items('beasts', 'blur', 'cloudFar', 'cutout') + grey('options.improvedTransparency', 'Improved Transparency', off0()) + items('filter') + item('anis', false, !H.cur('filter')) + items('rain')
       + title('options.video.preferences.header', 'Preferences') + items('savei', 'vign', 'atk', 'fadeIn')];
-    case 'own': return ['MF-Blocks', '', items('res', 'sunShade', 'light', 'glow', 'leaves', 'deco', 'even', 'dyn', 'fps', 'anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + (system() ? btn('data-go="gpu"', t('gpT') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
+    case 'own': return ['MF-Blocks', '', items('res', 'sunShade', 'light', 'glow', 'leaves', 'deco', 'skin3d', 'theme', 'even', 'dyn', 'fps', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + (system() ? btn('data-go="gpu"', t('gpT') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
     case 'gpu': { const n = gpuName(), k = kindOf(n), s = k === 'weak' && system(), line = (x: string) => x.split('|').map(v => `<p>${esc(v)}</p>`).join(''); return [t('gpT'), '', line(t('gpNow').replace('%', () => n || '?')) + (k ? line(t(k === 'soft' ? 'gpSoft' : 'gpWeak')) + (s ? line(t('gp' + s)) : '') + line(t('gpAcc')) : line(t('gpOk')))]; }
     // ControlsScreen: чего у нас нет — серым
     case 'keys': return [N('controls.title', 'Controls'), '', grey('options.mouse_settings', 'Mouse Settings…') + grey('controls.keybinds', 'Key Binds…') + grey('key.sneak', 'Sneak', touch ? N('options.key.toggle', 'Toggle') : N('options.key.hold', 'Hold')) + grey('key.sprint', 'Sprint', N('options.key.hold', 'Hold')) + item('autoJump')];
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
-    case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
+    case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('anim')];
     case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
     case 'packs': return [N('resourcePack.title', t('pkTitle')), packHead(), packs()];
     case 'conf': return [t('pkConf'), '', conf()];

@@ -12,7 +12,7 @@ import { placeRulerLabel } from '../editor/ruler.ts';
 import { askew, flushArr } from './texarr.ts';
 import { anisoNow, gfx, type Gfx } from './gfx.ts';
 export { gfx, type Gfx };
-import { lit, litFor, paintLight, pace } from './lit.ts';
+import { edgeOf, lit, litFor, paintLight, pace } from './lit.ts';
 import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../client/walk.ts';
@@ -126,7 +126,7 @@ new ResizeObserver(() => { if (canvas.clientHeight && Math.abs(cam.aspect - canv
 export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < PRMIN) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
-  scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * (view.cap ? .75 : .6), dist()) : null; // край дальности — в дымку, а не обрывом
+  scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, ...edgeOf(dist())) : null; { const a = lit.litAir.value, [z, w] = edgeOf(dist() || 1e9); a.z = z; a.w = dist() ? 1 / (w - z) : 0; } // край дальности — в дымку, а не обрывом
   askew.k = anisoNow(); askew.mips = gfx.mips ?? 4; lit.litSoft.value = gfx.ao === false ? 0 : 1; pace.ms = Math.max(1, (gfx.fadeIn ?? 1.8) * 1000); document.documentElement.style.setProperty('--mb', (gfx.blur ?? 5) + 'px'); $('fps').hidden = !gfx.fps; applyShadows();
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }

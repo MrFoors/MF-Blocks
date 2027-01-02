@@ -22,5 +22,7 @@ const patch = (s: any, at: string) => { s.uniforms.thinAll = thinAll;
 export const thinDeco = (s: any) => { patch(s, `vThin = max(thinAll, clamp((mix(${NEAR}., ${FAR}., (floor(vc.w / 16.) + 1.) / 16.) - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / ${FADE}., 0., 1.));`);
   // растаявшее целиком — за дальнюю плоскость: видеокарта отбросит грань до точек. Только глубина, место на экране прежнее: если за границей лишь часть углов, остаток грани не исказится
   s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\nif (thinAll < .5 && distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition) > ${NEAR}. + ${(FAR - NEAR) / 16}. * (floor(vc.w / 16.) + 1.) + .5) gl_Position.z = 2. * gl_Position.w;`); };
+/** докуда видны веточки: своя листва — LUSH, из ресурспака — TWIG, а «Трава и цветы вдали: видно» — везде, как в игре */
+export const twigFar = (own: boolean) => own ? LUSH : thinAll.value ? Infinity : TWIG;
 /** веточки листвы (массив текстур): тают все вместе, полосой перед TWIG */
-export const thinTwig = (s: any) => patch(s, `vThin = clamp((${TWIG}. - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / 12., 0., 1.);`);
+export const thinTwig = (s: any) => patch(s, `vThin = max(thinAll, clamp((${TWIG}. - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / 12., 0., 1.));`);
