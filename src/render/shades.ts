@@ -1,5 +1,5 @@
 // Тени под мобами и вещами (EntityRenderer.extractShadow, ShadowFeatureRenderer): круглое пятно на верхе полных блоков, не дальше 16 блоков
-// от камеры, чем выше над землёй и темнее вокруг — тем слабее. Все — одной сеткой. Солнце само бросает тени (наша настройка) — пятен не рисуем
+// от камеры, чем выше над землёй и темнее вокруг — тем слабее. Все — одной сеткой. Наших теней от солнца не касаются: включены и те и другие — видно обе
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { darken } from '../core/world/day.ts';
@@ -13,7 +13,7 @@ import { lightNear } from './lightGrid.ts';
 import { LOOKS } from './mob/kinds.ts';
 import { mobs } from './mobs.ts';
 import { playerAt } from './player.ts';
-import { cam, crowd, gfx, scene, sun } from './scene.ts';
+import { cam, crowd, gfx, scene } from './scene.ts';
 
 /** радиус пятна (shadowRadius у рендерера вида); нет в таблице — 0.5 */
 const R: Record<string, number> = {}; for (const [r, names] of Object.entries({
@@ -48,7 +48,7 @@ const put: Put = (x, y, z, r, strength = 1) => {
   }
 };
 crowd.push(() => {
-  n = 0; if (gfx.shades !== false && !sun.castShadow) {
+  n = 0; if (gfx.shades !== false) {
     for (const v of mobs.values()) if (v.obj.visible && !(v.act >> 24 & 1)) { const o = v.obj.position; put(o.x, o.y, o.z, shadeR(v.type, v.baby, v.coat)); }
     for (const d of drops.values()) if (d.o.visible && (!d.dir || d.item === 'minecraft:experience_orb')) { const o = d.o.position; put(o.x, o.y, o.z, .15, .75); }
     const me = playerAt(); if (me) put(me.x, me.y, me.z, .5); shadeOf(put); // вагонетки, TNT, падающие блоки

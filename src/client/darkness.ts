@@ -9,6 +9,7 @@ import { lit, mood as glow } from '../render/lit.ts';
 import { me } from './item/item.ts';
 import { trip } from './gate.ts';
 import { DIM } from './state.ts';
+import { END_LOOK } from '../core/world/day.ts';
 import { mood } from './ui/bossBar.ts';
 import { world } from '../editor/edit.ts';
 
@@ -38,7 +39,7 @@ frameHooks.push(Object.assign(now => {
   const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, under = !!w?.eyeInWater(); wet = Math.max(0, Math.min(600, wet + (under ? dt : -10 * dt)));
   const hell = !!w && DIM === 'the_nether', see = .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : under && !w!.life?.dead && w!.fx.has('conduit_power') ? Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4 : 0); // под водой с силой источника видно всё лучше (getWaterVision)
   const vision = Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4, water = under ? waterFog(vision) : null; tone.water = water?.rgb ?? null;
-  glow.dim = (hell ? HELL : DARK).map(v => Math.max(v, see));
+  glow.dim = (hell ? HELL : DIM === 'the_end' ? END_LOOK.dim : DARK).map(v => Math.max(v, see));
   glow.dark = Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k; glow.boss = d; glow.bright = Math.max(0, (gfx.gamma ?? .5) - k); // со светом темнеет сам свет, а не лампы сцены
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog || blind > 0 || !!water;
   if (!misty && !d) { if (!on) return swings; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }

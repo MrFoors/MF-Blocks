@@ -24,7 +24,7 @@ import * as jobs from './meshJobs.ts';
 import { U0, U1, fix, mesher, type Env, type G, type Info, type Slab, type Stamp, LINE } from './mesh.ts';
 import { FAR, LUSH, TWIG, WEED } from './thin.ts';
 
-export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
+export let queued = false, maxY = 0, shadowsOn = false, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
 // тени от солнца — наши (в игре их нет), только по выбору на странице «MF-Blocks»: это вся сцена ещё раз и расчёт на каждой точке
 export function applyShadows() {
