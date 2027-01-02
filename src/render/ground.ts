@@ -115,6 +115,7 @@ export function strip(s: Strips, count: number, first: number) { // first — н
 
 /** много отрезков разом; total — сколько в них номеров вершин */
 export function strips(s: Strips, c: Int32Array, o: Int32Array, total: number) {
+  const i = s.n - 1; if (i >= 0 && c.length && s.o[i] + s.c[i] * 4 === o[0]) { s.c[i] += c[0]; s.total += total; if (c.length === 1) return; c = c.subarray(1); o = o.subarray(1); total = 0; } // встык с прошлым — одним отрезком
   const n = s.n + c.length; if (n > s.c.length) { const k = Math.max(n, s.c.length * 2), a = new Int32Array(k), b = new Int32Array(k); a.set(s.c); b.set(s.o); s.c = a; s.o = b; } s.c.set(c, s.n); s.o.set(o, s.n); s.n = n; s.total += total;
 }
 let hooked = false, multi: any = null, next: Strips | null = null; /** картинку надо разложить заново: видеокарта всё забыла */ export const onLost: { f?: () => void } = {};
