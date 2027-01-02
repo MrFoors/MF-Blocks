@@ -10,6 +10,7 @@ import { melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { stroll, visit } from '../ai/goal/move.ts';
 import { EGGS } from '../../world/turtleEgg.ts';
+import { axe } from '../ai/goal/raid.ts';
 import { avenge, eggling, player, prey } from '../ai/goal/target.ts';
 
 /** ZombieAttackTurtleEggGoal (RemoveBlockGoal): видит яйца черепахи в 24 блоках — идёт и топчет: три секунды прыгает на них, и нет всей кладки */
@@ -24,7 +25,7 @@ export function turtleEggs(b: Brain, prio: number) {
       t++;
     } });
 }
-/** MoveThroughVillageGoal: ночью идёт по деревне от одного занятого места (кровати, рабочего блока, колокола) к другому. ponytail: двери ломать не умеет */
+/** MoveThroughVillageGoal: ночью идёт по деревне от одного занятого места (кровати, рабочего блока, колокола) к другому. Кто ломает двери — идёт и через закрытые */
 function prowl(b: Brain, prio: number) {
   const { env } = b, seen: string[] = []; let to = [0, 0, 0], path: Path | null = null; const near = (d: number) => dist2(b.e, to[0] + .5, to[1] + .5, to[2] + .5) < d * d;
   const spot = (c: number[]) => env.places.near(c, 10, () => true, 'taken').find(p => !seen.includes(p.at.join()))?.at;
@@ -32,8 +33,8 @@ function prowl(b: Brain, prio: number) {
     can: () => {
       if (seen.length > 15) seen.shift(); const c = b.cell(); if (!env.night() || env.places.far(c) > 6) return false;
       const p = b.pick(15, 7, true, q => { const s = env.places.village(q) && spot(q); return s ? -((s[0] - c[0]) ** 2 + (s[1] - c[1]) ** 2 + (s[2] - c[2]) ** 2) : -Infinity; }), s = p && spot(p); if (!s) return false;
-      to = s; b.doors = false; path = b.create(s, 0); b.doors = true; // дальше в игре он так и считает двери проходимыми: стоит у закрытой
-      if (!path) { const q = b.toward(s[0] + .5 - b.e.x, s[2] + .5 - b.e.z, 10, 7); if (!q) return false; b.doors = false; path = b.create(q, 0); b.doors = true; }
+      to = s; b.doors = !!b.e.rams; path = b.create(s, 0); b.doors = true; // дальше в игре он так и считает двери проходимыми: стоит у закрытой
+      if (!path) { const q = b.toward(s[0] + .5 - b.e.x, s[2] + .5 - b.e.z, 10, 7); if (!q) return false; b.doors = !!b.e.rams; path = b.create(q, 0); b.doors = true; }
       const door = path?.nodes.find(n => /(?<!iron)_door$/.test(nm(env.get(n.x, n.y + 1, n.z)))); if (door) path = b.create([door.x, door.y, door.z], 0); return !!path;
     },
     go: () => !b.done() && !near(b.e.wide! * 2 + 4), start: () => { b.walkOn(path, 1); }, stop: () => { if (b.done() || near(4)) seen.push(to.join()); },
@@ -48,7 +49,7 @@ function infect(w: Mobs, e: Mob, o: Mob, b: Brain) {
 /** Mob.convertTo: стал другим мобом */
 export function turn(w: Mobs, o: Mob, type: string) {
   const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil', 'fx', 'leash', 'name', 'worn', 'tool', 'picks', 'sure', 'keep'] as const) (c as any)[k] = o[k];
-  if (o.age < 0) w.setAge(c, type === 'villager' ? -24000 : -1); w.remove(o); return c;
+  if (o.age < 0) w.setAge(c, type === 'villager' ? -24000 : -1); w.temper(c, true); if (o.rams && type === 'zombie') w.ram(c); w.remove(o); return c;
 }
 /** глаза под водой: сейчас и тик назад (wasEyeInWater); был ли в воде в начале тика */
 export const SOAK = state(() => ({ eye: false, was: false, wet: false }));
@@ -64,7 +65,7 @@ export const zombie: Kind = {
   baby: [.49, .98, .775], ageless: true, xp: e => e.age < 0 ? 12 : 5, slew: infect,
   loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })],
   begin: soak, wake: (_w, e, b) => { SOAK(b).wet = e.water > 0; }, tick: drowns('drowned', 'zombie.converted_to_drowned'), act: e => (e.life ?? 0) > 599 ? 64 : 0,
-  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); },
+  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); axe(b); }, maxHp: e => e.full ?? 20,
 };
 export const husk: Kind = { ...zombie, undead: false, baby: [.49, .98, .825], bane: { id: 'hunger', ticks: [0, 0, 140, 280] }, tick: drowns('zombie', 'husk.converted_to_zombie') };
 /** ZombieVillager.tick: лечится; рядом кровати и железные решётки — изредка чуть быстрее. Вылечен — житель с той же одеждой, сделками и славой, а игроку благодарен */

@@ -29,7 +29,7 @@ import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
 import { griefs, spills, UNDEAD, tone } from './mob.ts';
 import { survives } from '../world/support.ts';
-import { BONES, DRESSED, outfit, spoils, wants } from './equip.ts';
+import { BONES, DRESSED, outfit, spoils, wants, mettle } from './equip.ts';
 import { armorOf, hurt as wear } from '../player/gear.ts';
 import { warded } from '../player/charms.ts';
 import type { Item } from './items.ts';
@@ -46,7 +46,8 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
 setWidth(t => f32(MOBS[t]?.w ?? 0));
 /** чего у моба пока нет, но бывает почти у всех: так поля у всех мобов лежат одинаково, и браузер читает их в разы быстрее, чем у объектов каждый своей формы */
-export const BLANK: Partial<Mob> = { eaten: undefined, next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, slot: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined, frost: undefined, chill: undefined, snowed: undefined, wasSnowed: undefined };
+export const BLANK: Partial<Mob> = { eaten: undefined, next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, rams: undefined, calls: undefined, stout: undefined, keen: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, slot: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined, frost: undefined, chill: undefined, snowed: undefined, wasSnowed: undefined };
+/** потомки Zombie */ const HORDE = /^(zombie|husk|zombie_villager|drowned|zombified_piglin)$/;
 export class Mobs extends MobBody {
   /** лодки: в них упираются все */ fleet = new Set<Mob>();
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -102,7 +103,7 @@ export class Mobs extends MobBody {
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
   appear(type: string, x: number, y: number, z: number, yaw: number, mem?: Mob['mem']) { const c = this.spawn(type, x, y, z, yaw)!; if (mem) c.mem = mem; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
   /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
-  hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); this.saddle(e, type); } return e; }
+  hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); this.temper(e); this.saddle(e, type); } return e; }
   /** появился с седоком (finalizeSpawn, причина JOCKEY): скелет на пауке, зомбифицированный пиглин или детёныш на страйдере. ponytail: кадавр на верблюде и утопленник на наутилусе — нет */
   private saddle(e: Mob, type: string) {
     const R = this.env.random, at = [e.x, e.y, e.z], up = (t: string) => { const o = this.hatch(t, at, e.rot, true); if (o.aboard === undefined && !o.crew) this.mount(o, e); return o; };
@@ -112,7 +113,24 @@ export class Mobs extends MobBody {
   /** finalizeSpawn: броня, оружие, детёныш; в стае зомби маленькие — все или никто */
   equip(e: Mob, pack?: Pack) {
     const R = this.env.random, r = { float: R, double: R, int: (n: number) => Math.floor(R() * n) }, q = outfit(e.type, r, this.env.harsh(), this.env.diff() === 3, { tool: e.carry ? { id: 'minecraft:' + e.carry, count: 1 } : undefined, gang: pack && (pack.gang ??= {}), wild: !!pack });
-    if (q.baby) { this.setAge(e, -1); const near = R() < .05 && this.env.list.find(o => (o as Mob).type === 'chicken' && !(o as Mob).crew?.length && !(o as Mob).rider && Math.abs(o.x - e.x) < 5.4 && Math.abs(o.y - e.y) < 3.9 && Math.abs(o.z - e.z) < 5.4) as Mob | undefined, hen = near || (q.ride === 'chicken' ? this.hatch('chicken', [e.x, e.y, e.z], e.rot, true) : null); if (hen) { hen.jockey = true; this.mount(e, hen); } } /* на курице — на той, что рядом, или на своей */ if (e.type === 'piglin' && e.age < 0) return; if (q.worn) e.worn = q.worn; if (q.tool && !e.carry && (q.tool.components || !BONES.test(e.type))) e.tool = q.tool; /* простой лук у скелета и так */ if (q.picks) e.picks = true; this.changed.add(e);
+    if (q.baby) { this.setAge(e, -1); const near = R() < .05 && this.env.list.find(o => (o as Mob).type === 'chicken' && !(o as Mob).crew?.length && !(o as Mob).rider && Math.abs(o.x - e.x) < 5.4 && Math.abs(o.y - e.y) < 3.9 && Math.abs(o.z - e.z) < 5.4) as Mob | undefined, hen = near || (q.ride === 'chicken' ? this.hatch('chicken', [e.x, e.y, e.z], e.rot, true) : null); if (hen) { hen.jockey = true; this.mount(e, hen); } } /* на курице — на той, что рядом, или на своей */ if (e.type === 'piglin' && e.age < 0) return; if (q.worn) e.worn = q.worn; if (q.tool && !e.carry && (q.tool.components || !BONES.test(e.type))) e.tool = q.tool; /* простой лук у скелета и так */ if (q.picks) e.picks = true; if (q.rams) this.ram(e); this.changed.add(e);
+  }
+  /** setCanBreakDoors: закрытая дверь ему больше не помеха */
+  ram(e: Mob) { e.rams = true; this.brain(e).doors = true; }
+  /** Zombie.handleAttributes; stays — превратился, а не появился: здоровье прежнее. В записях игры эти прибавки сняты */
+  temper(e: Mob, stays = false) {
+    if (this.replay || !HORDE.test(e.type)) return; const R = this.env.random, { rams, ...q } = mettle(e.type, { float: R, double: R, int: n => Math.floor(R() * n) }, this.env.harsh());
+    Object.assign(e, q); if (q.full && !stays) e.hp = q.full; if (rams && e.type !== 'drowned') this.ram(e);
+  }
+  /** Zombie.hurtServer: на сложной раненый зомби иногда зовёт ещё одного — тот появляется в 7–40 блоках и идёт на обидчика; каждый раз шанс обоих меньше */
+  private rally(e: Mob, by: Blow) {
+    const b = this.brain(e), r = b.rnd, foe = b.foe ?? by.by ?? (by.player ? -1 : null); if (foe === null || this.env.diff() !== 3 || !(r.float() < (e.calls ?? 0))) return;
+    const [x, y, z] = b.cell(), off = () => (7 + r.int(34)) * (r.int(3) - 1);
+    for (let i = 0; i < 50; i++) {
+      const X = x + off(), Y = y + off(), Z = z + off(); if (!this.env.muster(e.type, X, Y, Z)) continue;
+      const c = this.born(e.type, X, Y, Z); c.rot = c.head; if (!this.replay) { MOBS[c.type].hatch?.(this, c, X, Y, Z); if (DRESSED.test(c.type)) this.equip(c); this.temper(c); } this.brain(c).foe = foe;
+      e.calls = (e.calls ?? 0) - .05; c.calls = (c.calls ?? 0) - .05; this.changed.add(c); return;
+    }
   }
   /** появился сам: в стае — того же вида, что первый; детёныши (AgeableMobGroupData) — с их частотой; true — рыба-одиночка, стаи не будет */
   join(type: string, at: number[], yaw: number, pack: Pack) {
@@ -281,18 +299,18 @@ export class Mobs extends MobBody {
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
     if (by.player) this.hit = { id: e.id, at: this.env.time() }; if (e.raid) this.env.raids.of(e)?.gauge(); const m = MOBS[e.type], harm = (d = dmg) => this.harm(e, d, by);
-    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); if (ok && by.player) this.env.feat?.('player_hurt_entity', { entity: whoOf(e), by: blowOf(this, by), dealt: dmg }); return ok;
+    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); if (ok && HORDE.test(e.type)) this.rally(e, by); if (ok && by.player) this.env.feat?.('player_hurt_entity', { entity: whoOf(e), by: blowOf(this, by), dealt: dmg }); return ok;
   }
   /** 10 тиков после удара — только если сильнее прошлого (на разницу); броня; толчок 0.4 от бьющего */
   private harm(e: Mob, dmg: number, by: Blow) {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
     e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (by.abyss) { /* ни броня, ни эффекты не спасают */ } else if (ar && !by.magic && (by.dir || by.player || by.bolt)) d *= 1 - Math.max(0, Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25 - (by.breach ?? 0)); // CombatRules.getDamageAfterAbsorb
-    if (e.fx && !by.abyss) d = e.fx.soak(d); if (e.worn && !by.abyss) d = warded(e.worn, by.blast ? 'explosion' : by.shot || by.arrow ? 'arrow' : by.fire === 'on' ? 'onFire' : by.fire ? 'inFire' : by.fall ? 'fall' : 'mob', d); /* ponytail: упал и утонул — одно и то же */ if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
+    if (e.fx && !by.abyss) { const was = d; d = e.fx.soak(d); if (by.player && d < was) this.env.feat?.('damage_resisted', { n: was - d }); } if (e.worn && !by.abyss) d = warded(e.worn, by.blast ? 'explosion' : by.shot || by.arrow ? 'arrow' : by.fire === 'on' ? 'onFire' : by.fire ? 'inFire' : by.fall ? 'fall' : 'mob', d); /* ponytail: упал и утонул — одно и то же */ if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && !by.calm && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
-    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; if (this.env.feat && this.env.time() - (e.byPlayer ?? -1e9) < 100) this.env.feat('player_killed_entity', { entity: whoOf(e), by: blowOf(this, by) }); if (e.raid) this.env.raids.died(e, !!by.player); this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
+    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; if (this.env.feat && this.env.time() - (e.byPlayer ?? -1e9) < 100) this.env.feat('player_killed_entity', { entity: whoOf(e), by: blowOf(this, by), own: !!by.player }); if (e.raid) this.env.raids.died(e, !!by.player); this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     if (e.fx?.has('infested')) this.crawl(e); this.changed.add(e); return true;
   }
   /** canBeAffected: нежить не берут яд и регенерация, пауков и наутилусов — яд, иссушителя и скелета-иссушителя — иссушение, иссохшего — слабость */

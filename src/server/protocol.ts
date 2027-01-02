@@ -213,6 +213,7 @@ export type Fx = /** морской источник: клетка, работа
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
   | /** врата Края: клетка; 1 — только что открылись, 0 — кто-то прошёл */ ['rift', ...number[]]
   | /** око: за ним — след портала (в воде — пузыри); разбилось; вставили в рамку */ ['eye' | 'eyeBreak' | 'socket', ...number[]]
+  | /** моб ломает блок: номер моба, 0…9, −1 — убрать */ ['crack', x: number, y: number, z: number, id: number, stage: number]
   | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
   | /** заряд скалка: сколько и на каких гранях; 0 — кончился */ ['charge', x: number, y: number, z: number, n: number, faces: string[]] | /** вспышка катализатора */ ['souls', x: number, y: number, z: number] | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
@@ -262,7 +263,7 @@ export type Event =
   | { t: 'fx', list: Fx[] }
   /** игрок коснулся предмета на земле: влезет ли — решает его инвентарь, ответ — «taken» */
   | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number, /** очков */ xp: number }
-  | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
+  | { t: 'pick', id: number, /** воткнутая стрела или трезубец, а не предмет */ shot?: boolean, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }

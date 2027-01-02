@@ -59,7 +59,7 @@ export class Brain {
   private aim: number | null = null; private seen = new Map<number, boolean>();
 
   constructor(e: Mob, env: AiEnv, m: Kind, seed: number) {
-    this.e = e; this.env = env; this.m = m; this.malus = m.malus; this.doors = !!m.doors; this.rnd = new GameRandom(BigInt(Math.floor(seed)));
+    this.e = e; this.env = env; this.m = m; this.malus = m.malus; this.doors = !!(m.doors || e.rams); this.rnd = new GameRandom(BigInt(Math.floor(seed)));
     m.goals(this);
   }
   goal(prio: number, flags: number, g: GoalDef) { this.goals.push({ prio, flags, keys: keysOf(flags), on: false, ...g }); }
@@ -70,7 +70,7 @@ export class Brain {
   // ─── что вокруг ───
   get eye() { return this.env.eyeOf(this.e); }
   /** насколько далеко видит цель (FOLLOW_RANGE) */
-  get range() { return this.m.range ?? 16; }
+  get range() { return (this.m.range ?? 16) * (this.e.keen ?? 1); }
   /** правит всадник (hasControllingPassenger) — сам не гуляет */
   get led() { const { e } = this, s = STICKS[e.type]; return !!e.rider && !!e.saddle && (!s || this.env.hold().includes(s)); }
   far(o: Ent) { return dist2(o, this.e.x, this.e.y, this.e.z); }
@@ -188,10 +188,10 @@ export class Brain {
     if (this.m.nav || this.deep) { /* цель — как есть */ } else if (air(y)) { let q = y - 1; while (air(q)) q--; y = q + 1; } else while (y <= 1023 && this.solid(x, y, z)) y++;
     if (this.e.y < minY || !this.canUpdate()) return null;
     if (!this.done() && this.target && this.target[0] === x && this.target[1] === y && this.target[2] === z) return this.path;
-    const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
+    const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.range, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
   }
   /** до ближайшей из клеток (createPath со списком: цель — как есть, без поиска поверхности) */
-  createTo(l: number[][], reach: number, len = Math.max(this.m.range ?? 16, this.m.trek ?? 16)): Path | null {
+  createTo(l: number[][], reach: number, len = Math.max(this.range, this.m.trek ?? 16)): Path | null {
     if (this.steed) return this.steed.createTo(l, reach, len);
     if (this.e.y < this.env.minY || !this.canUpdate()) return null; const t = this.target; if (!this.done() && t && l.some(c => c[0] === t[0] && c[1] === t[1] && c[2] === t[2])) return this.path;
     const r = findPath(this.walker(), l, reach, len); this.target = r.target; this.reach = reach; this.resetTimeout(); return r;

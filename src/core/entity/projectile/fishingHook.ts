@@ -91,7 +91,7 @@ export function reel(w: Shots, e: Hook) {
   let dmg = 0; const [x, y, z] = e.owner, d = [x - e.x, y - e.y, z - e.z];
   if (e.hooked) { const t = e.hooked; t.vx += d[0] * .1; t.vy += d[1] * .1; t.vz += d[2] * .1; dmg = t.kind === 'item' ? 3 : 5; }
   else if (e.nibble > 0) { const R = w.env.random; dmg = 1;
-    const got = w.caught?.shift() ?? fishLoot(e.open, R, e.luck); w.env.feat?.('fishing_rod_hooked', { item: got });
+    const got = w.caught?.shift() ?? fishLoot(e.open, R, e.luck); w.env.feat?.('fishing_rod_hooked', { item: got, n: 1 });
     w.env.fish?.(e.x, e.y, e.z, got, [d[0] * .1, d[1] * .1 + Math.sqrt(Math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)) * .08, d[2] * .1]);
     oneOrb(w, x, y + .5, z + .5, 1 + Math.floor(R() * 6)); } // шарик опыта у игрока
   if (e.onGround) dmg = 2; w.remove(e); return dmg;

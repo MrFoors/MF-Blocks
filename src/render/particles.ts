@@ -5,6 +5,7 @@
 // (WaterCurrentDownParticle), капли с потолка (DripParticle), взвесь под водой (SuspendedParticle), дым костра (CampfireSmokeParticle), взрыв
 // (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
 import { flare } from './beams.ts';
+import { setCrack } from './crack.ts';
 import { gfx } from './gfx.ts';
 import { ck } from '../core/world/world.ts';
 import { reeks, vent } from '../core/world/geyser.ts';
@@ -249,6 +250,7 @@ coreHooks.fx = l => { for (const f of l) {
     for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * f[4]; if (f[5] >= 0) { particle('effect', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, 0, 0, 0, tint(f[5])); continue; } particle('breath', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, wait ? 0 : (.5 - r()) * .15, wait ? 0 : .01, wait ? 0 : (.5 - r()) * .15); } continue; }
   if (f[0] === 'spew') { for (let i = 0; i < 200; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d; particle('breath', f[1] + vx * .1, f[2] + .3, f[3] + vz * .1, vx, .01 + r() * .5, vz, [d]); } continue; } // 2006
   if (f[0] === 'burst') { particle('explosion', f[1] + .5, f[2] + .5, f[3] + .5); continue; } // 2008
+  if (f[0] === 'crack') { setCrack(f[1], f[2], f[3], world.at(f[1], f[2], f[3]), f[5], f[4]); wake(); continue; }
   if (f[0] === 'sonic') { particle('sonic', f[1], f[2], f[3]); continue; }
   if (f[0] === 'ripple') { particle('ripple', f[1], f[2], f[3], f[5], f[4], 0, f[6]); continue; } // к блоку — его середина, к мобу — номер
   if (f[0] === 'charge') { const [, x, y, z, n, on] = f; preload('charge', 'charge_pop'); // 3006

@@ -154,7 +154,7 @@ export abstract class MobBody {
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
     if (MOBS[e.type].kicked?.(this.brain(e), power)) return;
-    if (MOBS[e.type].rooted?.(this.brain(e))) return; power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
+    if (MOBS[e.type].rooted?.(this.brain(e))) return; power *= 1 - (MOBS[e.type].heavy ?? 0) - (e.stout ?? 0); if (!(power > 0)) return;
     const r = this.brain(e).rnd; while (x * x + z * z < f32(1e-5)) { x = (r.double() - r.double()) * .01; z = (r.double() - r.double()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }

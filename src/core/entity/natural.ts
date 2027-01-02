@@ -63,7 +63,7 @@ export function rests(type: string, w: Wild, x: number, y: number, z: number) {
 export const slimy = (cx: number, cz: number, seed: bigint) => { const i = Math.imul; return new GameRandom(BigInt.asIntN(64, seed + BigInt(i(i(cx, cx), 4987142)) + BigInt(i(cx, 5947611)) + BigInt(i(cz, cz)) * 4392871n + BigInt(i(cz, 389711))) ^ 987234911n).int(10) === 0; };
 const SURFACE = /^(cod|salmon|pufferfish|squid|dolphin)$/;
 /** SpawnPlacements.checkSpawnRules с причиной NATURAL */
-export function may(type: string, w: Wild, x: number, y: number, z: number, r: Dice): boolean {
+export function may(type: string, w: Wild, x: number, y: number, z: number, r: Dice, /** подмога зомби (REINFORCEMENT) */ help = false): boolean {
   const q = w.spot([x, y, z]); if (HOSTILE.test(type) && q.diff === 0) return false; const under = w.get(x, y - 1, z), on = () => soil(type, under), sea = w.sea, fishy = () => wet(under) && pure(w.get(x, y + 1, z)), high = () => y >= sea - 13 && y <= sea && fishy();
   if (SURFACE.test(type)) return high();
   switch (type) {
@@ -73,7 +73,7 @@ export function may(type: string, w: Wild, x: number, y: number, z: number, r: D
       if (/^(mangrove_)?swamp$/.test(w.biome(x, y, z)) && y > 50 && y < 70 && r.float() < f32(w.moon() * .5) && q.raw <= r.int(8)) return on();
       return r.int(10) === 0 && slimy(x >> 4, z >> 4, w.seed) && y < 40 && on(); }
     case 'magma_cube': case 'sulfur_cube': return true;
-    case 'drowned': { if (!wet(under)) return false; const ok = dark(q, r) && wet(w.get(x, y, z)); return /^(frozen_)?river$/.test(w.biome(x, y, z)) ? r.int(15) === 0 && ok : r.int(40) === 0 && y < sea - 5 && ok; }
+    case 'drowned': { if (!wet(under)) return false; const ok = dark(q, r) && wet(w.get(x, y, z)); if (help && ok) return true; return /^(frozen_)?river$/.test(w.biome(x, y, z)) ? r.int(15) === 0 && ok : r.int(40) === 0 && y < sea - 5 && ok; }
     case 'tropical_fish': return fishy() && (w.biome(x, y, z) === 'lush_caves' || high());
     case 'nautilus': return y >= sea - 25 && y <= sea - 5 && fishy();
     case 'glow_squid': return y <= sea - 33 && Math.max(q.sky, q.block) === 0 && pure(w.get(x, y, z));

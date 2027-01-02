@@ -22,7 +22,7 @@ let again = false, shop: Shop | null = null, id = 0, sent = 0, info: Info, S = 2
 
 function open(e: number, i: Info) {
   if (!cont.hidden) return; again = false; id = e; sent = 0; info = i; mc.loadTips(); document.exitPointerLock?.();
-  shop = new Shop(pinv, i.deals, { buy: k => { feat('villager_trade'); info.xp += shop!.deals[k].xp; sendTrade(id, { buy: k, n: ++sent }); }, say: ok => sendTrade(id, { say: ok }), drop: it => own.drop(it) });
+  shop = new Shop(pinv, i.deals, { buy: k => { feat('villager_trade', { item: shop!.deals[k].out as It }); info.xp += shop!.deals[k].xp; sendTrade(id, { buy: k, n: ++sent }); }, say: ok => sendTrade(id, { say: ok }), drop: it => own.drop(it) });
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/villager')}');background-size:512px 256px"></div><div class="ct vt" style="left:53px;top:6px">${L('merchant.trades', 'Trades')}</div><div class="ct vt" id="vTitle" style="left:187px;top:6px"></div>`
     + `<div class="ct" style="left:107px;top:72px">${L('container.inventory', 'Inventory')}</div><div id="vXp"></div><div id="vOut" hidden>${px('out_of_stock', 182, 35, 28, 21)}</div><div id="vList"></div><div id="vBar"></div>`
     + slotHtml(0, 136, 37) + slotHtml(1, 162, 37) + slotHtml(2, 220, 37) + Array.from({ length: 36 }, (_, k) => slotHtml(3 + k, 108 + k % 9 * 18, k < 27 ? 84 + Math.floor(k / 9) * 18 : 142)).join('');

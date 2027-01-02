@@ -15,15 +15,17 @@ function mat(i: number) {
   (mc.texture(`block/destroy_stage_${i}`) as Promise<any>).then(t => { const c = t.clone(); c.magFilter = c.minFilter = THREE.NearestFilter; c.needsUpdate = true; m!.map = c; m!.visible = true; m!.needsUpdate = true; });
   return m;
 }
-const grp = new THREE.Group(); grp.renderOrder = 3; let key = '', stage = -1;
-/** показать трещины стадии 0…9 на блоке state в клетке x,y,z (координаты редактора — как у блоков); stage < 0 — убрать */
-export function setCrack(x: number, y: number, z: number, state: string | undefined, st: number) {
-  const k = st < 0 || !state ? '' : `${x},${y},${z},${state}`;
-  if (k === key && st === stage) return; 
-  if (k !== key) { grp.clear(); key = k; if (k) { const boxes = info(state!)?.outline?.length ? info(state!)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
+type Crack = { grp: THREE.Group, key: string, stage: number, wait?: ReturnType<typeof setTimeout> };
+const all = new Map<number, Crack>();
+/** показать трещины стадии 0…9 на блоке state в клетке x,y,z (координаты редактора — как у блоков); stage < 0 — убрать. who — чьи: 0 — игрока, иначе номер моба (его трещины через 20 секунд тишины пропадают сами) */
+export function setCrack(x: number, y: number, z: number, state: string | undefined, st: number, who = 0) {
+  const k = st < 0 || !state ? '' : `${x},${y},${z},${state}`; let c = all.get(who); if (!c) { if (!k) return; all.set(who, c = { grp: new THREE.Group(), key: '', stage: -1 }); c.grp.renderOrder = 3; }
+  if (k === c.key && st === c.stage) return; clearTimeout(c.wait);
+  const { grp } = c; if (k !== c.key) { for (const m of grp.children) (m as THREE.Mesh).geometry.dispose(); grp.clear(); c.key = k; if (k) { const boxes = info(state!)?.outline?.length ? info(state!)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
     for (const b of boxes) { const m = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0] + .002, b[4] - b[1] + .002, b[5] - b[2] + .002)); m.position.set(x + (b[0] + b[3]) / 2, y + (b[1] + b[4]) / 2, z + (b[2] + b[5]) / 2); grp.add(m); } } }
-  stage = st; if (!k) { if (grp.parent) scene.remove(grp); return; }
-  for (let i = 0; i < 10; i++) mat(i); // все стадии грузятся сразу — следующая стадия не ждёт свою текстуру
-  for (const c of grp.children) (c as THREE.Mesh).material = mat(st);
+  c.stage = st; if (!k) { scene.remove(grp); if (who) all.delete(who); return; }
+  if (who) c.wait = setTimeout(() => setCrack(0, 0, 0, undefined, -1, who), 20000);
+  st = Math.min(st, 9); for (let i = 0; i < 10; i++) mat(i); // все стадии грузятся сразу — следующая стадия не ждёт свою текстуру
+  for (const m of grp.children) (m as THREE.Mesh).material = mat(st);
   if (!grp.parent) scene.add(grp);
 }

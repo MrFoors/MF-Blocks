@@ -91,8 +91,9 @@ export class Menu {
   }
   /** взять ровно k штук (выбор пальцем) */
   grab(i: number, k: number) { if (!this.carried) this.carried = this.take(this.slots[i], k); }
+  /** выбросил сам, а не выпало лишнее (статистика) */ static threw: (it: It) => void = () => { }; private throw(it: It) { Menu.threw(it); this.drop(it); }
   /** мимо окна: выбросить всё взятое (правая — одну штуку) */
-  out(right = false) { const h = this.carried; if (!h) return; this.drop({ ...h, count: right ? 1 : h.count }); this.carried = right ? n(h, h.count - 1) : null; }
+  out(right = false) { const h = this.carried; if (!h) return; this.throw({ ...h, count: right ? 1 : h.count }); this.carried = right ? n(h, h.count - 1) : null; }
   /** moveItemStackTo: сначала к таким же, потом в один пустой; вернёт остаток */
   private move(it: M, [a, b, back]: Route[number]): M {
     const ord = Array.from({ length: b - a }, (_, i) => back ? b - 1 - i : a + i);
@@ -120,7 +121,7 @@ export class Menu {
     else { this.inv.items[h] = c; s.set(a); s.take?.(c); }
   }
   /** THROW (Q над слотом): одну штуку или всё */
-  toss(i: number, all: boolean) { if (this.carried) return; const s = this.slots[i], c = s.get(); if (!c) return; const got = this.take(s, all ? c.count : 1); if (got) this.drop(got); }
+  toss(i: number, all: boolean) { if (this.carried) return; const s = this.slots[i], c = s.get(); if (!c) return; const got = this.take(s, all ? c.count : 1); if (got) this.throw(got); }
   /** QUICK_CRAFT: провёл взятым по слотам — разложить поровну (one — по одной; clone — творческий, колесико: в каждый по полной стопке) */
   canDrag(i: number, already: number, clone = false) { const h = this.carried, s = this.slots[i], c = s.get(); return !!h && this.may(s, h) && (!c || same(c, h) && c.count < max(h)) && (clone || h.count > already); }
   drag(list: number[], one: boolean, clone = false) {

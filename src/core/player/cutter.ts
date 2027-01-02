@@ -4,8 +4,8 @@ import { Menu, bare, boxMenu, type Inv, type It } from './inventory.ts';
 
 export class Cutter {
   /** камень */ input: (It | null)[] = [null]; /** выбранный рецепт; −1 — никакой */ pick = -1; menu: Menu; private was = '';
-  constructor(inv: Inv, drop: (it: It) => void, /** взял результат */ cut: () => void) {
-    const result = { result: true, get: () => { const r = this.list[this.pick]; return r ? { id: 'minecraft:' + r[0], count: r[1] } : null; }, set: () => { }, take: () => { const c = this.input[0]; this.put(c && c.count > 1 ? { ...c, count: c.count - 1 } : null); cut(); } };
+  constructor(inv: Inv, drop: (it: It) => void, /** взял результат */ cut: (it: It) => void) {
+    const result = { result: true, get: () => { const r = this.list[this.pick]; return r ? { id: 'minecraft:' + r[0], count: r[1] } : null; }, set: () => { }, take: (it: It) => { const c = this.input[0]; this.put(c && c.count > 1 ? { ...c, count: c.count - 1 } : null); cut(it); } };
     const { slots } = boxMenu(inv, [{ get: () => this.input[0], set: v => this.put(v) }, result], null, drop); // 0 — камень, 1 — результат, 2…28 — инвентарь, 29…37 — хотбар
     this.menu = new Menu(inv, slots, (i, it) => i === 1 ? [[2, 38, true]] : i === 0 ? [[2, 38]] : CUT[bare(it.id)] ? [[0, 1]] : [i < 29 ? [29, 38] : [2, 29]], drop); // quickMoveStack
   }

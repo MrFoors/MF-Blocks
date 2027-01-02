@@ -11,7 +11,7 @@ import { damageOf, maxDamage, withDamage } from '../player/gear.ts';
 export type Rnd = { int: (n: number) => number, float: () => number, double: () => number };
 export const ZOMBIES = /^(zombie|husk|zombie_villager)$/, BONES = /^(skeleton|stray|bogged|parched)$/, DRESSED = /^(zombie|husk|zombie_villager|skeleton|stray|bogged|parched|piglin)$/;
 /** надето: ботинки, поножи, нагрудник, шлем — как у стойки для брони */
-export type Kit = { worn?: (It | null)[], tool?: It, /** поднимает вещи с земли */ picks?: boolean, baby?: boolean, /** всадник появился бы с ним: курица под маленьким зомби, верблюд под кадавром */ ride?: 'chicken' | 'camel_husk' };
+export type Kit = { worn?: (It | null)[], tool?: It, /** поднимает вещи с земли */ picks?: boolean, /** ломает двери */ rams?: boolean, baby?: boolean, /** всадник появился бы с ним: курица под маленьким зомби, верблюд под кадавром */ ride?: 'chicken' | 'camel_husk' };
 /** стая: первый решил, маленькие ли все (ZombieGroupData); кадавр уже пробовал верблюда */
 export type Gang = { baby?: boolean, camel?: boolean };
 const MAT = ['leather', 'copper', 'golden', 'chainmail', 'iron', 'diamond'], PLACE = ['boots', 'leggings', 'chestplate', 'helmet'], M = 'minecraft:', it = (id: string): It => ({ id: M + id, count: 1 }), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -46,9 +46,15 @@ export function outfit(type: string, r: Rnd, k: number, hard: boolean, o: { tool
   if (BONES.test(type)) { q.worn = armor(r, k, hard); q.tool = it('bow'); charms(r, k, q); q.picks = lucky(); return q; }
   q.picks = lucky(); const g = o.gang ?? {}, first = g.baby === undefined; if (first) g.baby = r.float() < f32(.05);
   if (g.baby) { q.baby = true; if (!(r.float() < .05) && r.float() < .05) { q.ride = 'chicken'; r.int(1); r.int(2); base(r); } } // рядом кур нет — вторая попытка: своя
-  r.float(); /* ломает ли двери */ q.worn = armor(r, k, hard); if (r.float() < (hard ? f32(.05) : f32(.01))) { const n = r.int(6); q.tool = it(n === 0 ? 'iron_sword' : n === 1 ? 'iron_spear' : 'iron_shovel'); } charms(r, k, q);
+  q.rams = r.float() < f32(k * f32(.1)); q.worn = armor(r, k, hard); if (r.float() < (hard ? f32(.05) : f32(.01))) { const n = r.int(6); q.tool = it(n === 0 ? 'iron_sword' : n === 1 ? 'iron_spear' : 'iron_shovel'); } charms(r, k, q);
   if (type === 'husk') { q.picks = lucky(); if (o.wild && !g.camel && (o.room?.() ?? true)) { g.camel = true; if (r.float() < f32(.1)) { q.tool = it('iron_spear'); q.ride = 'camel_husk'; } } }
   return q;
+}
+
+/** Zombie.handleAttributes: шанс позвать подмогу, устойчивость, зрение; вожак — зовёт чаще, здоровья вдвое–впятеро больше, ломает двери */
+export function mettle(type: string, r: Rnd, k: number): { calls: number, stout: number, keen?: number, full?: number, rams?: boolean } {
+  const q: ReturnType<typeof mettle> = { calls: type === 'zombified_piglin' ? 0 : r.double() * f32(.1), stout: r.double() * f32(.05) }, far = r.double() * 1.5 * k; if (far > 1) q.keen = 1 + far;
+  if (r.float() < f32(k * f32(.05))) { q.calls += r.double() * .25 + .5; q.full = 20 * (1 + (r.double() * 3 + 1)); q.rams = true; } return q;
 }
 
 /** куда надевается: 0…3, −1 — в руку */
