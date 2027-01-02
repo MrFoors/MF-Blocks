@@ -17,3 +17,10 @@ body.padEdit #walkUI :is(#jumpB, #sneakB, .mb, .pb) { visibility: visible; }
 /* своя кнопка в игре — как остальные; буквы по длине подписи */
 .pb { position: absolute; width: var(--ms, 58px); height: var(--ms, 58px); min-width: 0; min-height: 0; padding: 0 2px; border-radius: 50%; display: grid; place-items: center; background: #23262dcc; border: 2px solid #ffffff2e; color: #e8eaee; font: 600 min(18px, calc(var(--ms, 58px) * 1.35 / var(--n, 3)))/1.1 system-ui, sans-serif; text-align: center; overflow: hidden; touch-action: none; }
 .pb.on { background: var(--acc); color: #10140e; } @media (min-width:900px) and (pointer:fine) { .pb { display: none; } }
+/* экранная клавиатура (ui/keyPick.ts) */
+#keyW { position: fixed; inset: 0; z-index: 64; display: grid; place-items: center; background: #101418f0; touch-action: manipulation; user-select: none; -webkit-user-select: none; } #keyW[hidden] { display: none; }
+#keyW .kp { width: 392px; zoom: var(--s); display: grid; gap: 1px; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; text-align: center; } #keyW .kp.up { width: 202px; }
+#keyW h1, #keyW p { margin: 1px 0 2px; font: inherit; } #keyW p { color: #aaa; min-height: 9px; } #keyW .kp > div { display: flex; gap: 1px; } #keyW .up > div { flex-wrap: wrap; }
+#keyW .mcB { position: relative; flex: 1 1 26px; min-width: 0; overflow: hidden; } #keyW .mcB > span { display: inline-block; white-space: nowrap; } #keyW .busy { color: #a0a0a0; } #keyW .sel { color: #ffff55; } #keyW .ft { justify-content: center; margin-top: 3px; } #keyW .ft .mcB { flex: 0 1 98px; }
+#padE .two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+#padE h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

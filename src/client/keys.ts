@@ -21,12 +21,18 @@ const made = new WeakSet<Event>();
 /** событие — от кнопки на экране телефона: «Переключение» из настроек её не касается, у неё своё */ export const byPad = { on: false };
 function emit(code: string, on: boolean, e?: KeyboardEvent | MouseEvent) {
   const { ctrlKey, shiftKey, altKey, metaKey } = e ?? {} as KeyboardEvent, base = { bubbles: true, cancelable: true, ctrlKey, shiftKey, altKey, metaKey }; let ev: Event, at: Element = document.body;
-  if (code.startsWith('Mouse')) { if (e && on && (!document.pointerLockElement || (e as KeyboardEvent).repeat)) return; at = document.getElementById('walkUI')!; ev = new PointerEvent(on ? 'pointerdown' : 'pointerup', { ...base, pointerType: 'mouse', pointerId: 1, isPrimary: true, button: +code.slice(5), clientX: innerWidth / 2, clientY: innerHeight / 2 }); }
+  if (code.startsWith('Mouse')) { if (e && on && !byPad.on && (!document.pointerLockElement || (e as KeyboardEvent).repeat)) return; at = document.getElementById('walkUI')!; ev = new PointerEvent(on ? 'pointerdown' : 'pointerup', { ...base, pointerType: 'mouse', pointerId: 1, isPrimary: true, button: +code.slice(5), clientX: innerWidth / 2, clientY: innerHeight / 2 }); }
   else { ev = new KeyboardEvent(on ? 'keydown' : 'keyup', { ...base, code, key: code, repeat: !!(e as KeyboardEvent)?.repeat }); if (e && 'code' in e && e.target instanceof Element) at = e.target; }
   made.add(ev); at.dispatchEvent(ev);
 }
 /** нажать или отпустить за игрока (pad.ts); клавиша — по умолчанию, как её ждёт игра */
 export function strike(code: string, on: boolean) { byPad.on = true; try { emit(code, on); } finally { byPad.on = false; } }
+/** что сделает сама клавиша: с учётом «Назначения клавиш», как настоящая */
+export const does = (raw: string) => heard(raw, gfx.keys ?? {}, document.body.classList.contains('ghost')) ?? [raw];
+/** нажать саму клавишу (кнопка «G» на экране): идёт той же дорогой, что с клавиатуры */
+export function tapKey(raw: string, on: boolean) {
+  byPad.on = true; try { if (raw.startsWith('Mouse')) for (const c of does(raw)) emit(c, on); else document.body.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { bubbles: true, cancelable: true, code: raw, key: raw })); } finally { byPad.on = false; }
+}
 if (globalThis.document) {
   const down = new Map<string, string[]>(); let f3 = false;
   const hid = (id: string) => document.getElementById(id)?.hidden !== false, ghost = () => document.body.classList.contains('ghost');

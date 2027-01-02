@@ -5,19 +5,20 @@ import { BUILT, EXTRA, applyPad, label, side, stickZone, type Btn, type Pad, typ
 import { $, t } from '../text.ts';
 import { N, esc, fit, skinVars } from './options.ts';
 import { cap, hudBar, most } from './scale.ts';
+import { closeKeys, openKeys, shortKey, uses } from './keyPick.ts';
 
 const el = document.createElement('div'); el.id = 'padE'; el.hidden = true; document.body.append(el);
 let all: { l: Pad, p: Pad } = { l: {}, p: {} }, sel = '', list = false, done: (() => void) | null = null, wasHidden = true, drag: { id: string, on: string, x: number, y: number, cx: number, cy: number, z: Zone, moved: boolean } | null = null;
 const pad = () => all[side()], at = (id: string) => BUILT.includes(id) ? $(id) : $('walkUI').querySelector<HTMLElement>(`.pb[data-pb="${id}"]`)!, B = (id: string): Btn => pad()[id] ??= {};
 const NAME: Record<string, () => string> = { stick: () => t('pdStick'), jumpB: () => N('key.jump', 'Jump'), sneakB: () => N('key.sneak', 'Sneak'), lmbB: () => N('key.attack', 'Attack/Destroy'), rmbB: () => N('key.use', 'Use Item/Place Block') };
-const actName = (id: string) => id === 'pause' ? N('menu.game', 'Game Menu') : id === 'f3' ? N('key.debug.overlay', 'F3') : N('key.' + id, id);
+const actName = (id: string): string => id[0] === '=' ? `${shortKey(id.slice(1))} (${uses(id.slice(1)).join(', ') || t('kpFree')})` : id === 'pause' ? N('menu.game', 'Game Menu') : id === 'f3' ? N('key.debug.overlay', 'F3') : N('key.' + id, id);
 const btn = (a: string, text: string, off = false, on = false) => `<button class="mcB${on ? ' sel' : ''}" ${off ? 'disabled' : `data-e="${a}"`}><span>${esc(text)}</span></button>`;
 
 export function openPad(close: () => void) {
   if (done) return; done = close; all = structuredClone({ l: {}, p: {}, ...gfx.pad }); sel = ''; list = false; const ui = $('walkUI'); wasHidden = ui.hidden; ui.hidden = false; $('stick').hidden = false; $('stick').classList.add('home'); document.body.classList.add('padEdit'); el.hidden = false; draw();
 }
 /** закрыть без записи: «Отмена», «Назад», Esc */
-export function closePad() { if (!done) return; done = null; drag = null; el.hidden = true; document.body.classList.remove('padEdit'); $('walkUI').hidden = wasHidden; applyPad(); }
+export function closePad() { if (!done) return; done = null; drag = null; closeKeys(); el.hidden = true; document.body.classList.remove('padEdit'); $('walkUI').hidden = wasHidden; applyPad(); }
 const leave = () => { const f = done; closePad(); f?.(); };
 /** лишнего не храним: пустая запись — кнопка на обычном месте */
 const tidy = (p: Pad) => Object.fromEntries(Object.entries(p).filter(([, b]) => Object.keys(b).length));
@@ -27,8 +28,8 @@ function draw() {
   const b = sel ? pad()[sel] ?? {} : null, step = (k: string, name: string, v: number) => `<div class="st">${btn(k + '-', '−')}<span>${esc(name)}: ${Math.round(v * 100)}%</span>${btn(k + '+', '+')}</div>`, was = el.querySelector('.ls')?.scrollTop ?? 0;
   let body: string; if (!b) body = `<p>${esc(t('pdHint'))}</p>`;
   else if (list) body = `<div class="ls">` + [...GROUPS.map(([g, l]) => [N('key.category.minecraft.' + g, g), l.filter(a => a[1]).map(a => a[0])] as [string, string[]]), ['', Object.keys(EXTRA)] as [string, string[]]].filter(([, l]) => l.length).map(([g, l]) => `<h2>${esc(g)}</h2>` + l.map(id => btn('k:' + id, actName(id), false, !!b.keys?.includes(id))).join('')).join('') + '</div>' + btn('back', N('gui.done', 'Done'));
-  else body = `<h1>${esc(NAME[sel]?.() ?? t('pdBtn'))}</h1>` + step('k', t('pdSize'), b.k ?? 1) + step('o', t('pdSee'), b.o ?? 1)
-    + (b.keys ? btn('list', `${t('pdDo')}: ${b.keys.map(actName).join(' + ') || '—'}`) + `<input class="mcIn" type="search" maxlength="12" value="${esc(b.name ?? '')}" placeholder="${esc(t('pdName'))}" aria-label="${esc(t('pdName'))}">` + btn('stick', `${t('pdHold')}: ${b.stick ? N('options.key.toggle', 'Toggle') : N('options.key.hold', 'Hold')}`) + btn('del', t('pdDel')) : btn('hide', t(b.hide ? 'pdShow' : 'pdHide'), false));
+  else body = `<h1>${esc(NAME[sel]?.() ?? (b.keys?.map(actName).join(' + ') || t('pdBtn')))}</h1>` + step('k', t('pdSize'), b.k ?? 1) + step('o', t('pdSee'), b.o ?? 1)
+    + (b.keys ? `<div class="two">${btn('list', t('pdDo'))}${btn('key', t('pdKey'))}</div>` + `<input class="mcIn" type="search" maxlength="12" value="${esc(b.name ?? '')}" placeholder="${esc(t('pdName'))}" aria-label="${esc(t('pdName'))}">` + btn('stick', `${t('pdHold')}: ${b.stick ? N('options.key.toggle', 'Toggle') : N('options.key.hold', 'Hold')}`) + btn('del', t('pdDel')) : btn('hide', t(b.hide ? 'pdShow' : 'pdHide'), false));
   const g = hudBar(), where = !sel ? '' : (b!.x ?? (r => (r.left + r.width / 2) / innerWidth)(at(sel).getBoundingClientRect())) < .5 && innerWidth > innerHeight ? ' rt' : innerWidth > innerHeight ? ' lt' : ''; // панель — напротив выбранного, чтобы его не закрыть
   el.innerHTML = `<div class="hb" style="width:${182 * g}px;height:${22 * g}px">${esc(t('pdBar'))}</div><div class="zn" hidden>${['00', '10', '01', '11'].map(c => `<i data-c="${c}"></i>`).join('')}<b>${esc(t('pdZone'))}</b></div><div class="so" hidden></div><div class="gx" hidden></div><div class="gy" hidden></div>
     <div class="bar">${btn('add', t('pdAdd'))}${btn('reset', N('controls.reset', 'Reset'), !Object.keys(tidy(pad())).length)}${btn('no', N('gui.cancel', 'Cancel'))}${btn('ok', N('gui.done', 'Done'))}</div><div class="pn${list ? ' li' : ''}${where}">${body}</div>`;
@@ -65,17 +66,19 @@ el.addEventListener('pointermove', e => {
   marks();
 });
 for (const n of ['pointerup', 'pointercancel'] as const) el.addEventListener(n, () => { if (!drag) return; const m = drag.moved; drag = null; el.classList.remove('mv'); if (m) draw(); });
+/** добавить или снять; до четырёх, как в MojoLauncher */ const flip = (b: Btn, id: string) => { const k = b.keys!; b.keys = k.includes(id) ? k.filter(x => x !== id) : [...k, id].slice(-4); };
+/** клавиши кнопки: что они делают — решает «Назначение клавиш» */ const keys = () => { const b = B(sel); openKeys(t('pdKeyT'), () => b.keys!.filter(k => k[0] === '=').map(k => k.slice(1)), c => flip(b, '=' + c), true, () => { if (done) draw(); }); };
 el.addEventListener('click', e => {
   const a = (e.target as HTMLElement).closest<HTMLElement>('[data-e]')?.dataset.e; if (!a) return; const b = sel ? B(sel) : null;
   if (a === 'no') return leave(); if (a === 'ok') { gfx.pad = { l: tidy(all.l), p: tidy(all.p) }; saveGfx(); return leave(); }
-  if (a === 'add') { let n = 1; while (pad()['b' + n]) n++; sel = 'b' + n; pad()[sel] = { x: .5, y: .72, keys: [] }; list = true; }
+  if (a === 'add') { let n = 1; while (pad()['b' + n]) n++; sel = 'b' + n; pad()[sel] = { x: .5, y: .72, keys: [] }; draw(); return keys(); }
   else if (a === 'reset') { if (!confirm(t('pdReset'))) return; all[side()] = {}; sel = ''; list = false; }
-  else if (a === 'list') list = true; else if (a === 'back') list = false; else if (!b) return;
+  else if (a === 'list') list = true; else if (a === 'key') return keys(); else if (a === 'back') list = false; else if (!b) return;
   else if (a === 'del') { delete pad()[sel]; sel = ''; } else if (a === 'hide') { if (b.hide) delete b.hide; else b.hide = true; } else if (a === 'stick') { if (b.stick) delete b.stick; else b.stick = true; }
-  else if (a.startsWith('k:')) { const id = a.slice(2), k = b.keys!; b.keys = k.includes(id) ? k.filter(x => x !== id) : [...k, id].slice(-4); } // до четырёх, как в MojoLauncher
+  else if (a.startsWith('k:')) { flip(b, a.slice(2)); }
   else if (a[0] === 'k') { const v = r4(cut((b.k ?? 1) + (a[1] === '+' ? .1 : -.1), .5, 2.5)); if (v === 1) delete b.k; else b.k = v; } else if (a[0] === 'o') { const v = r4(cut((b.o ?? 1) + (a[1] === '+' ? .1 : -.1), .1, 1)); if (v === 1) delete b.o; else b.o = v; }
   draw();
 });
 el.addEventListener('input', e => { const b = pad()[sel], v = (e.target as HTMLInputElement).value.trim(); if (!b) return; if (v) b.name = v; else delete b.name; applyPad(pad(), true); });
-addEventListener('keydown', e => { if (!done) return; e.stopImmediatePropagation(); if (e.key === 'Escape') leave(); else if (e.key === 'Enter') (document.activeElement as HTMLElement)?.blur?.(); }, true);
+addEventListener('keydown', e => { if (!done || !$('keyW').hidden) return; e.stopImmediatePropagation(); if (e.key === 'Escape') leave(); else if (e.key === 'Enter') (document.activeElement as HTMLElement)?.blur?.(); }, true);
 el.addEventListener('contextmenu', e => e.preventDefault()); let was = side(); addEventListener('resize', () => { if (!done) return; if (was !== side()) { sel = ''; list = false; } was = side(); if (document.activeElement?.tagName !== 'INPUT') draw(); }); // клавиатура телефона тоже меняет высоту — её не слушаем

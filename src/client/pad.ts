@@ -1,13 +1,13 @@
 // Кнопки на экране телефона: свои места, размеры и новые кнопки (просил пользователь 2027-01-02; устройство — как в MojoLauncher: у кнопки место, размер, видимость, до четырёх действий и залипание).
 // Здесь — раскладка и нажатия; редактор — ui/padEdit.ts. Места — в долях экрана, лёжа и стоя — разные раскладки
 import { gfx } from '../render/gfx.ts';
-import { KEYS, keyName, strike } from './keys.ts';
+import { KEYS, does, keyName, strike, tapKey } from './keys.ts';
 import { $ } from './text.ts';
 import './pad.css';
 
 export type Zone = [number, number, number, number]; // x0, y0, x1, y1 — доли экрана
 export type Btn = { /** середина, доли экрана; нет — на обычном месте */ x?: number, y?: number, /** во сколько раз крупнее */ k?: number, /** видимость 0…1 */ o?: number, hide?: boolean,
-  /** джойстик: где его касаться */ zone?: Zone, /** своя кнопка: действия, подпись, залипает ли */ keys?: string[], name?: string, stick?: boolean };
+  /** джойстик: где его касаться */ zone?: Zone, /** своя кнопка: действия или сами клавиши («=KeyG»), подпись, залипает ли */ keys?: string[], name?: string, stick?: boolean };
 export type Pad = Record<string, Btn>;
 export type Pads = { l?: Pad, p?: Pad };
 export const BUILT = ['stick', 'jumpB', 'sneakB', 'lmbB', 'rmbB'];
@@ -16,7 +16,7 @@ const now = (): Pad => gfx.pad?.[side()] ?? {};
 /** что может кнопка кроме действий из «Назначения клавиш» */ export const EXTRA: Record<string, string> = { pause: 'Escape', f3: 'F3' };
 const codeOf = (id: string) => EXTRA[id] ?? KEYS.get(id);
 /** подпись: своя или клавиша, как на кнопках MojoLauncher */
-export const label = (b: Btn) => b.name || (b.keys ?? []).map(id => id === 'pause' ? 'Esc' : id === 'f3' ? 'F3' : keyName(KEYS.get(id) ?? '')).join('+') || '?';
+export const label = (b: Btn) => b.name || (b.keys ?? []).map(id => id[0] === '=' ? id === '=Escape' ? 'Esc' : keyName(id.slice(1)) : id === 'pause' ? 'Esc' : id === 'f3' ? 'F3' : keyName(KEYS.get(id) ?? '')).join('+') || '?';
 
 /** расставить: p — раскладка (в редакторе — та, что правят), edit — спрятанные видны бледными */
 export function applyPad(p: Pad = now(), edit = false) {
@@ -38,15 +38,17 @@ export function stickZone(p: Pad = now()) {
 
 // ─── НАЖАТИЯ СВОИХ КНОПОК ────────────────────────────────────────────────
 /** открывают окно — по отпусканию: иначе палец «отпускал» бы уже в нём, а клавиатура телефона не показывалась */
-const LATE = new Set(['inventory', 'chat', 'command', 'advancements', 'pause', 'f3']);
+const LATE = new Set(['inventory', 'chat', 'command', 'advancements', 'pause', 'f3'].map(codeOf));
 const held = new Map<string, number | null>(); // кнопка → палец; null — залипла
-const codes = (id: string, late: boolean) => (now()[id]?.keys ?? []).filter(k => LATE.has(k) === late).map(codeOf).filter(c => !!c) as string[];
-const off = (id: string) => { held.delete(id); for (const c of codes(id, false)) strike(c, false); $('walkUI').querySelector(`.pb[data-pb="${id}"]`)?.classList.remove('on'); };
+/** нажатия кнопки: действие — его клавишей по умолчанию, клавиша — как настоящая: что на ней назначено, то и будет */
+const hits = (id: string, late: boolean) => (now()[id]?.keys ?? []).filter(k => (k[0] === '=' ? does(k.slice(1)) : [codeOf(k)]).some(c => LATE.has(c)) === late);
+const strikeAll = (l: string[], on: boolean) => { for (const k of l) { const c = codeOf(k); if (k[0] === '=') tapKey(k.slice(1), on); else if (c) strike(c, on); } };
+const off = (id: string) => { held.delete(id); strikeAll(hits(id, false), false); $('walkUI').querySelector(`.pb[data-pb="${id}"]`)?.classList.remove('on'); };
 export function padDown(e: HTMLElement, pointer: number) {
   const id = e.dataset.pb!; if (held.has(id)) return now()[id]?.stick ? off(id) : undefined;
-  held.set(id, pointer); e.classList.add('on'); for (const c of codes(id, false)) strike(c, true);
+  held.set(id, pointer); e.classList.add('on'); strikeAll(hits(id, false), true);
 }
 export function padUp(pointer: number, ok: boolean) {
-  for (const [id, p] of [...held]) if (p === pointer) { if (now()[id]?.stick && codes(id, false).length) held.set(id, null); else off(id); if (ok) for (const c of codes(id, true)) { strike(c, true); strike(c, false); } }
+  for (const [id, p] of [...held]) if (p === pointer) { if (now()[id]?.stick && hits(id, false).length) held.set(id, null); else off(id); if (ok) { const l = hits(id, true); strikeAll(l, true); strikeAll(l, false); } }
 }
 /** открылось окно, пауза — всё отпущено */ export const padOff = () => { for (const id of [...held.keys()]) off(id); };
