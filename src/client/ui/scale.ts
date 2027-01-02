@@ -10,8 +10,12 @@ export function autoBar(avail: number, wide: number, h: number, land: boolean, d
 }
 /** масштабы по номерам, от мелкого, в CSS-точках; последний — «Авто» */
 export function levels(auto: number, dpr: number): number[] { const out: number[] = []; for (let px = Math.max(1, Math.round(dpr)); px < auto * dpr - .5; px++) out.push(px / dpr); return [...out, auto]; }
-const here = () => { const dpr = devicePixelRatio || 1, land = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)').matches; /* scene.ts, LAND */ return levels(autoBar(innerWidth - (land ? 192 : 8), 182, innerHeight, land, dpr), dpr); };
+/** на ПК — ровно как в игре: самый крупный целый масштаб, при котором экран не меньше 320×240 точек интерфейса */
+export function desk(w: number, h: number, dpr: number) { let s = 1; while (Math.floor(Math.round(w * dpr) / (s + 1)) >= 320 && Math.floor(Math.round(h * dpr) / (s + 1)) >= 240) s++; return Array.from({ length: s }, (_, i) => (i + 1) / dpr); }
+const pc = matchMedia('(min-width:900px) and (pointer:fine)'); // как DESK в scene.ts; сюда её не взять: меню живёт без видеокарты
+/** предел «Авто» для меню: на телефоне — 3, на ПК его задаёт сам масштаб */ export const most = () => pc.matches ? Infinity : 3;
+const here = () => { const dpr = devicePixelRatio || 1; if (pc.matches) return desk(innerWidth, innerHeight, dpr); const land = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)').matches; /* scene.ts, LAND */ return levels(autoBar(innerWidth - (land ? 192 : 8), 182, innerHeight, land, dpr), dpr); };
 /** варианты настройки: «Авто» и номера */
 export const choices = (): [any, string][] => [[0, 'auto'], ...here().map((_, i): [any, string] => [i + 1, String(i + 1)])];
-/** auto — сколько влезает в это окно; выбран номер — не крупнее его */
-export const cap = (auto: number) => { const l = here(), n = gfx.gui ?? 0; return n > 0 && n < l.length ? Math.min(auto, l[n - 1]) : auto; };
+/** auto — сколько влезает в это окно; выбран номер — не крупнее его. На ПК и «Авто» — один масштаб на всё: раньше инвентарь раздувался во весь экран и номера не слушал (заметил пользователь 2027-01-02) */
+export const cap = (auto: number) => { const l = here(), n = gfx.gui ?? 0; return n > 0 && n < l.length ? Math.min(auto, l[n - 1]) : pc.matches ? Math.min(auto, l[l.length - 1]) : auto; };
