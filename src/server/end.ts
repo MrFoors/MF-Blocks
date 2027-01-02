@@ -9,6 +9,8 @@ import type { Cell, Change } from './protocol.ts';
 export const isL = (k: string) => k.startsWith('l:');
 export function patch(w: World, k: string, v: string) { const [x, z, y] = k.slice(2).split(',').map(Number), [runs, pal] = JSON.parse(v); w.patch(x, z, y, runs, pal); }
 
+/** бой настоящего Края: сам остров — земля, а ход боя лежит в записи мира (Live.dragon), а не в зоне */ export const HOME = 'end';
+
 export class Ends {
   readonly fights = new Map<string, DragonFight>(); private job: Generator<number> | null = null; private writing = false; private timer: any = 0;
   private w: World; private arena: Omit<Arena, 'save'>; private out: { cells: (c: Cell[]) => void, zone: (k: string, v: string) => void, step: (ch: Change[]) => void, told: (p: number, done?: number[]) => void };
@@ -18,6 +20,7 @@ export class Ends {
   /** зона появилась, пропала (отмена) */
   zone(n: string, z: Zone | undefined) { const f = this.fights.get(n); if (f) { this.fights.delete(n); if (!z) f.clear(); } if (z?.fight) this.start(n, z.fight as Fight, z); }
   start(n: string, st: Fight, z?: Zone) { const f = new DragonFight(structuredClone(st), { ...this.arena, save: () => { if (z) this.out.zone('v:s:' + n, JSON.stringify({ ...z, fight: f.st })); } }); this.fights.set(n, f); return f; }
+  ready() { return this.arena.ready(); } top(x: number, z: number) { return this.arena.top(x, z); }
   /** другой мир: остановить постановку, бои — из его зон */
   load() { this.drop(); this.fights.clear(); for (const [n, z] of this.w.zones) if (z.fight) this.start(n, z.fight as Fight, z); }
   of(e: Mob) { for (const f of this.fights.values()) if (f.holds(e)) return f; return null; }

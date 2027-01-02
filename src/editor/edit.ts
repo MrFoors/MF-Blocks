@@ -113,7 +113,7 @@ export const coreHooks: { // по одному в строке — чаты до
 } = {};
 /** остановить мир: ядро не тикает, пока не отпустят; время паузы не навёрстывается */ export const sendPause = (on: boolean) => send({ t: 'pause', on });
 export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
-export const sendArrive = (at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number]) => send({ t: 'arrive', at, axis, gate });
+export const sendArrive = (at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number], end?: boolean) => send({ t: 'arrive', at, axis, gate, end });
 /** в другой мир: попугаи с плеч — за игроком; ушедших записали; ответ на askGate */ export const sendDepart = (to: Dim, at: [number, number, number]) => send({ t: 'depart', to, at });
 export const sendSentOff = (n: number[]) => send({ t: 'sentOff', n }); export const sendGate = (cell?: [number, number, number]) => send({ t: 'gate', cell });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
@@ -195,7 +195,7 @@ let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
   // одиночный мир: правила — свои, как в игре (ui/saves.ts, /gamerule); течение и падение там всегда
-  const rules: Extract<Action, { t: 'rules' }>['rules'] = SOLO ? { flow: true, fire: rule('fire_spread_radius_around_player') !== 0, gravity: true, redstone: true, grow: +rule('random_tick_speed'), weather: SOLO.sky !== 'clear', storm: SOLO.sky === 'storm', cycle: !!rule('advance_time'), turns: turning(), dragon: !!gfx.dragon && !!rule('mob_griefing'), drops: !!rule('block_drops'), game: SOLO.rules } : { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, turns: turning(), dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }; const k = JSON.stringify(rules);
+  const rules: Extract<Action, { t: 'rules' }>['rules'] = SOLO ? { flow: true, fire: rule('fire_spread_radius_around_player') !== 0, gravity: true, redstone: true, grow: +rule('random_tick_speed'), weather: SOLO.sky !== 'clear', storm: SOLO.sky === 'storm', cycle: !!rule('advance_time'), turns: turning(), dragon: !!rule('mob_griefing') /* настройка «дракон ломает» — только в редакторе */, drops: !!rule('block_drops'), game: SOLO.rules } : { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, turns: turning(), dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }; const k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
@@ -281,7 +281,7 @@ function onEvent(e: Event) {
 function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
   for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = [], dim?: Dim) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless, dim }); coreHooks.loaded?.(); }
+export function loadCore(live?: Live, flow: [string, number][] = [], dim?: Dim) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless, dim, seed: SOLO?.seed }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[], area?: Area, mobs?: Mob[], zones?: [string, Zone][]) => { send({ t: 'chunk', pal, data, bes: b, flow, area, mobs, zones }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });

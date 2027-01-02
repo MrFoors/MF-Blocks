@@ -23,12 +23,12 @@ export const soloPatch = (p: Partial<SoloWorld>) => { if (!SOLO) return; Object.
 /** имя записи мира в localStorage */
 export const soloKey = (k: string, id: string) => k + '@' + id;
 export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
-/** измерение, где сейчас игрок: открыт один мир из двух, второй стоит — как в игре без игроков. Имя — то же, что у генерации */
-export type { Dim }; export const DIMENSIONS: Dim[] = ['overworld', 'the_nether'];
+/** измерение, где сейчас игрок: открыт один мир из трёх, остальные стоят — как в игре без игроков. Имя — то же, что у генерации */
+export type { Dim }; export const DIMENSIONS: Dim[] = ['overworld', 'the_nether', 'the_end'];
 /** у каждого измерения свои: куски с правками, созданная земля, «мир уже был» */ const PER = ['mfb-edits', 'mfb-gen', 'mfb-made'];
 export const dimKey = (k: string, d: Dim) => d === 'overworld' ? k : k + '~' + d;
 OWN.add('mfb-dim'); /** вышел из портала, а место ещё не нашли (gate.ts) */ OWN.add('mfb-gate'); for (const d of DIMENSIONS) for (const k of PER) OWN.add(dimKey(k, d));
-const dimHere = (): Dim => SOLO?.gen && ls.get(soloKey('mfb-dim', SOLO.id)) === 'the_nether' ? 'the_nether' : 'overworld';
+const dimHere = (): Dim => (SOLO?.gen && DIMENSIONS.find(d => d === ls.get(soloKey('mfb-dim', SOLO!.id)))) || 'overworld';
 export let DIM: Dim = dimHere();
 const own = (k: string) => { if (!SOLO || !OWN.has(k)) return k; return soloKey(PER.includes(k) ? dimKey(k, DIM) : k, SOLO.id); };
 /** другое измерение открытого мира; зовут только через save.ts: у него адрес записей */ export const setDim = (d: Dim) => { DIM = d; lavaPush(); store.set('mfb-dim', d); }; /** лава в Незере сильнее сносит и игрока */ const lavaPush = () => { lava.push = DIM === 'the_nether' ? .007 : .0023333333333333335; }; lavaPush();

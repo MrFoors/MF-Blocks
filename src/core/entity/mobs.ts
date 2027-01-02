@@ -119,7 +119,7 @@ export class Mobs extends MobBody {
     return type === 'tropical_fish' && !a && lone(e.skin);
   }
   /** клетка для правил появления */
-  spot([x, y, z]: number[]): Spot { const { get, light, lit, world } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), get top() { return world?.maxY() ?? 0; }, y, hell: this.env.hell?.() }; }
+  spot([x, y, z]: number[]): Spot { const { get, light, lit, world } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), get top() { return world?.maxY() ?? 0; }, y, hell: this.env.hell?.(), end: this.env.end?.() }; }
   poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */

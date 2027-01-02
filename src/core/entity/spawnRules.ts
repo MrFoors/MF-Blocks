@@ -5,14 +5,14 @@ import { fluidOf } from '../world/fluid.ts';
 
 export type Dice = { int: (n: number) => number, float: () => number, double: () => number };
 /** клетка и что вокруг: блок со сдвигом, свет — блоков, неба, вместе с учётом ночи (getMaxLocalRawBrightness), сложность */
-export type Spot = { at: (dx: number, dy: number, dz: number) => string | undefined, block: number, sky: number, raw: number, diff: number, biome: string, /** высота, выше которой пусто */ top: number, y: number, /** Незер: мобы появляются и у света блоков, до 7 включительно; сам мир чуть светлее */ hell?: boolean };
+export type Spot = { at: (dx: number, dy: number, dz: number) => string | undefined, block: number, sky: number, raw: number, diff: number, biome: string, /** высота, выше которой пусто */ top: number, y: number, /** Незер: мобы появляются и у света блоков, до 7 включительно; сам мир чуть светлее */ hell?: boolean, /** Край: монстры — при любом свете неба, но не у света блоков; сам мир заметно светлее */ end?: boolean };
 
 const names = (l: string) => new RegExp(`^minecraft:(${l.replaceAll(' ', '|')})(\\[|$)`), GRASS = names('grass_block');
 /** летучей мыши: порода обычного мира */ export const canopy = names('stone granite diorite andesite tuff deepslate');
 /** в мирной сложности не бывает (EntityType.notInPeaceful) */
 export const HOSTILE = /^(blaze|bogged|breeze|cave_spider|creaking|creeper|drowned|elder_guardian|enderman|endermite|evoker|ghast|guardian|hoglin|husk|magma_cube|parched|phantom|piglin_brute|pillager|ravager|silverfish|skeleton|slime|spider|stray|vex|vindicator|warden|witch|wither|wither_skeleton|zoglin|zombie|zombie_villager|zombified_piglin)$/;
 /** Monster.isDarkEnoughToSpawn */
-export const dark = (q: Spot, r: Dice) => !(q.sky > r.int(32)) && (q.hell ? q.raw <= 7 : q.block <= 0 && q.raw <= r.int(8));
+export const dark = (q: Spot, r: Dice) => !(q.sky > r.int(32)) && (q.end ? q.block <= 0 : q.hell ? q.raw <= 7 : q.block <= 0 && q.raw <= r.int(8));
 export const bright = (q: Spot) => Math.max(q.sky, q.block) > 8, on = (re: RegExp) => (q: Spot) => re.test(q.at(0, -1, 0) ?? 'minecraft:air') && bright(q), always = () => true;
 const wet = (s: string | undefined) => fluidOf(s)?.t === 'water', fishy = (q: Spot) => wet(q.at(0, -1, 0)) && /^minecraft:water\b/.test(q.at(0, 1, 0) ?? '');
 const nether = (q: Spot) => !/^minecraft:nether_wart_block$/.test(q.at(0, -1, 0) ?? ''), covered = (q: Spot) => { for (let d = 1; q.y + d <= q.top; d++) { const s = q.at(0, d, 0); if (s && !wet(s)) return true; } return false; };
@@ -36,10 +36,10 @@ export function allowed(type: string, q: Spot, r: Dice) { if (HOSTILE.test(type)
 // PathfinderMob.checkSpawnRules: getWalkTargetValue ≥ 0. Монстру — свет меньше 12, животному — трава или свет от 12
 const CALM = /^(enderman|pillager|creaking|warden|bee|axolotl|nautilus|zombie_nautilus|hoglin|strider|happy_ghast|slime|magma_cube|sulfur_cube|ghast|phantom|shulker|ender_dragon|bat|cod|salmon|pufferfish|tropical_fish|squid|glow_squid|dolphin|tadpole|villager|wandering_trader|iron_golem|snow_golem|copper_golem|allay)$/;
 /** LevelReader.getPathfindingCostFromLightLevels */
-const glow = (raw: number, hell?: boolean) => { const v = f32(raw / 15), l = f32(v / f32(4 - f32(3 * v))); return f32((hell ? f32(.1) + l * (1 - f32(.1)) : l) - .5); };
+const glow = (raw: number, air: number) => { const v = f32(raw / 15), l = f32(v / f32(4 - f32(3 * v))); return f32(air + l * (1 - air) - .5); };
 const HOST = /^minecraft:(stone|cobblestone|(mossy_|cracked_|chiseled_)?stone_bricks|deepslate)\b/;
 export function likes(type: string, q: Spot) {
-  if (CALM.test(type)) return true; const below = q.at(0, -1, 0) ?? '', v = glow(q.raw, q.hell);
+  if (CALM.test(type)) return true; const below = q.at(0, -1, 0) ?? '', v = glow(q.raw, q.end ? .25 : q.hell ? f32(.1) : 0);
   if (HOSTILE.test(type) || type === 'piglin') return type === 'silverfish' && HOST.test(below) || /guardian$/.test(type) && wet(q.at(0, 0, 0)) || -v >= 0;
   return type === 'turtle' && (wet(q.at(0, 0, 0)) || /^minecraft:(red_|suspicious_)?sand\b/.test(below)) || (type === 'mooshroom' ? names('mycelium') : GRASS).test(below) || v >= 0;
 }

@@ -5,13 +5,14 @@ import type { Bout, Mob } from '../mob.ts';
 import { gate, pillar, pillars, podium, type Pillar, type Put } from '../../structure/endIsland.ts';
 
 export type Fight = {
-  /** центр боя: у острова игры — 0, 0, 0 */ at: number[], seed: string, /** высота портала выхода от центра */ portal: number,
+  /** центр боя: у острова игры — 0, 0, 0 */ at: number[], seed: string, /** высота портала выхода от центра; −1 — ещё не искали */ portal: number,
   /** дракон убит; убивали хоть раз (яйцо и большой опыт — только первый) */ killed: boolean, before: boolean,
   /** возрождение: шаг (STAGE) и тик шага */ stage?: number, time?: number, /** какие врата ещё не открыты */ gates: number[] };
 export const STAGE = { start: 0, prepare: 1, pillars: 2, dragon: 3 };
 export type Arena = {
   get: (x: number, y: number, z: number) => string | null | undefined, /** как у игры: соседи узнают */ set: Put, /** сломать с добычей, потом поставить */ swap: Put,
   /** клетка над верхним блоком, который держит */ top: (x: number, z: number) => number,
+  /** остров вокруг загружен */ ready: () => boolean, /** дракон остался там, где земли уже нет, — вернуть */ recall: () => void,
   mobs: () => Mob[], /** дракон кружит */ fly: (e: Mob) => void, spawn: (type: string, x: number, y: number, z: number, yaw?: number) => Mob, remove: (e: Mob) => void, changed: (e: Mob) => void,
   explode: (e: Mob | null, x: number, y: number, z: number, r: number, blocks: boolean) => void, roar: (x: number, y: number, z: number) => void, gateway: (x: number, y: number, z: number) => void,
   random: () => number, /** можно ломать чужое */ wreck: () => boolean, /** кристалл лечил дракона боя */ shattered: (d: Mob, gem: Mob, byPlayer: boolean) => void, save: () => void };
@@ -39,7 +40,8 @@ export class DragonFight implements Bout {
   tick(hero: { x: number, y: number, z: number } | null, always = false) {
     const { st, a } = this, [x, y, z] = st.at;
     if (++this.look >= 20) { this.look = 0; this.near = always || !!hero && (hero.x - x) ** 2 + (hero.y - y - 128) ** 2 + (hero.z - z) ** 2 < 192 ** 2; }
-    if (!this.near) return;
+    if (!this.near || !a.ready()) return;
+    if (st.portal < 0) { let p = a.top(x, z) - 1; while (p > 63 && a.get(x, p, z)?.startsWith('minecraft:bedrock')) p--; st.portal = Math.max(1, p - y); this.exit(false); } // первый вход: закрытый портал — на верху острова (spawnExitPortal)
     if (st.stage !== undefined) { const calls = this.crystals().filter(e => e.mem?.call); if (!calls.length) return this.abort(); const t = st.time ?? 0; st.time = t + 1; this.stage(st.stage, t, calls); if (st.time % 20 === 0) a.save(); }
     if (st.killed) return;
     if (this.dragon) { this.seen = 0; this.born = true; } else if (!this.born || ++this.seen >= 1200) { this.create(); this.seen = 0; }
@@ -48,7 +50,7 @@ export class DragonFight implements Bout {
   /** дракон боя уже был в этом заходе; из сохранения — он среди мобов */
   private born = false;
   private create() {
-    this.born = true; const [x, y, z] = this.st.at, other = this.a.mobs().find(e => e.type === 'ender_dragon' && !e.removed && String(e.mem?.den) === String(this.st.at)); if (other) { other.mem!.boss = true; return; }
+    this.born = true; this.a.recall(); const [x, y, z] = this.st.at, other = this.a.mobs().find(e => e.type === 'ender_dragon' && !e.removed && String(e.mem?.den) === String(this.st.at)); if (other) { other.mem!.boss = true; return; }
     const e = this.a.spawn('ender_dragon', x, y + 128, z, Math.fround(Math.fround(this.a.random()) * 360)); e.mem = { ...e.mem, den: [...this.st.at], boss: true }; this.a.fly(e);
   }
   private to(stage: number) { this.st.stage = stage; this.st.time = 0; this.a.save(); }

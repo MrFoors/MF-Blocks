@@ -1,6 +1,7 @@
 // Край: дальние острова (EndIslandFunction), биомы по ним (TheEndBiomeSource), малые острова и хорус. Правила и числа — из игры
 import { GameRandom } from '../random.ts';
 import { perlin } from '../structure/endTerrain.ts';
+import { pillar, pillars, platform } from '../structure/endIsland.ts';
 import { chorusLinks } from '../world/block/chorus.ts';
 import { D, type Dir } from '../world/block/block.ts';
 import type { Region } from './chunk.ts';
@@ -53,6 +54,13 @@ export class Islet implements Feature {
 }
 /** EndGatewayFeature: врата у дальних островов. Блоков не ставит — отдаёт место жильцом куска `end_gateway` (клетка самих врат, коренная порода — вокруг); ведут на 100, 50, 0 */
 export class Gate implements Feature { place(w: Region, _r: GameRandom, x: number, y: number, z: number) { w.around[4].mobs.push({ type: 'end_gateway', x: x + .5, y, z: z + .5, yaw: 0 }); return true; } }
+/** EndSpikeFeature: столб целиком ставит чанк, где его середина; кристалл на нём — жилец куска */
+export class Spikes implements Feature {
+  place(w: Region, _r: GameRandom, x: number, _y: number, z: number) {
+    for (const p of pillars(w.seed)) if (p.x >> 4 === x >> 4 && p.z >> 4 === z >> 4) { pillar(p, (a, b, c, s) => { w.set(a, b, c, s || null); }); w.around[4].mobs.push({ type: 'end_crystal', x: p.x + .5, y: p.top + 1, z: p.z + .5, yaw: 0 }); } return true;
+  }
+}
+/** EndPlatformFeature: площадка прибытия, место у неё одно — 100, 49, 0 */ export class Landing implements Feature { place(w: Region) { platform((a, b, c, s) => { w.set(a, b, c, s || null); }); return true; } }
 const SIDES: Dir[] = ['north', 'east', 'south', 'west'], BACK: Record<string, Dir> = { north: 'south', east: 'west', south: 'north', west: 'east' };
 /** ChorusPlantFeature, ChorusFlowerBlock.generatePlant: куст хоруса сразу взрослый */
 export class Chorus implements Feature {
