@@ -221,7 +221,7 @@ export class Mobs extends MobBody {
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
     this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.has('fire_resistance')) this.hurt(e, 1, { fire: 'on' }); e.fire!--; }
     if (m.boat) { /* лава — после движения (vehicle/boat.ts) */ } else if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.has('fire_resistance')) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
-    if (e.y < this.env.minY - ABYSS) { if (m.thing) { this.remove(e); return; } this.harm(e, 4, { abyss: true }); } if (e.leash) tug(this, e, b);
+    if (e.y < this.env.minY - ABYSS) { if (m.thing) { this.remove(e); return; } this.harm(e, 4, { fall: true, abyss: true }); } if (e.leash) tug(this, e, b);
     if (m.drives) { m.drives(this, e, b); if (!e.removed) this.sync(e); return; }
     if (e.shy) e.shy--; if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
