@@ -14,7 +14,7 @@ export const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P =
 
 /** состояние, разобранное один раз: имя, свойства, блок */
 export type Info = { n: string, p: Record<string, string>, b: Block };
-type At<R = void> = (r: Redstone, x: number, y: number, z: number, i: Info, k: string) => R;
+export type At<R = void> = (r: Redstone, x: number, y: number, z: number, i: Info, k: string) => R;
 type Signal = (r: Redstone, i: Info, k: string, dir: Dir) => number;
 type Change = (r: Redstone, x: number, y: number, z: number, i: Info, k: string, /** состояние */ s: string, /** что было до правки */ pre?: Map<string, string | null>) => void;
 export type Block = {

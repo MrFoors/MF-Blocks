@@ -54,3 +54,12 @@ test('патруль приходит с пятого дня; с главаря 
   step(core, 260); /* в первый тик ещё не на земле — пути нет, пауза 200 тиков */ assert.ok(l.some(e => !e.patrol.chief && e.patrol.to), 'главарь ведёт'); for (const e of l) core.mobs.brain(e).noAction = 1e6; step(core, 100); assert.ok(l.every(e => !e.removed));
   core.mobs.hurt(boss, 1000); step(core, 2); const ids = (core.sim as any[]).filter(e => e.kind === 'item').map(e => e.id2 ?? e.item?.id ?? e.stack?.id); assert.ok(ids.some(i => /ominous_bottle/.test(i)) && ids.some(i => /white_banner/.test(i)), ids.join());
 });
+
+test('странствующий торговец: раз в день жребий, к колоколу, с двумя ламами; через 40 минут уходят все; сохраняется', () => {
+  const core = land(), q = () => (core as any).odd.trader; core.day.t = 6000; step(core, 1200); assert.deepEqual([q().wait, q().odds], [22800, 25]);
+  core.world.set('20,71,20', 'minecraft:bell[attachment=floor,facing=north,powered=false]'); core.handle({ t: 'edit', cells: [['20,71,20', 'minecraft:bell[attachment=floor,facing=north,powered=false]']] } as any); core.stop();
+  for (let i = 0; i < 600 && !all(core, 'wandering_trader').length; i++) { Object.assign(q(), { tick: 0, wait: 0, odds: 100 }); step(core, 1); }
+  const [e] = all(core, 'wandering_trader'), l = all(core, 'trader_llama'); assert.ok(e, 'пришёл'); assert.ok(l.length > 0 && l.length <= 2 && l.every(o => o.leash?.to === e.id)); assert.deepEqual(e.mem.home, [20, 71, 20]); assert.ok(e.mem.stay > 47000);
+  let sent: any; const send = (core as any).send; (core as any).send = (m: any) => { if (m.t === 'live') sent = m.live; }; core.handle({ t: 'liveDump' } as any); (core as any).send = send; assert.equal(sent.trader.length, 2);
+  e.mem.stay = 3; step(core, 5); assert.ok(!all(core, 'wandering_trader').length && !all(core, 'trader_llama').length, 'ушли');
+});

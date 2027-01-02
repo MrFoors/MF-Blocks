@@ -1,20 +1,21 @@
-// Особые появления (PhantomSpawner, PatrolSpawner, CatSpawner, VillageSiege; порядок — как в MinecraftServer.createLevels): фантомы к тем, кто три ночи не спал, патрули разбойников, кошки в деревне и хижине ведьмы, осада деревни зомби.
-// Только одиночный мир. Кто где может стоять — natural.ts; странствующий торговец — npc/wanderingTrader.ts. Без браузера
+// Особые появления (PhantomSpawner, PatrolSpawner, CatSpawner, VillageSiege, WanderingTraderSpawner; порядок — как в MinecraftServer.createLevels): фантомы к тем, кто три ночи не спал, патрули разбойников, кошки в деревне и хижине ведьмы, осада деревни зомби, странствующий торговец.
+// Только одиночный мир. Кто где может стоять — natural.ts; сам торговец — npc/wanderingTrader.ts. Без браузера
 import { f32 } from './base.ts';
 import { at as hour } from '../world/day.ts';
 import { mcos, msin } from '../mth.ts';
 import { empty, leafless, may, placed, type Wild } from './natural.ts';
 
-/** отсчёты; как в игре, не сохраняются — кроме rest: сколько тиков игрок не спал */
-export type Odd = { ghost: number, gang: number, cat: number, rest: number, siege: Siege };
+/** отсчёты; как в игре, не сохраняются — кроме rest: сколько тиков игрок не спал, и торговца: сколько до прихода и шанс из ста (WanderingTraderData) */
+export type Odd = { ghost: number, gang: number, cat: number, rest: number, siege: Siege, trader: { tick: number, wait: number, odds: number } };
 type Siege = { /** сегодня будет */ on: boolean, /** место уже искали */ set: boolean, left: number, wait: number, at: number[] };
 export const calmNight = (): Siege => ({ on: false, set: false, left: 0, wait: 0, at: [0, 0, 0] });
-export const odd = (rest = 0): Odd => ({ ghost: 0, gang: 0, cat: 0, rest, siege: calmNight() });
+export const odd = (rest = 0, [wait, odds] = [24000, 25]): Odd => ({ ghost: 0, gang: 0, cat: 0, rest, siege: calmNight(), trader: { tick: 1200, wait, odds } });
 export type Strange = Wild & {
   /** правила игры: нет — всё как по умолчанию */ rule?: (id: string) => boolean,
   /** клетка игрока */ hero: () => number[] | null, /** сложность 0…3 и местная (getEffectiveDifficulty) */ diff: () => number, hard: () => number, /** часы мира; насколько темно небо (getSkyDarken) */ clock: () => number, dim: () => number,
   /** участков до деревни; занятых кроватей в 48 блоках; кошек в коробке вокруг клетки */ village: (c: number[]) => number, beds: (c: number[]) => number, cats: (c: number[], side: number) => number, /** в хижине ведьмы */ hut: (c: number[]) => boolean,
-  /** поставить: chief — главарь патруля, keep — не пропадёт */ born: (type: 'phantom' | 'pillager' | 'cat' | 'zombie', at: number[], yaw: number, o?: { chief?: boolean, keep?: boolean }) => void };
+  /** поставить: chief — главарь патруля, keep — не пропадёт */ born: (type: 'phantom' | 'pillager' | 'cat' | 'zombie' | 'wandering_trader', at: number[], yaw: number, o?: { chief?: boolean, keep?: boolean, /** куда идёт торговец */ to?: number[] }) => void,
+  /** колокол деревни не дальше 48 */ bell: (c: number[]) => number[] | null, /** пусто ли в коробке блоков */ free: (a: number[]) => boolean };
 /** hasChunksAt: на 10 блоков вокруг всё загружено */
 const loaded = (w: Strange, x: number, z: number) => { for (let cx = x - 10 >> 4; cx <= x + 10 >> 4; cx++) for (let cz = z - 10 >> 4; cz <= z + 10 >> 4; cz++) if (!w.live(cx, cz)) return false; return true; };
 const day = (w: Strange) => w.dim() < 4;
@@ -50,5 +51,12 @@ export function siege(w: Strange, s: Odd) {
   }
   if (q.wait > 0) q.wait--; else { q.wait = 2; if (q.left > 0) { const at = spot(); if (at) w.born('zombie', at, f32(r.float() * 360)); q.left--; } else q.on = false; }
 }
+/** раз в день — жребий: 25, 50, 75 из ста, и ещё один из десяти; приходит в 48 блоках от колокола, нет его — от игрока, с двумя ламами */
+export function peddler(w: Strange, s: Odd) {
+  const r = w.dice, q = s.trader; if (--q.tick > 0) return; q.tick = 1200; if ((q.wait -= 1200) > 0) return; q.wait = 24000; const odds = q.odds; q.odds = Math.min(75, odds + 25); if (r.int(100) > odds) return;
+  const p = w.hero(); if (!p) { q.odds = 25; return; } if (r.int(10)) return; const to = w.bell(p) ?? p;
+  for (let i = 0; i < 10; i++) { const x = to[0] + r.int(96) - 48, z = to[2] + r.int(96) - 48, y = leafless(w, x, z) + 1; if (!w.live(x >> 4, z >> 4) || !placed('wandering_trader', w.get, x, y, z)) continue;
+    if (w.free([x, y, z, x + 2, y + 3, z + 2])) { w.born('wandering_trader', [x + .5, y, z + .5], f32(r.float() * 360), { to }); q.odds = 25; } return; }
+}
 /** один тик (tickCustomSpawners); asleep — лежит или мёртв: бессонница заново */
-export function strange(w: Strange, s: Odd, asleep: boolean) { s.rest = asleep ? 0 : s.rest + 1; if (w.diff()) { if (w.rule?.('spawn_phantoms') !== false) phantoms(w, s); if (w.rule?.('spawn_patrols') !== false) patrol(w, s); } cats(w, s); siege(w, s); }
+export function strange(w: Strange, s: Odd, asleep: boolean) { s.rest = asleep ? 0 : s.rest + 1; if (w.diff()) { if (w.rule?.('spawn_phantoms') !== false) phantoms(w, s); if (w.rule?.('spawn_patrols') !== false) patrol(w, s); } cats(w, s); siege(w, s); if (w.rule?.('spawn_wandering_traders') !== false) peddler(w, s); }

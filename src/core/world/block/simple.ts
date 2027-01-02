@@ -1,12 +1,16 @@
 // Блоки в одну-две строки
 import { str } from '../blocks.ts';
 import { FLAG, info } from '../game.ts';
-import { AXIS, type Block, type Info } from './block.ts';
+import { AXIS, type At, type Block, type Info } from './block.ts';
+import { NOTES } from '../gen/notes.ts';
 import { container } from './container.ts';
 
 export const redstoneBlock: Block = { side: true, signal: () => 15 };
+const TONE = new Map(Object.entries(NOTES).flatMap(([i, l]) => l.split(' ').map(n => [n, i] as [string, string]))), HEADS = /^(zombie|skeleton|creeper|dragon|wither_skeleton|piglin|custom_head)$/;
+/** NoteBlock.setInstrument: голова сверху главнее, иначе — блок снизу */
+const tune: At = (r, x, y, z, i, k) => { const at = (y: number) => TONE.get(r.of(r.get(x, y, z))?.n ?? '') ?? 'harp', up = at(y + 1), low = at(y - 1), t = HEADS.test(up) ? up : HEADS.test(low) ? 'harp' : low; if (t !== i.p.instrument) r.setQuiet(k, str('note_block', { ...i.p, instrument: t })); };
 /** NoteBlock.neighborChanged: сигнал пришёл или ушёл — powered, соседи узнают; наблюдатель видит */
-export const noteBlock: Block = { numb: true, changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) { if (sg) r.onNote?.(x, y, z); r.setState(x, y, z, i, { powered: String(sg) }); } } };
+export const noteBlock: Block = { numb: true, arrive: tune, shaped: (r, x, y, z, i, k, d) => { if (AXIS[d] === 'y') tune(r, x, y, z, i, k); }, changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) { if (sg) r.onNote?.(x, y, z); r.setState(x, y, z, i, { powered: String(sg) }); } } };
 /** TntBlock.neighborChanged, onPlace: сигнал — поджечь (сущность), блок — в воздух */
 export const tnt: Block = { changed: (r, x, y, z) => { if (r.hasNeighborSignal(x, y, z)) r.onPrime?.(x, y, z); } };
 /** LiquidBlock.neighborChanged — сразу, по порядку оповещений (../fluid.ts) */
