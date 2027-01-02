@@ -46,18 +46,18 @@ class WorldgenPlaces {
 	private static long sum(StructureStart s) { CRC32 c = new CRC32(); for (StructurePiece p : s.getPieces()) c.update((box(p.getBoundingBox()) + ";").getBytes(StandardCharsets.UTF_8)); return c.getValue(); }
 	private static ProtoChunk empty(ServerLevel level, ChunkPos p) { return new ProtoChunk(p, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null); }
 
-	static JsonObject run(ServerLevel level, JsonObject sc) throws Exception {
-		var gen = level.getChunkSource().getGenerator(); var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE); var sets = access.lookupOrThrow(Registries.STRUCTURE_SET); var templates = level.getServer().getStructureTemplateManager();
-		var settings = ((net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) gen).generatorSettings().value(); JsonObject out = new JsonObject(), seeds = new JsonObject(); int r = sc.get("radius").getAsInt(); Map<String, StructureStart> near = new HashMap<>();
-		for (JsonElement e : sc.getAsJsonArray("seeds")) { long seed = Long.parseLong(e.getAsString()); RandomState rs = RandomState.create(access.lookupOrThrow(Registries.NOISE), seed, settings); var state = gen.createState(sets, rs, seed); state.ensureStructuresGenerated(); JsonArray a = new JsonArray();
+	static JsonObject run(ServerLevel level, net.minecraft.world.level.chunk.ChunkGenerator gen, JsonObject sc) throws Exception {
+	 var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE); var sets = access.lookupOrThrow(Registries.STRUCTURE_SET); var templates = level.getServer().getStructureTemplateManager();
+		JsonObject out = new JsonObject(), seeds = new JsonObject(); int r = sc.get("radius").getAsInt(); Map<String, StructureStart> near = new HashMap<>();
+		for (JsonElement e : sc.getAsJsonArray("seeds")) { long seed = Long.parseLong(e.getAsString()); RandomState rs = WorldgenDump.randoms(level, gen, seed); var state = gen.createState(sets, rs, seed); state.ensureStructuresGenerated(); JsonArray a = new JsonArray();
 			for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) { boolean any = false; for (var s : state.possibleStructureSets()) if (s.value().placement().isStructureChunk(state, x, z)) { any = true; break; } if (!any) continue;
 				ProtoChunk c = empty(level, new ChunkPos(x, z)); gen.createStructures(access, state, level.structureManager(), c, templates, level.dimension()); TreeMap<String, StructureStart> got = new TreeMap<>(); c.getAllStarts().forEach((s, st) -> { if (st.isValid()) got.put(reg.getKey(s).getPath(), st); });
 				for (var g : got.entrySet()) { StructureStart s = g.getValue(); JsonArray v = new JsonArray(); v.add(g.getKey()); v.add(x); v.add(z); v.add(box(s.getBoundingBox())); v.add(s.getPieces().size()); v.add(sum(s)); a.add(v);
 					if (seed == level.getSeed()) near.merge(g.getKey(), s, (p, q) -> far(p) <= far(q) ? p : q); } }
 			seeds.add(e.getAsString(), a); System.out.println("ПОСТРОЙКИ " + seed + ": " + a.size()); }
-		out.add("seeds", seeds); JsonArray builds = new JsonArray(); WorldgenReal land = new WorldgenReal(level, true);
+		out.add("seeds", seeds); JsonArray builds = new JsonArray(); WorldgenReal land = sc.getAsJsonArray("build").isEmpty() && !sc.has("far") ? null : new WorldgenReal(level, true, gen);
 		for (JsonElement e : sc.getAsJsonArray("build")) { StructureStart s = near.get(e.getAsString()); if (s == null) { System.out.println("ПОСТРОЙКИ: рядом нет " + e.getAsString()); continue; } builds.add(build(level, land, e.getAsString(), s, false)); System.out.println("ПОСТРОЙКИ: поставлено " + e.getAsString()); }
-		if (sc.has("far")) { RandomState rs = level.getChunkSource().randomState(); var state = gen.createState(sets, rs, level.getSeed()); state.ensureStructuresGenerated();
+		if (sc.has("far")) { RandomState rs = WorldgenDump.randoms(level, gen); var state = gen.createState(sets, rs, level.getSeed()); state.ensureStructuresGenerated();
 			for (JsonElement e : sc.getAsJsonArray("far")) { JsonArray q = e.getAsJsonArray(); String name = q.get(0).getAsString(); ProtoChunk c = empty(level, new ChunkPos(q.get(1).getAsInt(), q.get(2).getAsInt())); gen.createStructures(access, state, level.structureManager(), c, templates, level.dimension());
 				StructureStart s = null; for (var g : c.getAllStarts().entrySet()) if (g.getValue().isValid() && reg.getKey(g.getKey()).getPath().equals(name)) s = g.getValue(); if (s == null) { System.out.println("ПОСТРОЙКИ: здесь нет " + q); continue; } builds.add(build(level, land, name, s, sc.has("brief"))); System.out.println("ПОСТРОЙКИ: поставлено " + q); } }
 		out.addProperty("seed", String.valueOf(level.getSeed())); out.add("builds", builds); return out;

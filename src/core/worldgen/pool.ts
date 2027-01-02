@@ -3,7 +3,9 @@
 import { Chunk, Palette } from './chunk.ts';
 import type { Beard } from './beard.ts';
 import type { Files } from './density.ts';
-import { Lands, type LandSource } from './endless.ts';
+import type { LandSource } from './endless.ts';
+import { landFor } from './flat.ts';
+import type { WorldOpts } from '../world/opts.ts';
 import { DIMS, type Dim } from './dims.ts';
 import { Zoom } from './zoom.ts';
 import { DECOR, drain, spend } from '../tally.ts';
@@ -13,8 +15,8 @@ export type Ask = { id: number, x?: number, z?: number, beard?: Beard }; export 
 export const threads = (cores = 2) => Math.max(1, Math.min(4, cores >> 1));
 
 /** сторона потока: просьба → ответ и что передать без копии */
-export function serve(seed: bigint, get: Files, gen: number, dim?: Dim): (m: Ask) => Promise<[Reply, ArrayBuffer[]]> {
-  const ready = Lands.load(seed, get, gen, undefined, dim); ready.catch(() => { }); let sent = 0;
+export function serve(seed: bigint, get: Files, gen: number, dim?: Dim, opts?: WorldOpts): (m: Ask) => Promise<[Reply, ArrayBuffer[]]> {
+  const ready = landFor(seed, get, gen, dim, opts); ready.catch(() => { }); let sent = 0;
   return async m => { try { const l = await ready; if (m.x === undefined) return [{ id: m.id, spawn: l.spawn() }, []];
     const c = l.chunk(m.x, m.z!, m.beard), pal = l.pal.list.slice(sent); sent += pal.length; return [{ id: m.id, ids: c.ids, zones: c.zones?.ids, names: c.zones?.names, marks: c.marks, pal, cost: drain() }, [c.ids.buffer as ArrayBuffer]]; }
   catch (e) { return [{ id: m.id, error: String((e as Error)?.message ?? e) }, []]; } };

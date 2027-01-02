@@ -17,7 +17,7 @@ const g = read(new URL('real-biomes.json', D)), cl = read(new URL('_climate.json
 type Six = [number, number, number, number, number, number];
 
 test('климат и биом в 2000 точках, точка появления — как в игре', async t => {
-  const k = new Climate(T); let w: Terrain; try { w = await Terrain.load(BigInt(g.seed), files, Climate.parts as any); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const k = new Climate(T); let w: Terrain; try { w = await Terrain.load(BigInt(g.seed), files, new Climate(T).parts); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   for (const [x, y, z, want, b] of cl.spots) { assert.deepEqual(k.numbers(w.density, x, y, z), want, `${x},${y},${z}`); w.density.reset(); assert.equal(T.biomes[k.find(...want as Six)], T.biomes[b], `${x},${y},${z}`); }
   for (const [s, x, z] of cl.spawn) { const q = await Terrain.load(BigInt(s), files); assert.deepEqual(Climate.spawn(q.density, q.settings.spawn_target), [x, z], `число мира ${s}`); }
 });
