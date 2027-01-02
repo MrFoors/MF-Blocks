@@ -78,7 +78,7 @@ export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sp
 export const wPress = new Set<string>(); let jumpQ = 0, jumpGap = false;
 export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 export function boxesAt(x: number, y: number, z: number) {
-  const st = world.at(x, y, z); if (!st) return world.endless && !walker?.over && !world.chunks.has(ck(x >> 6, z >> 6)) ? [[x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; // кусок ещё не создан — стена: в пустоту не упасть (кто летит — тому не стена: Walker.awaits)
+  const st = world.at(x, y, z); if (!st) return world.endless && !walker?.over && y >= world.min && !world.chunks.has(ck(x >> 6, z >> 6)) ? [[x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; // кусок ещё не создан — стена: в пустоту не упасть (кто летит — тому не стена: Walker.awaits)
   const bs = collisionOf(st) ?? (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // забор, калитка, ограда — столкновение 1.5 (как в игре); модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
@@ -113,7 +113,7 @@ export function enterWalk(/** место появления; нет — куда
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false; sendPause(false);
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
   const w = Object.assign(new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), { gap: (x: number, z: number) => world.endless && !world.chunks.has(ck(Math.floor(x) >> 6, Math.floor(z) >> 6)), roof: (x: number, z: number) => world.top(Math.floor(x), Math.floor(z)) + .5 }), tx = home ? home[0] : Math.round(controls.target.x), tz = home ? home[2] : Math.round(controls.target.z);
-  w.coolness = () => scorch(suit()); w.min = world.min; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
+  w.coolness = () => scorch(suit()); w.min = world.min; w.floor = !SOLO; w.mortal = newLife; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
   for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   if (home) top = home[1]; w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
@@ -336,7 +336,7 @@ function gmMouse(e: MouseEvent) {
 export const guiS = () => parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2;
 // экран смерти (DeathScreen): красный фон, «Вы умерли!», причина (строки игры), «Возродиться» — через секунду
 const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.hidden = true; $('walkUI').append(deathEl);
-const MSG: Record<Src, string> = { kill: 'death.attack.genericKill', thorns: 'death.attack.thorns', lightningBolt: 'death.attack.lightningBolt', flyIntoWall: 'death.attack.flyIntoWall', magic: 'death.attack.magic', mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', freeze: 'death.attack.freeze', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve', fallingAnvil: 'death.attack.anvil', fallingStalactite: 'death.attack.fallingStalactite' };
+const MSG: Record<Src, string> = { outOfWorld: 'death.attack.outOfWorld', kill: 'death.attack.genericKill', thorns: 'death.attack.thorns', lightningBolt: 'death.attack.lightningBolt', flyIntoWall: 'death.attack.flyIntoWall', magic: 'death.attack.magic', mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', freeze: 'death.attack.freeze', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve', fallingAnvil: 'death.attack.anvil', fallingStalactite: 'death.attack.fallingStalactite' };
 const KILLER: Partial<Record<Src, string>> = { arrow: 'entity.minecraft.arrow', trident: 'entity.minecraft.trident' }; // кто убил, если не известен стрелок, — сам снаряд
 const N = (k: string, d: string) => (mc.NAMES as any)[k] || d;
 // палец: кнопка под ним светится, как под мышью (можно вести с одной на другую), отпустил — нажата; быстрый тап — вспышка видна 0,12 с
@@ -367,7 +367,7 @@ export const respawn = async () => { const h = homeAt(); if (SOLO && h.dim !== D
 export const reborn = () => spawnAt(spawn, spawn[3]);
 function spawnAt(p: number[], yaw: number) {
   const w = walker; if (!w) return; if (!w.life?.dead) { w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; return; }
-  w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; { const old = w.life; w.life = newLife(); if (rule('keep_inventory')) { w.life.lvl = old.lvl; w.life.xp = old.xp; w.life.score = old.score; } } w.fire = -20; w.fallDist = 0; w.flying = false;
+  w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; { const old = w.life; w.life = gfx.mode === 'creative' ? null : newLife(); if (w.life && rule('keep_inventory')) { w.life.lvl = old.lvl; w.life.xp = old.xp; w.life.score = old.score; } } w.fire = -20; w.fallDist = 0; w.flying = false;
   deathEl.hidden = true; lastHp = shownHp = 20; lifeKey = '';
   if (DESK.matches) lockMouse();
 }
@@ -603,7 +603,7 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
   if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = SOLO ? [] : [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
   for (let x = lo.x; x <= hi.x; x++) for (let y = lo.y; y <= hi.y; y++) for (let z = lo.z; z <= hi.z; z++) for (const b of visualAt(x, y, z)) bs.push(new THREE.Box3(new THREE.Vector3(b[0] + x, b[1] + y, b[2] + z), new THREE.Vector3(b[3] + x, b[4] + y, b[5] + z)));
   let d = d0; const hit = new THREE.Vector3(), line = new THREE.Ray(jit, back);
   for (let i = 0; i < 8; i++) {

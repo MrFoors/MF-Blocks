@@ -9,7 +9,7 @@
 // огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
 // незерит и другие из данных игры (fireProof) не горят.
 import { slide } from '../world/honey.ts';
-import { MOVING, box, boxesNear, dims, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { ABYSS, MOVING, box, boxesNear, dims, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { bubble } from './tnt.ts';
 import { inBundle } from '../world/bundle.ts';
@@ -81,7 +81,7 @@ export class ItemEntities {
     this.fluids(e);
     if (e.fire > 0) { if (this.fireProof(e)) e.fire = Math.min(0, e.fire); else { if (e.fire % 20 === 0 && !this.inLava(e)) this.hurt(e, 1, true); e.fire--; } }
     if (e.removed) return;
-    if (e.y < this.env.minY - 64) { this.remove(e); return; } // ниже мира (onBelowWorld) — у редактора пол, сюда не упадёт
+    if (e.y < this.env.minY - ABYSS) { this.remove(e); return; } // ниже мира (onBelowWorld) — у редактора пол, сюда не упадёт
     e.first = false;
     if (e.pickupDelay > 0 && e.pickupDelay !== 32767) e.pickupDelay--;
     e.xo = e.x; e.yo = e.y; e.zo = e.z; const ox = e.vx, oy = e.vy, oz = e.vz;

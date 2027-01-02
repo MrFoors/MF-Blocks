@@ -26,7 +26,7 @@ export function unseen(get: Get, minY: number, a: number[], b: number[]): boolea
 }
 /** шаг сущности (move в base.ts): сдвиг m с учётом блоков, ступеньки и опоры. null — считать прежним кодом: едет поршень, рядом рыхлый снег, мир не в общей памяти */
 export function fastStride(get: Get, minY: number, e: Ent, m: number[], push: boolean): { went: Float64Array, held: boolean } | null {
-  const k = modOf(get.w as World | undefined); if (!k) return null; const [hw, ht] = dims(e), r = k.stride(e.x, e.y, e.z, hw, ht, m[0], m[1], m[2], e.step ?? 0, (e.step && !push ? 1 : 0) | (e.onGround ? 2 : 0) | (e.ledge ? 4 : 0), minY); if (r < 0 || off) return null; ANSWER.went = k.went; ANSWER.held = r === 1; return ANSWER;
+  if (!MOVING.floor && e.y + Math.min(0, m[1]) < minY + 3) return null; /* у бездны пола нет — модуль его ждёт */ const k = modOf(get.w as World | undefined); if (!k) return null; const [hw, ht] = dims(e), r = k.stride(e.x, e.y, e.z, hw, ht, m[0], m[1], m[2], e.step ?? 0, (e.step && !push ? 1 : 0) | (e.onGround ? 2 : 0) | (e.ledge ? 4 : 0), minY); if (r < 0 || off) return null; ANSWER.went = k.went; ANSWER.held = r === 1; return ANSWER;
 }
 const ANSWER = { went: null as unknown as Float64Array, held: false };
 /** прежний код вместо модуля — для сверки */ export const usePath = (on: boolean) => { off = !on; };

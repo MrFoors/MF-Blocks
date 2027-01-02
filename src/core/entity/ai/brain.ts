@@ -6,7 +6,7 @@ import type { Mind } from './mind.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { GameRandom } from '../../random.ts';
-import { box, dims, f32, nm, type Ent } from '../base.ts';
+import { MOVING, box, dims, f32, nm, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { DEG, atan2, clamp, limit, towards, wrap, yawTo } from './angles.ts';
 import { findPath, floorLevel, malusOf, pathType, PT, type Path, type Memo, type Walker } from './path.ts';
@@ -162,12 +162,12 @@ export class Brain {
   }
   land(h: number, v: number) { return this.pick(h, v, true); }
   anywhere(h: number, v: number) { return this.pick(h, v, false); }
-  solid(x: number, y: number, z: number) { if (y < this.env.minY) return true; const s = this.env.get(x, y, z); return !!s && !!((info(s)?.flags ?? 0) & FLAG.solid); }
+  solid(x: number, y: number, z: number) { if (y < this.env.minY) return MOVING.floor; const s = this.env.get(x, y, z); return !!s && !!((info(s)?.flags ?? 0) & FLAG.solid); }
   /** isStableDestination: под клеткой — сплошной блок (isSolidRender: непрозрачный и целый) */
   solidUnder(x: number, y: number, z: number) {
     const own = this.m.lands?.(this, x, y, z); if (own !== undefined) return own;
     if (this.m.nav) { const s = y < this.env.minY ? null : this.env.get(x, y, z), i = s ? info(s) : null; return this.m.nav === 'swim' ? !(i && i.flags & FLAG.occlude && i.flags & FLAG.collisionFull) : y < this.env.minY || !!i && i.collision.some(b => b[0] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[5] >= .5 && b[4] >= .5); } // рыбам — не глухой блок, птицам — на который можно сесть
-    if (y - 1 < this.env.minY) return true; const s = this.env.get(x, y - 1, z), i = s ? info(s) : null; if (!i || !(i.flags & FLAG.occlude)) return false; const o = i.occlusion; return o.length === 1 && o[0].every((v, j) => v === (j < 3 ? -.5 : .5)); }
+    if (y - 1 < this.env.minY) return MOVING.floor; const s = this.env.get(x, y - 1, z), i = s ? info(s) : null; if (!i || !(i.flags & FLAG.occlude)) return false; const o = i.occlusion; return o.length === 1 && o[0].every((v, j) => v === (j < 3 ? -.5 : .5)); }
   /** getWalkTargetValue: животные — дёрн 10, иначе по свету; монстры — чем темнее, тем лучше */
   shine(x: number, y: number, z: number) { const v = f32(this.env.light(x, y, z) / 15); return f32(v / f32(4 - f32(3 * v))); }
   /** светло ли у глаз (getLightLevelDependentMagicValue): 0…1 */
@@ -234,7 +234,7 @@ export class Brain {
     this.navT++; if (this.later) this.recompute(); if (this.done()) return; const p = this.path!;
     if (this.canUpdate()) this.follow();
     else { const m = this.pos(), t = this.at(p.next); if (m[1] > t[1] && Math.floor(m[0]) === Math.floor(t[0]) && Math.floor(m[2]) === Math.floor(t[2])) p.next++; }
-    if (this.done()) return; const t = this.at(this.path!.next); if (this.m.nav) return this.aimAt(t, this.sm); const c = t.map(Math.floor), under = c[1] - 1 < this.env.minY ? true : this.env.get(c[0], c[1] - 1, c[2]);
+    if (this.done()) return; const t = this.at(this.path!.next); if (this.m.nav) return this.aimAt(t, this.sm); const c = t.map(Math.floor), under = c[1] - 1 < this.env.minY ? MOVING.floor : this.env.get(c[0], c[1] - 1, c[2]);
     this.aimAt([t[0], under ? floorLevel(this.env.get, this.env.minY, c[0], c[1], c[2]) : t[1], t[2]], this.sm);
   }
   /** followThePath: дошёл до точки или можно срезать — к следующей; застрял — бросить */
