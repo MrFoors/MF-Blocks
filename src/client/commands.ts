@@ -22,7 +22,7 @@ import { SOLO, soloPatch, store } from './state.ts';
 import { t } from './text.ts';
 import { me } from './item/item.ts';
 import { st } from './state.ts';
-import { setMode } from './walk.ts';
+import { modeNow, setMode, type Mode } from './walk.ts';
 
 type Say = (text: string | [string, string?][], bad?: boolean) => void; type Word = (k: string, d: string, ...v: unknown[]) => string;
 const LEVELS = ['peaceful', 'easy', 'normal', 'hard'], CLOCK = 'minecraft:overworld', MARK = { day: 'morning', noon: 'noon', night: 'night', midnight: 'midnight' } as const;
@@ -62,8 +62,8 @@ export function command(run: string, args: Record<string, any>, path: string[], 
       const yaw = ((turn[0] + 180) % 360 + 360) % 360 - 180; if (run === 'spawnpoint') setHome(at, yaw); else { store.set('mfb-spawn', JSON.stringify([at[0], at[2], at[1] - .5])); me.setSpawn([at[0], at[1] - .5, at[2], yaw]); }
       const key = `commands.${run === 'spawnpoint' ? 'spawnpoint.success.single' : 'setworldspawn.success'}`, old = N(key, '', '%s', '%s', '%s', '%s', '%s').split('[')[1]?.includes(',') === false; // в русском переводе игры место только под поворот — без наклона
       const words = [...at, yaw.toFixed(1), ...old ? [] : [Math.max(-90, Math.min(90, turn[1])).toFixed(1)], CLOCK]; return tell(run === 'spawnpoint' ? N('commands.spawnpoint.success.single', 'Set spawn point to %s, %s, %s [%s, %s] in %s for %s', ...words, ME()) : N('commands.setworldspawn.success', 'Set the world spawn point to %s, %s, %s [%s, %s] in %s', ...words)); }
-    case 'gamemode': { const m = args.gamemode as string; if (/^(adventure|spectator)$/.test(m)) return later();
-      if (m !== (me.w!.life ? 'survival' : 'creative')) { setMode(m as 'survival' | 'creative', false); tell(N('commands.gamemode.success.self', 'Set own game mode to %s', N('gameMode.' + m, m))); } return; }
+    case 'gamemode': { const m = args.gamemode as string; if (m === 'adventure') return later();
+      if (m !== modeNow()) { setMode(m as Mode, false); tell(N('commands.gamemode.success.self', 'Set own game mode to %s', N('gameMode.' + m, m))); } return; }
     case 'difficulty': { const name = (d: number) => N('options.difficulty.' + LEVELS[d], LEVELS[d]), d = LEVELS.indexOf(path[1]); if (d < 0) return tell(N('commands.difficulty.query', 'The difficulty is %s', name(gfx.diff)));
       if (d === gfx.diff) throw new Err('commands.difficulty.failure', 'The difficulty did not change; it is already set to %s', name(d)); gfx.diff = d; saveGfx(); if (me.w?.life) me.w.life.diff = d as 0 | 1 | 2 | 3; return tell(N('commands.difficulty.success', 'The difficulty has been set to %s', name(d))); }
     case 'timeQuery': return tell(N('commands.time.query.absolute', '%s is at %s tick(s)', CLOCK, now));

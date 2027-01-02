@@ -41,6 +41,7 @@ type Kind = 'terrain' | /** испытание: рассадник увидел 
 type P = { /** цвет за жизнь меняется: с какого на какой */ turn?: [number[], number[]], /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, tex: THREE.Texture, cut?: number[], c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
 /** render/conduit.ts */ export const conduitHook = { set: (_: number[]) => { } };
+/** сколько частиц сейчас (F3) */ export const flecks = () => list.length;
 const list: P[] = [], MAX = 3000; // ponytail: в игре до 16384 частиц
 const group = new THREE.Group(); group.name = 'particles'; scene.add(group);
 const r = Math.random;

@@ -119,7 +119,8 @@ export const sendArrive = (at: [number, number, number], axis: 'x' | 'z', gate?:
 /** врата Края */ export const sendRift = (at: number[], found?: Rift | null) => send({ t: 'rift', at, found });
 /** в другой мир: попугаи с плеч — за игроком; ушедших записали; ответ на askGate */ export const sendDepart = (to: Dim, at: [number, number, number]) => send({ t: 'depart', to, at });
 export const sendSentOff = (n: number[]) => send({ t: 'sentOff', n }); export const sendGate = (cell?: [number, number, number]) => send({ t: 'gate', cell });
-export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
+/** guard: null — наблюдатель */
+export const sendPlayer = (box: number[] | null, guard?: Guard | null) => send(guard === null ? { t: 'player', box, ghost: true } : { t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
@@ -209,6 +210,7 @@ let liveWait: ((d: Live) => void)[] = [];
 export const simHooks = { change: () => { }, /** игрок что-то сделал: сохранить скоро, а не когда-нибудь */ own: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
 const perfWait: ((p: Perf) => void)[] = [];
+/** графики F3: тики ядра по одному */ export const sendTicks = (on: boolean) => send({ t: 'ticks', on }); export const tickHook: { f: null | ((e: { ms: number[], land: number[], by: Record<string, number> }) => void) } = { f: null };
 /** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = (on = false) => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf', on }); });
 /** то же готовым текстом: одиночный мир пишется раз в 3 с, а там и планы всех кусков, где игрок бывал, — распаковать и снова собрать в текст на странице стоило рывка */
 let textWait: ((s: string) => void)[] = []; export const liveText = () => new Promise<string>(r => { textWait.push(r); send({ t: 'liveDump', text: true }); });
@@ -275,6 +277,7 @@ function onEvent(e: Event) {
     case 'time': coreHooks.time?.(e.day); break;
     case 'sky': coreHooks.sky?.(e.sky, !!e.now); break;
     case 'light': coreHooks.light?.(e); break;
+    case 'ticks': tickHook.f?.(e); break;
     case 'perf': perfWait.splice(0).forEach(f => f(e)); break;
     case 'liveText': textWait.splice(0).forEach(f => f(e.text)); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
@@ -354,6 +357,8 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
 // длинная сторона — вдоль рельса, на склоне наклонена (поворот считает ядро: Minecarts.pose)
 const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=north,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
+/** падающие блоки, TNT и вагонетки: низ и размер — для хитбоксов (F3+B) */
+export function* simBoxes(): Generator<[THREE.Vector3, number, number, number]> { for (const f of flying.values()) if (!f.done) yield [f.obj.position, -.5, .98, .98]; for (const l of lit.values()) yield [l.obj.position, -.5, .98, .98]; for (const c of cars.values()) yield [c.obj.position, -.375, .98, .7]; }
 type Car = { /** номер моба, который сидит */ full?: number, obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string, /** удар: когда, накопленный урон, в какую сторону качнулась */ hurt?: { t: number, dmg: number, dir: number } };
 const cars = new Map<number, Car>(); let carT = 0;
 function carts(set: [number, number, number, number, number, number, string, number][], gone: number[]) {

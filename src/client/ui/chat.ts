@@ -82,6 +82,7 @@ export function openChat(text = '') {
   const w = me.w; if (!w || w.life?.dead || !chatEl.hidden) return; line.value = text; line.setAttribute('aria-label', t('chat')); pos = past.length; buf = ''; worn();
   chatEl.hidden = false; fit(); all.scrollTop = 0; all.classList.remove('new'); line.focus(); put(text); read(false); document.exitPointerLock?.();
 }
+/** F3+D */ export const clearChat = () => { all.replaceChildren(); log.replaceChildren(); };
 export function closeChat() { line.blur(); chatEl.hidden = true; open = false; }
 const enter = () => { const text = line.value.trim().replace(/\s+/g, ' '); closeChat(); if (!text || !me.w) return; remember(text); if (text[0] === '/') run(text); else tell(`<${t('chatMe')}> ${text}`, false, true); };
 for (const e of [box, chatEl.querySelector<HTMLElement>('.past')!]) e.onpointerdown = e => e.preventDefault(); // клавиатура телефона не прячется
