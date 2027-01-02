@@ -394,7 +394,7 @@ function fireOverlay(on: boolean) {
 // ПК: ЛКМ — сломать, ПКМ — нажать/поставить (зажал — ставит дальше, 5 раз в секунду), Shift+ПКМ — поставить даже на сундук/дверь,
 // колёсико — блок с полки, СКМ — взять блок, E — инвентарь
 /** открыто окно: творческое, контейнер, свой инвентарь */
-const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden || !chatEl.hidden || !pauseEl.hidden;
+const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden || !chatEl.hidden || !pauseEl.hidden || trip.roll;
 /** LivingEntity.createItemStackToDrop: из рук вперёд по взгляду; random — в стороны (умер) */
 /** попугай: можно ли сесть на плечо; пора ли слететь (LivingEntity.handleShoulderEntities) */
 const shoulders = (w: NonNullable<typeof walker>) => ({ perch: w.onGround && !w.inWater && !w.flying && riding === null, shed: w.fallDist > .5 || w.inWater || w.flying || !!w.life && (w.life.dead || w.life.cooldown > 10) });
@@ -620,7 +620,7 @@ export function hold(on: boolean) {
   hushed(on); sendPause(on);
 }
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
-  if (!walker) return;
+  if (!walker || trip.roll) return; // титры — credits.ts
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
   if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
   if (!pauseEl.hidden) return pauseKey(e);
