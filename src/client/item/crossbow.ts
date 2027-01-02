@@ -2,6 +2,7 @@
 import { sendThrow } from '../../editor/edit.ts';
 import { toast } from '../../editor/tools.ts';
 import { charmsOf, loadTime } from '../../core/player/charms.ts';
+import { feat } from '../feats.ts';
 import { pinv, wear } from '../inv.ts';
 import { st } from '../state.ts';
 import { sound } from '../sound.ts';
@@ -11,7 +12,7 @@ const charms = () => charmsOf(pinv.items[st.slot]); let CHARGE = 1250; // мс
 let loaded: ReturnType<typeof arrow> = null, timer: any = 0, from = 0, said = 0;
 const stop = () => { clearTimeout(timer); timer = 0; };
 function fire() {
-  const w = me.w, item = loaded; if (!item || !w) return false; loaded = null; const c = charms(); sound('item.crossbow.shoot'); if (c.multishot) for (const k of [.63, .43]) sound('item.crossbow.shoot', 1, 1 / (Math.random() * .5 + 1.8) + k); sendThrow({ what: 'crossbow', ...aimed(w), move: moved(w), onGround: w.onGround, item, charms: c }); wear(c.multishot ? 3 : 1); return true;
+  const w = me.w, item = loaded; if (!item || !w) return false; loaded = null; const c = charms(); sound('item.crossbow.shoot'); feat('shot_crossbow', { item: pinv.items[st.slot] }); if (c.multishot) for (const k of [.63, .43]) sound('item.crossbow.shoot', 1, 1 / (Math.random() * .5 + 1.8) + k); sendThrow({ what: 'crossbow', ...aimed(w), move: moved(w), onGround: w.onGround, item, charms: c }); wear(c.multishot ? 3 : 1); return true;
 }
 function charge() {
   stop(); if (!arrow(false)) return; CHARGE = loadTime(charms().quick_charge) * 50; from = performance.now(); said = 0;

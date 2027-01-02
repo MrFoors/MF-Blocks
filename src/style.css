@@ -543,3 +543,24 @@ body.f3 #fps { visibility: hidden !important; } body.f3x #cross::before, body.f3
 #f3O button:disabled { border-image-source: var(--b_disabled); color: #a0a0a0; } @media (hover: hover) { #f3O button:hover:enabled { border-image-source: var(--b_highlighted); } }
 /* наблюдатель: ни рук, ни предметов (Hud.extractHotbarAndDecorations) */
 body.ghost #hud > *, body.ghost #hudW > :not(#hud), body.ghost #cross::before, body.ghost #cross::after, body.ghost #lmbB, body.ghost #rmbB, body.ghost #atkB, body.ghost #more { visibility: hidden; pointer-events: none; } body.ghost #hud { pointer-events: none; background: none; }
+/* достижения (ui/feats.ts) */
+#featW { position: fixed; inset: 0; z-index: 28; overflow: hidden; background: var(--bg) 0 0 / calc(32px * var(--s)) calc(32px * var(--s)); image-rendering: pixelated; backdrop-filter: blur(var(--mb, 5px)); -webkit-backdrop-filter: blur(var(--mb, 5px)); user-select: none; -webkit-user-select: none; touch-action: none; }
+#featW[hidden] { display: none; }
+#featW .fs { position: absolute; top: 0; transform: scale(var(--s)); transform-origin: 0 0; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; white-space: nowrap; }
+#featW h1, #featW h2, #featW p { position: absolute; margin: 0; font: inherit; } #featW h1, #featW p { text-align: center; } #featW p { left: 0; width: 100%; }
+#featW h2 { left: 8px; top: 6px; color: #404040; text-shadow: none; }
+#featW .fw { position: absolute; width: 252px; height: 140px; }
+#featW .win { position: absolute; inset: 0; background-size: 256px 256px; pointer-events: none; }
+#featW .fin { position: absolute; left: 9px; top: 18px; width: 234px; height: 113px; overflow: hidden; background-size: 16px 16px; } #featW .fin.none { background: #000; }
+#featW .fin.dim::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.3); pointer-events: none; }
+#featW .pan { position: absolute; left: 0; top: 0; } #featW .pan i { position: absolute; }
+#featW b { position: absolute; width: 26px; height: 26px; background-size: 26px 26px; } #featW b img { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; }
+#featW .tab { position: absolute; top: -28px; width: 28px; height: 32px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none 0 0 / 28px 32px; } #featW .tab img { position: absolute; left: 6px; top: 9px; width: 16px; height: 16px; }
+#featW .tipF { position: absolute; left: 9px; top: 18px; pointer-events: none; } #featW .tipF > * { position: absolute; } #featW .tipF u { box-sizing: border-box; border: 10px solid transparent; border-image: none 10 fill stretch; }
+#featW .mcB { position: absolute; width: 200px; height: 20px; box-sizing: border-box; min-height: 0; margin: 0; padding: 0; border: 3px solid transparent; border-radius: 0; background: none; border-image: var(--b) 3 fill stretch; font: 8px/14px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; }
+@media (hover: hover) { #featW .mcB:hover { border-image-source: var(--b_highlighted); } }
+#toasts { position: fixed; right: 0; top: 0; z-index: 29; transform: scale(var(--s, 2)); transform-origin: 100% 0; pointer-events: none; image-rendering: pixelated; }
+.toast { position: absolute; right: 0; width: 160px; height: 32px; background-size: 160px 32px; transform: translateX(100%); transition: transform .6s cubic-bezier(.33, 0, .67, .33); font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; white-space: nowrap; }
+.toast.on { transform: none; } .toast img { position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; } .toast span { position: absolute; left: 30px; }
+.toast.two .h { transition: opacity .3s 1.8s; } .toast.two.on .h { opacity: 0; } .toast.two .late { opacity: 0; transition: opacity .3s 2.1s; } .toast.two.on .late { opacity: 1; }
+.featT { color: #5f5; } .featC { color: #a0a; }

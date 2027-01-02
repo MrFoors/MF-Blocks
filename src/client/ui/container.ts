@@ -12,6 +12,7 @@ import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { hideTip, tipFor } from './inventory.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
+import { feat } from '../feats.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
@@ -202,7 +203,7 @@ const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr
 /** слоты контейнера и свой инвентарь (ChestMenu, AbstractFurnaceMenu, BrewingStandMenu…: куда уходит по Shift) */
 let menu: Menu | null = null;
 function openMenu() {
-  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it) });
+  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it), ...(kd.brew && i < 3 ? { take: (it: Item) => { if ((it.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents']) feat('brewed_potion'); } } : {}) }); // PotionSlot.onTake: и просто бутылка воды, как в игре
   const into = (it: Item): Route => f ? COOK[f]?.[it.id.replace(/^minecraft:/, '')] ? [[0, 1]] : fuelOf(it) ? [[1, 2]] : [] : kd.brew ? (r => r.length ? r : [])(([[4, 5], [3, 4], [0, 3]] as Route).filter(([a]) => mayPlace(a, it) || a === 0 && [1, 2].some(j => mayPlace(j, it)))) : [[0, size]];
   return boxMenu(pinv, kd.slots.map((_, i) => one(i)), f || kd.brew ? into : null, it => own.drop(it));
 }

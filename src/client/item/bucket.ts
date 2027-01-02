@@ -4,6 +4,7 @@ import { dip } from '../../core/player/dip.ts';
 import { FLAG, info } from '../../core/world/game.ts';
 import { K, P, edit, sendBucket, sendEgg, world } from '../../editor/edit.ts';
 import { ray } from '../input.ts';
+import { feat } from '../feats.ts';
 import { own, pinv, spend } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { st } from '../state.ts';
@@ -31,7 +32,7 @@ export const waterBucket: Item = { use: (h, s) => { if (!h?.key || !s || !/water
 export const caught = (type: string, skin: string, age = 0, hp?: number) => {
   const v = skin.split(':'), p = PARTS[type], c: Record<string, unknown> = p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : {};
   if (type === 'sulfur_cube' && skin) c['minecraft:sulfur_cube_content'] = { id: skin, count: 1 };
-  if (age || hp) c['minecraft:bucket_entity_data'] = { ...hp ? { Health: hp } : {}, ...age ? { Age: age } : {} }; /* ponytail: сколько аксолотль ещё сыт (HuntingCooldown), забывается */ spend(type + '_bucket', 1, Object.keys(c).length ? c : undefined);
+  if (age || hp) c['minecraft:bucket_entity_data'] = { ...hp ? { Health: hp } : {}, ...age ? { Age: age } : {} }; /* ponytail: сколько аксолотль ещё сыт (HuntingCooldown), забывается */ feat('filled_bucket', { item: { id: 'minecraft:' + type + '_bucket', count: 1 } }); spend(type + '_bucket', 1, Object.keys(c).length ? c : undefined);
 };
 /** серный куб в ведре: воды нет; что проглотил — sulfur_cube_content */
 export const cubeBucket: Item = {

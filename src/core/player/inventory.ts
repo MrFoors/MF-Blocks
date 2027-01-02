@@ -52,7 +52,7 @@ export const invSlot = (inv: Inv, i: number): Slot => ({ get: () => inv.items[i]
 export type Route = [number, number, boolean?][];
 
 export class Menu {
-  /** звук мешка: insert, insert_fail, remove_one (client/inv.ts) */ static heard: (what: string) => void = () => { };
+  /** звук мешка: insert, insert_fail, remove_one (client/inv.ts) */ static heard: (what: string) => void = () => { }; /** взял готовое из сетки крафта */ static crafted: (it: It, grid: (It | null)[]) => void = () => { };
   slots: Slot[]; carried: M = null; private inv: Inv; private drop: (it: It) => void; private route: (i: number, it: It) => Route;
   constructor(inv: Inv, slots: Slot[], route: (i: number, it: It) => Route, drop: (it: It) => void) { this.inv = inv; this.slots = slots; this.route = route; this.drop = drop; }
   private cap(s: Slot, it: It) { return Math.min(max(it), s.max?.(it) ?? 99); }
@@ -152,7 +152,7 @@ export function craftSlots(inv: Inv, w: number, grid: M[], drop: (it: It) => voi
   const at = (i: number) => i % w + Math.floor(i / w) * 3; // клетка сетки → клетка 3×3
   const now = () => { const k = JSON.stringify(grid); if (k !== key) { key = k; const g: M[] = Array(9).fill(null); grid.forEach((it, i) => g[at(i)] = it); res = craft(g); } return res; };
   return [{ result: true, get: () => (now()?.result as It) ?? null, set: () => { }, take: () => {
-    const rest = now()?.rest ?? [];
+    const res = now(), rest = res?.rest ?? []; if (res) Menu.crafted(res.result as It, [...grid]);
     for (let i = 0; i < grid.length; i++) { const c = grid[i], back = rest[at(i)] as M; if (c) grid[i] = n(c, c.count - 1);
       if (!back) continue; const g = grid[i]; if (!g) grid[i] = back; else if (same(g, back)) grid[i] = { ...g, count: g.count + back.count }; else { const l = inv.add(back); if (l) drop(l); } }
   } }, ...grid.map((_, i): Slot => ({ get: () => grid[i], set: v => { grid[i] = v; } }))];

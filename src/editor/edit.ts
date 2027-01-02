@@ -9,6 +9,7 @@ import type { Stack } from '../core/world/containers.ts';
 import * as mc from '../core/assets/mc.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
+import type { Facts } from '../core/player/feats.ts';
 import { type Area, World, type Zone } from '../core/world/world.ts';
 import type { Mob } from '../core/structure/site.ts';
 import type { Gate } from '../core/world/portal.ts';
@@ -87,6 +88,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
   arrived?: (g: Gate, steed?: number) => void,
+  /** клетки вот-вот сменятся */ swap?: (cells: Cell[]) => void, /** случилось то, за что дают достижения */ feat?: (trigger: string, facts: Facts) => void,
   /** портал рядом с точкой — в записях мира */ askGate?: (at: [number, number, number], r: number) => void,
   /** врата Края */ rift?: (e: Extract<Event, { t: 'rift' }>) => void,
   /** вошёл в портал верхом */ carried?: (e: Extract<Event, { t: 'carried' }>) => void,
@@ -230,7 +232,7 @@ function onEvent(e: Event) {
   if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts' || e.t === 'mobs') simHooks.change();
   switch (e.t) {
     case 'cells':
-      const heard = e.cells.length <= 256; // вставка, большая отмена — молча
+      coreHooks.swap?.(e.cells); const heard = e.cells.length <= 256; // вставка, большая отмена — молча
       for (const [k, v] of e.cells) {
         if (isL(k)) { patch(world, k, v!); continue; }
         const was = heard && v ? world.get(k) : null; if (was && was !== v) { const [x, y, z] = P(k); const s = stateSound(was, v!, world.get(K(x, y + 1, z)) || undefined); play(s, [x, y, z]); if (s) noteOver(v!, x, y, z); }
@@ -241,6 +243,7 @@ function onEvent(e: Event) {
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
+    case 'feat': coreHooks.feat?.(e.k, e.f); break;
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
