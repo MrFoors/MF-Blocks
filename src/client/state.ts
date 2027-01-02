@@ -34,6 +34,9 @@ const own = (k: string) => { if (!SOLO || !OWN.has(k)) return k; return soloKey(
 /** другое измерение открытого мира; зовут только через save.ts: у него адрес записей */ export const setDim = (d: Dim) => { DIM = d; lavaPush(); store.set('mfb-dim', d); }; /** лава в Незере сильнее сносит и игрока */ const lavaPush = () => { lava.push = DIM === 'the_nether' ? .007 : .0023333333333333335; }; lavaPush();
 OWN.add('mfb-bed'); // точка возрождения (bed.ts)
 OWN.add('mfb-icon'); // картинка мира в списке (ui/solo.ts)
+const night = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+/** тема окон: светлая, тёмная или как на устройстве — по умолчанию (решено пользователем 2027-01-02) */ export const themeNow = () => store.get('mfb-theme') || 'auto';
+const darkNow = () => themeNow() === 'auto' ? night?.matches ?? true : themeNow() === 'dark';
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 const bar = (): string[] => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} if (SOLO) return Array(9).fill(''); return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; };
@@ -52,12 +55,16 @@ export const st = {
   recent: (() => { try { return JSON.parse(store.get('mfb-recent')) || []; } catch { return []; } })(),
   allDirty: true,
   down: null,
-  dark: store.get('mfb-theme') !== 'light',
+  dark: darkNow(),
   ruler: null,
   sel: null,
   brush: (() => { try { return fixBrush(JSON.parse(store.get('mfb-brush'))); } catch { return fixBrush(null); } })() as Brush, // текущая кисть (копия, её крутят в настройках кисти)
 };
 st.cur = st.hotbar[0];
+/** выбрать тему окон */
+export const setTheme = (v: string) => { store.set('mfb-theme', v); st.dark = darkNow(); document.documentElement.classList.toggle('light', !st.dark); };
+/** на устройстве сменили тему, а у нас «как на устройстве»: перекрасить сразу */
+export const onTheme = (f: () => void) => night?.addEventListener('change', () => { if (themeNow() !== 'auto') return; setTheme('auto'); f(); });
 /** адрес сменился без перезагрузки страницы (title.ts): взять мир и то, что хранится у него */
 export function openHere() { SOLO = here(); bare(); DIM = dimHere(); lavaPush(); st.hotbar = bar(); st.cur = st.hotbar[0]; }
 /** часы игры на странице: на паузе стоят, после неё не прыгают */

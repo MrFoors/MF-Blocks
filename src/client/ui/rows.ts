@@ -1,7 +1,7 @@
 // Что есть в настройках: строки, разделы, пояснения. Без отрисовки — ими же пользуется главное меню
 import { VERSIONS } from '../../core/assets/mc.ts';
 import { anisoNow, distSolo, gfx, rainFar, simNow, vignOn, type Gfx } from '../../render/gfx.ts';
-import { st } from '../state.ts';
+import { st, themeNow } from '../state.ts';
 import { version } from '../text.ts';
 
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
@@ -15,7 +15,7 @@ export const PRESETS: Record<string, Partial<Gfx>> = {
 export const presetNow = () => Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => (k === 'dist' ? distSolo() : k === 'sim' ? simNow() : k === 'aniso' ? anisoNow() : k === 'rain' ? rainFar() : gfx[k] ?? FRESH[k]) === v))?.[0] ?? 'custom';
 export const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
   ['sLang', 'lang', [['ru', 'Русский'], ['uk', 'Українська'], ['en', 'English']]],
-  ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
+  ['sTheme', 'theme', [['auto', 'asDevice'], ['light', 'light'], ['dark', 'dark']]],
   ['sVer', 'ver', VERSIONS.map(v => [v, v])],
   ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
   ['sShadow', 'sunShade', [[false, 'off'], [true, 'on']]],
@@ -56,4 +56,4 @@ export function put(key: string, v: any) {
   if (key === 'pre') preset(v); else if (key === 'filter') gfx.aniso = v ? 4 : 1; else if (key === 'anis') gfx.aniso = v; else gfx[key] = v;
 }
 /** что выбрано, если мир не открыт */
-export const plain = (key: string): unknown => key === 'pre' ? presetNow() : key === 'fov' ? gfx.fov ?? 70 : key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ver' ? version : /^(cycle|turns|light|glow)$/.test(key) ? gfx[key] !== false : key === 'filter' ? anisoNow() > 1 : key === 'anis' ? Math.max(2, anisoNow()) : key === 'sim' ? simNow() : key === 'dist' ? distSolo() : key === 'vign' ? vignOn() : key === 'rain' ? rainFar() : key === 'dragon' ? !!gfx.dragon : gfx[key] ?? FRESH[key];
+export const plain = (key: string): unknown => key === 'pre' ? presetNow() : key === 'fov' ? gfx.fov ?? 70 : key === 'theme' ? themeNow() : key === 'lang' ? st.lang : key === 'ver' ? version : /^(cycle|turns|light|glow)$/.test(key) ? gfx[key] !== false : key === 'filter' ? anisoNow() > 1 : key === 'anis' ? Math.max(2, anisoNow()) : key === 'sim' ? simNow() : key === 'dist' ? distSolo() : key === 'vign' ? vignOn() : key === 'rain' ? rainFar() : key === 'dragon' ? !!gfx.dragon : gfx[key] ?? FRESH[key];
