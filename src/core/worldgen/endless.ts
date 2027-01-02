@@ -22,6 +22,11 @@ import type { Files } from './density.ts';
 import { CAVES, DARK, Decorator, GROVE, PLANTS, UNDER, WOODS, YARD } from './features.ts';
 import { Terrain } from './terrain.ts';
 import { Climate } from './climate.ts';
+import { landFor, thin } from './flat.ts';
+import { OneBiome, orderOf, planOf } from './plan.ts';
+import { shuffled } from './trees.ts';
+import { sturdyTop } from '../world/shapes.ts';
+import { GameRandom } from '../random.ts';
 import { climateTable } from './climateTable.ts';
 import { Surface, loadRules, type Warm } from './surface.ts';
 import { Zoom } from './zoom.ts';
@@ -53,14 +58,14 @@ export type Tile = { pal: string[], data: Dump['c'][number], bes: [string, Data]
 export type LandSource = { pal: Palette, chunk: (cx: number, cz: number, beard?: Beard) => Chunk | Promise<Chunk>, spawn: () => [number, number] | Promise<[number, number]> };
 /** толща чанка: заливка, материал, туннели. Чанки друг от друга не зависят — считать можно в нескольких потоках */
 export class Lands implements LandSource {
-  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private s: Surface; private climate: Climate | OwnClimate | null; private zoom: Zoom; private dim: Dim;
+  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private s: Surface; private climate: Climate | OwnClimate | OneBiome | null; private zoom: Zoom; private dim: Dim;
   private constructor(seed: bigint, t: Terrain, k: Carvers, s: Surface, climate: Lands['climate'], pal: Palette, dim: Dim) { this.dim = dim; this.seed = seed; this.t = t; this.k = k; this.s = s; this.climate = climate; this.zoom = new Zoom(seed); this.pal = pal; }
   /** gen — версия генерации этого мира */
-  static async load(seed: bigint, get: Files, gen = GEN, pal = new Palette(), dim: Dim = 'overworld') {
+  static async load(seed: bigint, get: Files, gen = GEN, pal = new Palette(), dim: Dim = 'overworld', opts?: WorldOpts) {
     if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); // без неё у блоков нет свойств «по умолчанию»: потоку её передают при запуске
-    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], own = ownClimate(dim, (await files(`noise_settings/${settings}.json`)).noise_router), table = gen < 2 || own ? null : climateTable();
-    const rules = await loadRules(files, settings), names = own?.biomes ?? table?.biomes ?? [PLAIN], warm = Object.fromEntries(await Promise.all(names.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
-    const t = await Terrain.load(seed, files, [...rules.parts, ...own ? own.parts : Climate.parts], rules.noises, settings); return new Lands(seed, t, await Carvers.load([names[0]], get), new Surface(t.density, rules, t.settings, warm, own || table ? settings : BARE), own ?? (table ? new Climate(table) : null), pal, dim);
+    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], plan = planOf(opts, dim), router = (await files(`noise_settings/${plan.settings}.json`)).noise_router, climate = plan.biome ? new OneBiome(plan.biome) : ownClimate(dim, router) ?? (gen < 2 ? null : new Climate(climateTable(), router));
+    const rules = await loadRules(files, settings), names = climate?.biomes ?? [PLAIN], warm = Object.fromEntries(await Promise.all(names.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
+    const t = await Terrain.load(seed, files, [...rules.parts, ...climate?.parts ?? []], rules.noises, plan.settings); return new Lands(seed, t, await Carvers.load([names[0]], get), new Surface(t.density, rules, t.settings, warm, climate ? settings : BARE), climate, pal, dim);
   }
   /** где появиться: по климату, как в игре; первая версия — ближайшая к началу суша */
   spawn(): [number, number] {
@@ -95,8 +100,18 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean, rails: boolean, turns: boolean, dim: Dim) { this.turns = turns; this.dim = DIMS[dim]; this.halls = halls; this.rails = rails; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании — пока не читается */ _opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen, undefined, dim); const l = land; if (dim !== 'overworld') return new Endless(seed, l.pal, await (dim === 'the_end' ? Decorator.load(END, get, ['end_island', 'chorus_plant', 'end_gateway', 'end_spike', 'end_platform'], [], ORDER_END) : Decorator.load(HELL, get, undefined, [], ORDER_NETHER)), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), await Places.load(seed, get, gen, dim), true, true, true, true, gen >= 18, dim);
-    const table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9, gen >= 17, gen >= 18, dim); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource, /** вкладка «Мир» при создании (plan.ts) */ opts?: WorldOpts, dim: Dim = 'overworld') { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); const l = land ?? await landFor(seed, get, gen, dim, opts), plan = planOf(opts, dim), sites = gen < 4 ? null : await Places.load(seed, get, gen, dim, opts); if (dim !== 'overworld') return new Endless(seed, l.pal, await (dim === 'the_end' ? Decorator.load(END, get, ['end_island', 'chorus_plant', 'end_gateway', 'end_spike', 'end_platform'], [], ORDER_END) : Decorator.load(HELL, get, undefined, [], ORDER_NETHER)), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), sites, true, true, true, true, gen >= 18, dim);
+    const all = gen < 2 ? [PLAIN] : plan.biome ? [plan.biome] : climateTable().biomes, w = new Endless(seed, l.pal, await Decorator.load(all, get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : gen < 13 ? [...YARD, ...GROVE] : [...YARD, ...GROVE, ...DARK], plan.biome ? orderOf(await get(`worldgen/biome/${plan.biome}.json`), plan.flat) : undefined), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), sites, gen >= 5, gen >= 8, gen >= 9, gen >= 17, gen >= 18, dim);
+    if (plan.bonus) { const [x, z] = await l.spawn(); w.gift = [x >> 4, z >> 4]; } if (plan.flat) { w.topping = thin(plan.flat); w.decor.low = 0; } return w; }
+  /** чанк бонусного сундука */ private gift: [number, number] | null = null; /** слои суперплоского, что ложатся последними: снег, ковёр */ private topping: [number, string][] = [];
+  /** после всех украшений: тонкие слои (FillLayerFeature) и сундук с припасами (BonusChestFeature) — в случайном столбике, вокруг факелы */
+  private finish(r: Region, own: Chunk, done: (n: number) => void) {
+    const { cx, cz } = r, X = cx * 16, Z = cz * 16; for (const [h, s] of this.topping) for (let i = 0; i < 256; i++) { const x = X + (i & 15), z = Z + (i >> 4), y = own.min + h; if (!own.get(x, y, z)) r.set(x, y, z, s); } if (this.topping.length) done(109000);
+    if (!this.gift || this.gift[0] !== cx || this.gift[1] !== cz) return; const rnd = new GameRandom(this.seed), line = Array.from({ length: 16 }, (_, i) => i), xs = shuffled(line, rnd), zs = shuffled(line, rnd);
+    for (const a of xs) for (const b of zs) { const x = X + a, z = Z + b, y = r.top('MOTION_BLOCKING_NO_LEAVES', x, z), was = r.get(x, y, z); if (was && !replaceable(was) && !needsSupport(was)) continue;
+      r.set(x, y, z, 'minecraft:chest[facing=north,type=single,waterlogged=false]'); own.data.set(`${x},${y},${z}`, { id: 'minecraft:chest', LootTable: 'chests/spawn_bonus_chest', LootTableSeed: String(rnd.long()) });
+      for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const u = r.get(x + dx, y - 1, z + dz); if (u && sturdyTop(u) && !/^minecraft:(water|lava)/.test(r.get(x + dx, y, z + dz) ?? '')) r.set(x + dx, y, z + dz, 'minecraft:torch'); } done(110000); return; }
+  }
 
   /** чанк видит украшения соседей, что были раньше */ private turns: boolean;
   /** толща чанка, уже подогнанная под постройки рядом */
@@ -120,7 +135,7 @@ export class Endless {
     const keep = (l: Iterable<[string, Data]>) => { for (const [k, d] of l) own.data.set(k, d); }, todo = [...put.map(b => ({ step: b.step, index: b.index, go: () => { for (const [x, y, z, s] of b.cells) { own.set(x, y, z, s); if (b.kind === 'stronghold' && s === SEA_WATER) own.marks.push([x, y, z]); /* фонтан потечёт */ } keep(b.data); } })),
       ...live.map(s => ({ step: KINDS[s.kind].step, index: KINDS[s.kind].index, go: () => { const w = lay(s, r, this.decor.extra); keep(w.data); mobs.push(...w.mobs); } }))].sort((a, b) => a.step - b.step || a.index - b.index);
     const r: Region = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); const done = (n: number) => { order.push(n); near.forEach((c, i) => cut[i].push(c.logged)); };
-    this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } });
+    this.decor.run(r, r.near, p => done(p.step * 10000 + p.index), step => { while (todo.length && todo[0].step <= step) { const b = todo.shift()!; b.go(); done(b.step * 10000 - .5); } }); this.finish(r, own, done);
     const out: Deco = near.map((c, i) => { const data = [...c.data].map(([k, d]): Deco[number]['data'][number] => { const [x, y, z] = k.split(',').map(Number); return [k, d, c.idAt(x, y, z)]; }), log = squeeze(c.undo().subarray(from[i])), parts: Part[] = []; let a = 0; cut[i].forEach((e, j) => { const b = e - from[i]; if (b > a) parts.push({ order: order[j], from: i, log, a, b, ...order[j] % 1 && i === 4 && { must: true } }); a = b; }); return { parts, data, marks: c.marks.splice(marks[i]) as Mark[] }; }); mobs.push(...own.mobs.splice(0)); out.mobs = mobs; spend(DECOR + 'деревья, руды, постройки', performance.now() - t0); return out;
   }
   /** какие из этих построек держат точку в одной из своих частей */

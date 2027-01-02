@@ -18,16 +18,16 @@ function build(l: Node[]): Node {
   return wrap(order(best, by, true).map(p => build(p.kids!)));
 }
 
-const PARTS = ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges'].map(p => 'minecraft:overworld/' + p), f = Math.fround, whole = (v: number) => Math.trunc(f(v * 10000)) + 0;
+const PARTS = ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges'], f = Math.fround, whole = (v: number) => Math.trunc(f(v * 10000)) + 0;
 export class Climate {
-  readonly biomes: string[]; /** какие части формулы нужны — для Terrain.load */ static readonly parts = PARTS;
+  readonly biomes: string[]; /** какие части формулы нужны — для Terrain.load: у больших биомов и расширенного мира свои */ readonly parts: string[];
   // дерево одним списком чисел: дети узла лежат подряд (first, count; 0 — строка таблицы), у узла — шесть пар «от, до». Смещение у обычного мира всегда 0, в счёт не идёт
   private box: Int32Array; private first: Int32Array; private count: Uint8Array; private biome: Int16Array; private at = new Int32Array(6); private best = 0; private least = 0;
   // Для чанка — быстрее: по высоте меняется только глубина, а разных «от и до» глубины в таблице единицы. На столбик ищем лучшую строку каждого такого вида по остальным пяти числам
   // (это не зависит от высоты), а в клетке сравниваем лишь эти находки. Ответ тот же, что у find: при равном расстоянии — строка, которую обход дерева встретил бы раньше
   private kinds: { lo: number, hi: number, box: Int32Array, first: Int32Array, count: Uint8Array, /** место строки в обходе главного дерева */ rank: Int32Array, biome: Int16Array, best: number, least: number }[] = [];
-  constructor(t: ClimateTable) {
-    this.biomes = t.biomes; if (t.rows.some(r => r[12])) throw new Error('климат: смещение'); const all = [build(t.rows.map(r => ({ box: [...r.slice(0, 12), r[12], r[12]], biome: r[13] })))]; for (let i = 0; i < all.length; i++) for (const k of all[i].kids ?? []) all.push(k);
+  constructor(t: ClimateTable, /** noise_router */ router?: Record<string, string>) {
+    this.parts = PARTS.map(p => router?.[p] ?? 'minecraft:overworld/' + p); this.biomes = t.biomes; if (t.rows.some(r => r[12])) throw new Error('климат: смещение'); const all = [build(t.rows.map(r => ({ box: [...r.slice(0, 12), r[12], r[12]], biome: r[13] })))]; for (let i = 0; i < all.length; i++) for (const k of all[i].kids ?? []) all.push(k);
     const n = all.length; this.box = new Int32Array(n * 12); this.first = new Int32Array(n); this.count = new Uint8Array(n); this.biome = new Int16Array(n); let next = 1; all.forEach((q, i) => { this.box.set(q.box.slice(0, 12), i * 12); this.biome[i] = q.biome; this.first[i] = next; this.count[i] = q.kids?.length ?? 0; next += this.count[i]; });
     const rows = new Map<string, Node[]>(); let rank = 0; const walk = (q: Node) => { if (q.kids) return q.kids.forEach(walk); const k = q.box[8] + ',' + q.box[9]; let l = rows.get(k); if (!l) rows.set(k, l = []); l.push({ box: [...q.box.slice(0, 8), 0, 0, ...q.box.slice(10)], biome: q.biome, rank: rank++ }); }; walk(all[0]);
     for (const [k, l] of rows) { const [lo, hi] = k.split(',').map(Number), a = [build(l)]; for (let i = 0; i < a.length; i++) for (const q of a[i].kids ?? []) a.push(q); let next = 1; // пять чисел: тепло, влажность, материк, эрозия, хребты
@@ -41,11 +41,11 @@ export class Climate {
   private far5(k: Climate['kinds'][number], n: number, max: number) { const { at } = this, { box } = k; let s = 0; for (let d = 0, b = n * 10; d < 5; d++, b += 2) { const v = at[d], lo = box[b], hi = box[b + 1], o = v > hi ? v - hi : v < lo ? lo - v : 0; if (o) { s += o * o; if (s > max) return s; } } return s; }
   private search5(k: Climate['kinds'][number], n: number) { for (let i = k.first[n], e = i + k.count[n]; i < e; i++) { const d = this.far5(k, i, k.least); if (d > k.least) continue; if (k.count[i]) this.search5(k, i); else if (d < k.least || k.rank[i] < k.rank[k.best]) { k.least = d; k.best = i; } } }
   /** шесть чисел в клетке 4×4×4 */
-  numbers(f: Density, qx: number, qy: number, qz: number) { return PARTS.map(p => whole(f.value(p, qx * 4, qy * 4, qz * 4))); }
+  numbers(f: Density, qx: number, qy: number, qz: number) { return this.parts.map(p => whole(f.value(p, qx * 4, qy * 4, qz * 4))); }
   /** номер биома клетки */ one(f: Density, qx: number, qy: number, qz: number) { return this.find(...this.numbers(f, qx, qy, qz) as [number, number, number, number, number, number]); }
   /** биомы объёма клеток 4×4×4 от (qx, qy, qz): порядок z, x, y */
   volume(f: Density, nx: number, ny: number, nz: number, qx: number, qy: number, qz: number, keep = false): Uint8Array {
-    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
+    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = this.parts.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
     if (!keep) { const { at, kinds } = this, deep = p[4]; for (let i = 0; i < out.length; i += ny) { // пять частей от высоты не зависят (ny чисел подряд — одно и то же)
       for (let d = 0; d < 5; d++) at[d] = whole(p[d < 4 ? d : 5][i]); for (const k of kinds) { if (k.count[k.best]) { k.least = Infinity; } else k.least = this.far5(k, k.best, Infinity); if (k.count[0]) this.search5(k, 0); else k.least = this.far5(k, 0, Infinity); }
       for (let h = i; h < i + ny; h++) { const y = whole(deep[h]); let least = Infinity, rank = 0; for (const k of kinds) { const o = y > k.hi ? y - k.hi : y < k.lo ? k.lo - y : 0, d = k.least + o * o; if (d < least || d === least && k.rank[k.best] < rank) { least = d; rank = k.rank[k.best]; biome = k.biome[k.best]; } } out[h] = biome; } } return out; } if (keep) this.best = 0; // начало поиска не зависит от того, что искали раньше

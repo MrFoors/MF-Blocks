@@ -136,7 +136,7 @@ export function stronghold(_: GameRandom, X: number, Z: number, _t: unknown, see
     const rnd = startRandom(seed + n, X >> 4, Z >> 4), d = HORIZONTAL[rnd.int(4)], g: Dig = { list: [], wait: [], rnd, left: PARTS.map(part => ({ part, used: 0 })), first: true, gate: false };
     const x = X + 2, z = Z + 2, first = new Hall('spiral', [x, 64, z, x + 4, 74, z + 4], d, 0, rnd, true); g.list.push(first); first.grow(g);
     while (g.wait.length) g.wait.splice(rnd.int(g.wait.length), 1)[0].grow(g);
-    if (land) { const low = Math.min(...g.list.map(p => p.box[1])), top = Math.max(...g.list.map(p => p.box[4])), sea = (land.sea ?? Math.max(land.top(X + 4, Z + 4) + 1, land.empty)) - 10; let y = top - low + 1 + land.min; if (y < sea) y += rnd.int(sea - y); for (const p of g.list) p.move(y - top); }
+    if (land) { const low = Math.min(...g.list.map(p => p.box[1])), top = Math.max(...g.list.map(p => p.box[4])), sea = (land.sea ?? Math.max(land.top(X + 4, Z + 4) + 1, land.empty)) - 10; let y = top - low + 1 + (land.low ?? land.min); if (y < sea) y += rnd.int(sea - y); for (const p of g.list) p.move(y - top); }
     if (g.gate) return g.list;
   }
 }

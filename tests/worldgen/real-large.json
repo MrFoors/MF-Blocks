@@ -1,0 +1,1 @@
+{"only": "all", "preset": "large_biomes", "from": 20, "want": [[64, "plains"], [64, "ocean"], [90, "forest"], [140, "snowy_slopes"]], "also": [[7, -9], [150, 210], [-260, 40]]}

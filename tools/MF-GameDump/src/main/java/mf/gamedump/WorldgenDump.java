@@ -111,9 +111,20 @@ public class WorldgenDump implements ModInitializer {
 		ServerLevel end = server.getLevel(net.minecraft.world.level.Level.END); ChunkGenerator endGen = end.getChunkSource().getGenerator(); var endSteps = steps(endGen); write(out.resolve("_features.end.json"), order(reg, endSteps)); write(out.resolve("_climate.json"), new WorldgenReal(level, true).climate());
 		List<Path> files; try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
 		for (Path f : files) { String name = f.getFileName().toString().replace(".json", "");
-			try { JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(); String dim = sc.has("dim") ? sc.get("dim").getAsString() : ""; if (dim.equals("the_nether")) run(nether, netherGen, reg, netherSteps, sc, out, name); else if (dim.equals("the_end")) run(end, endGen, reg, endSteps, sc, out, name); else run(level, gen, reg, steps, sc, out, name); System.out.println("MF-GameDump: генерация " + name); }
+			try { JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(); String dim = sc.has("dim") ? sc.get("dim").getAsString() : ""; if (sc.has("preset") || sc.has("flat")) { ChunkGenerator g = preset(level, sc); run(level, g, reg, steps(g), sc, out, name); } else if (dim.equals("the_nether")) run(nether, netherGen, reg, netherSteps, sc, out, name); else if (dim.equals("the_end")) run(end, endGen, reg, endSteps, sc, out, name); else run(level, gen, reg, steps, sc, out, name); System.out.println("MF-GameDump: генерация " + name); }
 			catch (Throwable e) { System.out.println("MF-GameDump: генерация " + name + " — ошибка " + e); e.printStackTrace(); } }
 	}
+
+	/** другой тип мира: "preset" — имя из world_preset ("biome" — какой биом у «одного биома»), "flat" — заготовка суперплоского */
+	static ChunkGenerator preset(ServerLevel level, JsonObject sc) {
+		var access = level.registryAccess();
+		if (sc.has("flat")) return new net.minecraft.world.level.levelgen.FlatLevelSource(access.lookupOrThrow(Registries.FLAT_LEVEL_GENERATOR_PRESET).getValue(Identifier.parse(sc.get("flat").getAsString())).settings());
+		ChunkGenerator g = access.lookupOrThrow(Registries.WORLD_PRESET).getValue(Identifier.parse(sc.get("preset").getAsString())).createWorldDimensions().overworld();
+		return !sc.has("biome") ? g : new net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator(new net.minecraft.world.level.biome.FixedBiomeSource(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(sc.get("biome").getAsString())))), ((net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) g).generatorSettings());
+	}
+	/** шумы генератора (ChunkMap): у своего мира — его собственные */
+	static net.minecraft.world.level.levelgen.RandomState randoms(ServerLevel level, ChunkGenerator g) { return g == level.getChunkSource().getGenerator() ? level.getChunkSource().randomState() : randoms(level, g, level.getSeed()); }
+	static net.minecraft.world.level.levelgen.RandomState randoms(ServerLevel level, ChunkGenerator g, long seed) { var noises = level.registryAccess().lookupOrThrow(Registries.NOISE); return g instanceof net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator n ? net.minecraft.world.level.levelgen.RandomState.create(noises, seed, n.generatorSettings().value()) : net.minecraft.world.level.levelgen.RandomState.create(noises, seed, false, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 63, net.minecraft.world.level.levelgen.NoiseRouterData.none()); }
 
 	/** держатель готового чанка — WorldGenRegion берёт чанки через него */
 	static class Ready extends GenerationChunkHolder {
@@ -143,11 +154,11 @@ public class WorldgenDump implements ModInitializer {
 	@SuppressWarnings("unchecked")
 	private static void run(ServerLevel level, ChunkGenerator game, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
 		if (sc.has("scan")) { new WorldgenReal(level, false).scan(sc.get("scan").getAsInt()); return; }
-		if (sc.has("map")) { write(out.resolve(name + ".json"), new WorldgenReal(level, true).map(sc)); return; }
-		if (sc.get("only").getAsString().equals("places")) { write(out.resolve(name + ".json"), WorldgenPlaces.run(level, sc)); return; }
+		if (sc.has("map")) { write(out.resolve(name + ".json"), new WorldgenReal(level, true, game).map(sc)); return; }
+		if (sc.get("only").getAsString().equals("places")) { write(out.resolve(name + ".json"), WorldgenPlaces.run(level, game, sc)); return; }
 		if (sc.get("only").getAsString().equals("gates")) { write(out.resolve(name + ".json"), WorldgenGates.run(level)); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
-		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
+		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0, game) : null;
 		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } if (sc.has("also")) for (JsonElement e : sc.getAsJsonArray("also")) if (!found.contains(e)) found.add(e); sc.add("real", found); }
 		 Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
