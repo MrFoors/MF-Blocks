@@ -50,7 +50,7 @@ export const HINT = { light: 'sLightH', glow: 'sGlowH', gui: 'sGuiH', ver: 'sVer
 /** набор графики */
 export const preset = (k: string) => { if (PRESETS[k]) Object.assign(gfx, PRESETS[k]); };
 /** значение, пока игрок ничего не выбрал */
-const FRESH: Partial<Gfx> = { limit: 260, idle: 'afk', gamma: .5, blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1, blur: 5, cloudFar: 40, fadeIn: 1.8, sunShade: false, atk: 'cross', savei: true, music: 1, often: 'default' };
+const FRESH: Partial<Gfx> = { autoJump: false, limit: 260, idle: 'afk', gamma: .5, blend: 2, ao: true, shades: true, clouds: true, parts: 'all', mips: 4, beasts: 1, blur: 5, cloudFar: 40, fadeIn: 1.8, sunShade: false, atk: 'cross', savei: true, music: 1, often: 'default' };
 /** запомнить выбор: строка экрана → поле настроек */
 export function put(key: string, v: any) {
   if (key === 'pre') preset(v); else if (key === 'filter') gfx.aniso = v ? 4 : 1; else if (key === 'anis') gfx.aniso = v; else gfx[key] = v;
