@@ -206,6 +206,7 @@ export type Action =
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = /** морской источник: клетка, работает ли, охотится ли, цель (−1 — нет) */ ['conduit', number, number, number, number, number, number] | /** булава ударила о землю: где */ ['slam', number, number, number] | /** молния вспыхнула: место, вид, первая ли вспышка */ ['bolt', number, number, number, string, number] | /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | /** рассадник: родил (искры); сколько ждать следующих */ ['nest' | 'nestWait', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
+  | /** поршень повёз: клетка, где встанет, куда смотрит поршень, выдвигается ли, сам ли поршень (голова или основание), что едет */ ['slide', number, number, number, dir: string, extending: number, source: number, state: string]
   | ['hit', id: number, crit: number, hearts: number, /** искры чар */ magic: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
