@@ -14,6 +14,7 @@ import { flushWorld, leaveDim, loadWorld } from './save.ts';
 import { sound } from './sound.ts';
 import { DIM, SOLO, dimKey, soloKey, store, type Dim } from './state.ts';
 import { $, t } from './text.ts';
+import { credits } from './credits.ts';
 import { lookHome, seekRift, spawnAt } from './tiles.ts';
 import { homeAt } from './bed.ts';
 import { dimUrl } from './worlds.ts';
@@ -22,7 +23,7 @@ import { me } from './item/item.ts';
 import { boxesAt, leave, remount, respawn } from './walk.ts';
 import type { Guest } from '../server/passage.ts';
 
-/** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false, /** сила портала 0…1: пелена и качка (darkness.ts) */ haze: 0 };
+/** идёт переход: игрок стоит, клавиши не действуют */ export const trip = { on: false, /** идут титры */ roll: false, /** сила портала 0…1: пелена и качка (darkness.ts) */ haze: 0 };
 /** сколько тиков в портале; пауза после перехода, пока не вышел; клетка, где вошёл */ let time = 0, rest = 10, cell: [number, number, number] = [0, 0, 0];
 const veil = document.createElement('div'); veil.id = 'gateOv'; veil.hidden = true; $('walkUI').prepend(veil);
 
@@ -61,12 +62,12 @@ async function known(to: Dim, at: number[], r: number): Promise<number[] | null>
   return best;
 }
 /** что осталось сделать после выхода; лежит в записи: вкладку закрыли посреди перехода — доделаем при входе в мир */
-type Due = { at: [number, number, number], gate?: [number, number, number], axis: Axis, rel: [number, number, number], /** через портал Края */ end?: boolean, carry?: Partial<Live> };
+type Due = { at: [number, number, number], gate?: [number, number, number], axis: Axis, rel: [number, number, number], /** через портал Края */ end?: boolean, /** верхом или за жемчугом */ kin?: boolean, carry?: Partial<Live> };
 const due = (): Due | null => { try { return JSON.parse(store.get('mfb-gate') || 'null'); } catch { return null; } };
 
 coreHooks.askGate = async (at, r) => sendGate((SOLO && await known(DIM, at, r) || undefined) as [number, number, number] | undefined);
 /** вошёл верхом: конь или вагонетка уже уходят, игрок — с ними; или его жемчуг улетел в портал и ждёт хозяина */
-coreHooks.carried = async e => { const w = me.w; if (!w || trip.on || w.life?.dead) return; if (e.pearl) me.alight(); if (e.to === 'the_end') return void fall(w); await goThere(w, e.to, e.at, async () => ({ at: e.at, gate: (await known(e.to, e.at, e.to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: e.axis, rel: e.rel })); sound('block.portal.travel', .25, Math.random() * .4 + .8); };
+coreHooks.carried = async e => { const w = me.w; if (!w || trip.on || w.life?.dead) return; if (e.pearl) me.alight(); if (e.to === 'the_end') return void fall(w); if (DIM === 'the_end') return void fall(w, e.at); await goThere(w, e.to, e.at, async () => ({ at: e.at, gate: (await known(e.to, e.at, e.to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: e.axis, rel: e.rel })); sound('block.portal.travel', .25, Math.random() * .4 + .8); };
 /** кто ушёл через портал, пока игрок был здесь, — в запись того мира; там подождут */
 async function sendOff(to: Dim, l: Guest[]) {
   if (!l.length) return; const k = dimUrl(SOLO!.id, to) + '/q', was = JSON.parse(await dGet(k) || '[]') as Guest[], n = new Set(was.map(g => g.n)); if (await dPut(k, JSON.stringify([...was, ...l.filter(g => !n.has(g.n))]))) sendSentOff(l.map(g => g.n));
@@ -77,10 +78,11 @@ async function cross(w: Walker, at: [number, number, number]) {
   await goThere(w, to, goal, async () => ({ at: goal, gate: (await known(to, goal, to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: g?.axis ?? 'x', rel: g ? within(g, [w.x + .5, w.y + .5, w.z + .5], .6, w.height()) : [.5, 0, 0] }));
   sound('block.portal.travel', .25, Math.random() * .4 + .8);
 }
-/** портал Края (EndPortalBlock): без ожидания — на площадку; из Края — к своей кровати или к началу мира. ponytail: первый выход в игре показывает титры, у нас — сразу домой */
-async function fall(w: Walker) {
-  const out = DIM === 'the_end', h = homeAt(), to: Dim = out ? h.dim : 'the_end', s = spawnAt(), at = (out ? h.at ?? [s[0], (s[2] ?? 100) + .5, s[1]] : [100, 49, 0]) as [number, number, number]; if (to === DIM) { rest = 10; return void respawn(); }
-  await goThere(w, to, at, async () => ({ at, axis: 'x', rel: [.5, 0, 0], end: true })); sound('block.portal.travel', .25, Math.random() * .4 + .8);
+/** портал Края (EndPortalBlock): без ожидания — на площадку; из Края — к своей кровати или к началу мира. Первый выход — титры (showEndCredits); kin — верхом или за жемчугом: не к себе, а туда, куда выйдут они */
+async function fall(w: Walker, kin?: [number, number, number]) {
+  const out = DIM === 'the_end', h = homeAt(), to: Dim = kin ? 'overworld' : out ? h.dim : 'the_end', s = spawnAt(), at = (kin ?? (out ? h.at ?? [s[0], (s[2] ?? 100) + .5, s[1]] : [100, 49, 0])) as [number, number, number]; if (to === DIM) { rest = 10; return void respawn(); }
+  if (out && !kin && !store.get('mfb-credits')) { store.set('mfb-credits', '1'); trip.on = trip.roll = true; sendPause(true); try { await credits(); } finally { trip.on = trip.roll = false; } }
+  await goThere(w, to, at, async () => ({ at, axis: 'x', rel: [.5, 0, 0], end: true, kin: !!kin })); sound('block.portal.travel', .25, Math.random() * .4 + .8);
 }
 /** открыть другое измерение у точки (координаты игры); due — ещё и найти там портал. Возродиться дома — без портала */
 export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
@@ -98,7 +100,7 @@ export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Pro
 export async function arrive(w: Walker) {
   const d = due(); if (!d) return; rest = 10; const [g, steed] = await new Promise<[Gate | null, number | undefined]>(ok => { coreHooks.arrived = (g, s) => ok([g, s]); sendArrive(d.at, d.axis, d.gate, d.end); });
   const ride = async () => { if (steed !== undefined) for (let i = 0; i < 60 && !remount(steed); i++) await new Promise(f => setTimeout(f, 50)); }; // появится на экране со следующим тиком ядра
-  if (!g) { if (DIM === 'the_end') { w.place(100, 48.5, 0); w.yaw = 90; w.pitch = 0; await ride(); } else await respawn(); return put(w); }
+  if (!g) { if (DIM === 'the_end') { w.place(100, 48.5, 0); w.yaw = 90; w.pitch = 0; await ride(); } else if (d.kin) { w.place(d.at[0], world.top(d.at[0], d.at[2]) + .5, d.at[2]); await ride(); } else await respawn(); return put(w); }
   const to = out(g, d.axis, d.rel, .6, w.height());
   w.place(to.at[0] - .5, to.at[1] - .5, to.at[2] - .5); if (stuck(w)) w.place(...(out(g, d.axis, [d.rel[0], d.rel[1], 0], .6, w.height()).at.map(v => v - .5) as [number, number, number])); // ponytail: упёрся в соседний блок — на середину портала, а не поиск свободного места (findFreePosition)
   w.yaw += to.turn; await ride(); put(w);

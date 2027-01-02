@@ -64,7 +64,7 @@ export type Drop = { id: string, min: number, max: number, player?: boolean, cha
 export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками; выгрузить MF-GameDump, когда мобов станет много
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
-  /** молния: броня считается */ bolt?: boolean,
+  /** молния: броня считается */ bolt?: boolean, /** бездна (out_of_world) */ abyss?: boolean,
   /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** не пугает: ягодный куст (нет в PANIC_CAUSES) */ calm?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** «Добыча» у того, кто бьёт */ loot?: number, /** «Пробитие»: какая доля брони не в счёт */ breach?: number, /** удар «Заговором огня»: мясо жарится сразу */ smelt?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */

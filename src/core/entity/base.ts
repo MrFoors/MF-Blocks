@@ -64,17 +64,18 @@ export function entityOrder<T extends Ent>(list: T[]): T[] {
 /** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98, вагонетка 0.98 × 0.7 — у TNT и вагонетки во float, как в игре) */
 export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5], arrow: [.25, .5], hook: [.125, .25], player: [.3, 1.8], mob: [.3, 1.8] };
 
+/** ниже дна мира на 64 блока (Entity.checkBelowWorld): обычный мир — −128, Незер и Край — −64 */ export const ABYSS = 64;
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
 /** solids — коробки сущностей, в которые упирается движущаяся (getEntityCollisions: вагонетка — в толкаемые сущности) */
-export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null, /** лодки, в которые упрётся эта сущность */ hulls: ((e: Ent) => number[][] | null) | null, /** едет ли сейчас хоть один блок */ any: (() => boolean) | null } = { at: null, noclip: null, solids: null, hulls: null, any: null };
+export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null, /** лодки, в которые упрётся эта сущность */ hulls: ((e: Ent) => number[][] | null) | null, /** едет ли сейчас хоть один блок */ any: (() => boolean) | null, /** ниже дна — пол редактора; нет — бездна (одиночный мир) */ floor: boolean } = { floor: true, at: null, noclip: null, solids: null, hulls: null, any: null };
 const still = () => !MOVING.at || !!MOVING.any && !MOVING.any();
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   const out: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
   const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
   const z0 = Math.floor(Math.min(a[2], a[2] + m[2])) - 1, z1 = Math.floor(Math.max(a[5], a[5] + m[2])) + 1;
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
-    if (y < minY) { out.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); continue; }
+    if (y < minY) { if (MOVING.floor) out.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); continue; }
     if (MOVING.at) { const mb = MOVING.at(x, y, z); if (mb) { for (const b of mb) out.push([x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5], x, y, z]); continue; } } // движущийся блок — форма по прогрессу (в мире уже стоит конечный)
     const s = get(x, y, z); if (!s) continue;
     const c = info(s)?.collision; if (!c) continue;
@@ -101,7 +102,7 @@ export function aroundOf(e: Ent, get: Get, minY: number): Around | null {
   if (a && a.get === get && a.x0 === x0 && a.y0 === y0 && a.z0 === z0 && a.x1 === x1 && a.y1 === y1 && a.z1 === z1) { if (a.ver === w.ver) return a; const sum = w.revOf(x0, y0, z0, x1, y1, z1); a.ver = w.ver; if (a.sum === sum) return a; }
   const boxes: number[][] = []; let has = 0;
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
-    if (y < minY) { boxes.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); if (y < minY - 1) continue; }
+    if (y < minY) { if (MOVING.floor) boxes.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); if (y < minY - 1) continue; }
     const s = get(x, y, z); if (!s) continue; has |= marks(s); if (y < minY) continue;
     const c = info(s)?.collision; if (c) for (const b of c) boxes.push([x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5], x, y, z]);
   }

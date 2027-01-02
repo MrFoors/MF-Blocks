@@ -54,3 +54,12 @@ assert(fall(10, 'minecraft:slime_block') === 0, 'на слизь — без ур
   let first = -1; for (let i = 1; i <= 400 && first < 0; i++) { w.ride(); if (w.life!.hp < 20) first = i; }
   assert(first === 320, 'верхом под водой тонет так же: ' + first); assert(w.life!.sat === 1 && !w.life!.fx.has('slowness'), 'верхом тратится сытость и проходят эффекты: ' + w.life!.sat); assert(w.y === -.5 && w.vy === 0, 'сам не движется'); }
 console.log('life ok');
+{ // бездна: в каждом мире — на 64 ниже дна, и в творческом
+  for (const min of [-64, 0]) for (const creative of [false, true]) {
+    const w = new Walker(() => null, () => null); w.floor = false; w.min = min; w.place(0, min - 1, 0); if (!creative) w.life = new Life(); else w.mayfly = w.flying = true;
+    const at = () => { w.tick({ fwd: 0, side: 0, jump: false, sprint: false, down: true } as any); }; 
+    for (let t = 0; t < 400 && !w.life?.dead; t++) { if (creative && w.y > min - 67) w.place(0, w.y - 1, 0); const y = w.y + .5; at(); assert(y < min - 64 || !w.life || w.life.hp === 20, 'рано: ' + y); }
+    assert(w.life?.dead && w.life.last === 'outOfWorld' && w.y < min - 64, `бездна: дно ${min}, ${creative ? 'творческий' : 'выживание'}`);
+  }
+  const l = new Life(); l.relic = () => true; l.affect('resistance', 1000, 3); for (let t = 0; t < 60; t++) { l.tickStart(); l.hurt('outOfWorld', 4); } assert(l.dead, 'ни сопротивление, ни тотем не спасают');
+}

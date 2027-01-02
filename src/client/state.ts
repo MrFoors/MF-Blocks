@@ -27,7 +27,7 @@ export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
 export type { Dim }; export const DIMENSIONS: Dim[] = ['overworld', 'the_nether', 'the_end'];
 /** у каждого измерения свои: куски с правками, созданная земля, «мир уже был» */ const PER = ['mfb-edits', 'mfb-gen', 'mfb-made'];
 export const dimKey = (k: string, d: Dim) => d === 'overworld' ? k : k + '~' + d;
-OWN.add('mfb-dim'); /** вышел из портала, а место ещё не нашли (gate.ts) */ OWN.add('mfb-gate'); for (const d of DIMENSIONS) for (const k of PER) OWN.add(dimKey(k, d));
+OWN.add('mfb-dim'); /** вышел из портала, а место ещё не нашли (gate.ts) */ OWN.add('mfb-gate'); /** титры уже были (seenCredits) */ OWN.add('mfb-credits'); for (const d of DIMENSIONS) for (const k of PER) OWN.add(dimKey(k, d));
 const dimHere = (): Dim => (SOLO?.gen && DIMENSIONS.find(d => d === ls.get(soloKey('mfb-dim', SOLO!.id)))) || 'overworld';
 export let DIM: Dim = dimHere();
 const own = (k: string) => { if (!SOLO || !OWN.has(k)) return k; return soloKey(PER.includes(k) ? dimKey(k, DIM) : k, SOLO.id); };

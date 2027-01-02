@@ -9,7 +9,7 @@ import { TOTEM } from '../world/gen/items.ts';
 import { beats, Effects } from './effects.ts';
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
-export type Src = 'kill' | 'lightningBolt' | 'thorns' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'freeze' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
+export type Src = 'outOfWorld' | 'kill' | 'lightningBolt' | 'thorns' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'freeze' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
 /** сложность: 0 мирная, 1 лёгкая, 2 нормальная, 3 сложная */
 export type Difficulty = 0 | 1 | 2 | 3;
 /** что помнится между прогулками */
@@ -42,7 +42,7 @@ export class Life {
       if (dmg <= this.lastHurt) return false;
       this.apply(src, dmg - this.lastHurt); this.lastHurt = dmg;
     } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; if (!this.dead) this.onHurt?.(src); }
-    if (this.dead && this.relic?.()) { this.hp = 1; this.fx.clear(); this.gold = 0; for (const [, ...l] of TOTEM) for (const d of l) this.affect(...d); } // checkTotemDeathProtection
+    if (this.dead && src !== 'outOfWorld' && this.relic?.()) { this.hp = 1; this.fx.clear(); this.gold = 0; for (const [, ...l] of TOTEM) for (const d of l) this.affect(...d); } // checkTotemDeathProtection
     if (this.dead) this.onHurt?.(src);
     this.last = src; return true;
   }
@@ -52,7 +52,7 @@ export class Life {
   /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
   guard: ((src: Src, dmg: number) => number) | null = null;
   /** чары брони: сколько урона пройдёт — после сопротивления (getDamageAfterMagicAbsorb) */ ward: ((src: Src, dmg: number) => number) | null = null;
-  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (src !== 'starve') dmg = this.fx.soak(dmg); if (this.ward && dmg > 0) dmg = this.ward(src, dmg); const g = Math.min(this.gold, dmg); this.gold = f(this.gold - g); dmg = f(dmg - g); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
+  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (src !== 'starve' && src !== 'outOfWorld') dmg = this.fx.soak(dmg); if (this.ward && dmg > 0) dmg = this.ward(src, dmg); const g = Math.min(this.gold, dmg); this.gold = f(this.gold - g); dmg = f(dmg - g); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
   heal(n: number) { if (this.hp > 0) this.hp = Math.min(this.max, this.hp + n); }
   addExh(a: number) { this.exh = Math.min(f(this.exh + f(a)), 40); }
   save(): Saved { return { hp: this.hp, food: this.food, sat: this.sat, exh: this.exh, lvl: this.lvl, xp: this.xp, score: this.score, ...(this.gold ? { gold: this.gold } : {}), eff: this.fx.save() }; }

@@ -6,6 +6,7 @@
 // Полёт как в творческом: двойной прыжок — вкл/выкл, прыжок — вверх, «вниз» (Shift) — вниз, коснулся земли — полёт выключается.
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
+import { ABYSS } from '../entity/base.ts';
 import { GEYSER, jet, thrown } from '../world/geyser.ts';
 import { fluidOf, flowVec, lava, solid } from '../world/fluid.ts';
 import { Effects } from './effects.ts';
@@ -214,15 +215,21 @@ export class Walker {
   tick(i: Input) {
     const L = this.life;
     if (!L) this.free.tick();
-    if (L) { L.tickStart(); if (L.dead) i = { fwd: 0, side: 0, jump: false, sprint: false }; } // умер — не управляешь
+    this.sink(); if (L) { L.tickStart(); if (L.dead) i = { fwd: 0, side: 0, jump: false, sprint: false }; } // умер — не управляешь
     this.step(i); this.boosted(); this.bubbles(); this.effects(i); this.geysers(); L?.foodTick();
+  }
+  /** здоровье творческого: в бездне умирает и он (out_of_world бьёт и неуязвимых) */ mortal: (() => Life) | null = null; private frail: Life | null = null;
+  /** бездна (checkBelowWorld): ниже дна на 64 — по 4 урона каждые полсекунды */
+  private sink() {
+    if (this.floor || this.y + .5 >= this.min - ABYSS) { this.frail = null; return; }
+    if (this.life) { this.life.hurt('outOfWorld', 4); return; } const L = this.frail ??= this.mortal?.() ?? new Life(); L.tickStart(); L.hurt('outOfWorld', 4); if (L.dead) { this.life = L; this.frail = null; this.flying = false; }
   }
   /** тик верхом (Entity.rideTick): ног нет — везут, а голод, эффекты, воздух, огонь и лава идут как обычно */
   /** угол обзора за тик — на полпути к нужному (getFieldOfViewModifier, tickFov); подзорная труба — 0.1 от обычного */
   private widen(run: boolean, i: Input, k = 1) { this.fov += ((i.scope ? .1 : ((run ? SPRINT : 1) * this.fx.pace + 1) / 2 * k * (i.zoom ?? 1)) - this.fov) * .5; }
   ride(scope = false) {
     this.oFov = this.fov; this.widen(false, { fwd: 0, side: 0, jump: false, sprint: false, scope });
-    const L = this.life; if (!L) this.free.tick(); L?.tickStart(); this.swimming = this.crawling = this.sneaking = this.sprinting = this.onGround = false; this.lastMove = [0, 0, 0];
+    const L = this.life; if (!L) this.free.tick(); this.sink(); L?.tickStart(); this.swimming = this.crawling = this.sneaking = this.sprinting = this.onGround = false; this.lastMove = [0, 0, 0];
     this.wet = this.fluidPush('water', 0); this.hot = this.fluidPush('lava', 0) > 0; this.base(); this.effects({ fwd: 0, side: 0, jump: false, sprint: false }); L?.foodTick(); this.vx = this.vy = this.vz = 0;
   }
   // горишь (Entity.remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1.
@@ -388,7 +395,7 @@ export class Walker {
     if (press && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) this.fallDist = 0; // Player.aiStep
-    if (this.gap && this.awaits()) return;
+    if (!this.floor && this.y < this.min) this.over = null; else if (this.gap && this.awaits()) return; // под дном земли нет — ждать нечего
     if (this.flying) { this.gliding = false; return this.fly(i, fwd, side); }
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги

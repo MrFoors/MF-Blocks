@@ -32,6 +32,7 @@ class Known {
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
+// ponytail: путь (и здесь, и в path.rs) считает, что под дном мира пол; заметно только в нижнем слое без бедрока — понадобится, дать модулю признак бездны
 const raw = (get: Get, minY: number, x: number, y: number, z: number) => { if (y < minY) return PT.BLOCKED; const s = get(x, y, z); return s ? info(s)?.path ?? PT.BLOCKED : PT.OPEN; };
 /** getPathTypeStatic: пустая клетка — по тому, что под ней и вокруг */
 export function pathType(get: Get, minY: number, x: number, y: number, z: number): number {
