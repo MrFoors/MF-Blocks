@@ -75,12 +75,17 @@ addEventListener('keydown', e => { if (el.hidden) { if (e.code === 'KeyL' && !e.
 addEventListener('resize', () => { if (!el.hidden) { scroll = {}; draw(); } });
 
 // ─── КАРТОЧКА ───
-const line: Feat[] = [], slots: (HTMLElement | null)[] = Array(5).fill(null), wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const line: Feat[] = [], slots: (HTMLElement | null)[] = Array(5).fill(null), wait = (ms: number) => new Promise(r => setTimeout(r, ms)); export const cards = { wait };
+/** место для карточки: пять друг под другом, заняты — подождёт; картинка — sprites/toast */
+export async function place(pic: string) {
+  let i; while ((i = slots.indexOf(null)) < 0) await wait(200); const box = slots[i] = document.createElement('div'); toasts.style.setProperty('--s', String(guiS())); box.className = 'toast'; box.style.cssText = `top:${i * 32}px;background-image:url('${G('sprites/toast/' + pic)}')`;
+  return { box, on: async () => { toasts.append(box); sound('ui.toast.in'); await wait(30); box.classList.add('on'); }, off: async () => { box.classList.remove('on'); sound('ui.toast.out'); await wait(600); box.remove(); slots[i] = null; } };
+}
 async function show() {
-  const i = slots.indexOf(null), f = i < 0 ? null : line.shift(); if (!f) return; const box = slots[i] = document.createElement('div'), big = f.frame === 'challenge', rows = wrap(title(f), 125), head = N('advancements.toast.' + kind(f), 'Advancement Made!'), c = big ? '#f8f' : '#ff0';
-  toasts.style.setProperty('--s', String(guiS())); box.className = 'toast'; box.style.cssText = `top:${i * 32}px;background-image:url('${G('sprites/toast/advancement')}')`; const two = rows.length > 1;
+  const f = line.shift()!, c0 = await place('advancement'), { box } = c0, big = f.frame === 'challenge', rows = wrap(title(f), 125), head = N('advancements.toast.' + kind(f), 'Advancement Made!'), c = big ? '#f8f' : '#ff0';
+  const two = rows.length > 1;
   box.innerHTML = `<img alt=""><span class="h" style="top:${two ? 11 : 7}px;color:${c}">${esc(head)}</span>` + (two ? rows.map((r, n) => `<span class="late" style="top:${Math.trunc(16 - rows.length * 4.5) + n * 9}px">${esc(r)}</span>`).join('') : `<span style="top:18px">${esc(rows[0])}</span>`); if (two) box.classList.add('two'); setIcon(box.querySelector('img')!, iconOf(f));
-  toasts.append(box); sound('ui.toast.in'); if (big) sound('ui.toast.challenge_complete'); await wait(30); box.classList.add('on'); await wait(5600); box.classList.remove('on'); sound('ui.toast.out'); await wait(600); box.remove(); slots[i] = null; void show();
+  if (big) sound('ui.toast.challenge_complete'); await c0.on(); await wait(5600); await c0.off();
 }
 feats.earned = f => {
   if (f.xp) me.w?.life?.giveXp(f.xp); if (!f.mute && rule('show_advancement_messages')) { const [a, b = ''] = N('chat.type.advancement.' + kind(f), '%s has made the advancement %s', t('chatMe'), '\x01').split('\x01'); tell([[a], ['[' + title(f) + ']', f.frame === 'challenge' ? 'featC' : 'featT'], [b]]); }

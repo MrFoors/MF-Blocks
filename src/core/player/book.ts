@@ -1,14 +1,15 @@
 // Книга рецептов без браузера: список по вкладкам и группам (ClientRecipeBook), что можно сделать из того, что есть (StackedContents),
 // и раскладка по сетке (ServerPlaceRecipe, PlaceRecipeHelper). Рецепты, вкладки и группы — из игры (gen/items.ts).
-// Все рецепты известны сразу (в игре открываются по мере находок). ponytail: особые рецепты (фейерверки, починка) в книге не показываются — как в игре
+// Какие рецепты уже открыты — player/recipes.ts. Особые (фейерверки, починка, копии флагов и книг) в книге не показываются, как в игре; покраска, копия карты и стрелы с зельем — показываются
 import { CRAFT, COOK_BOOK } from '../world/gen/items.ts';
 import { maxStack } from '../world/containers.ts';
 import { matchesRecipe } from '../world/crafting.ts';
 import { bare, same, type Inv, type It } from './inventory.ts';
+import { idOf } from './recipes.ts';
 
 export type BookType = 'crafting' | 'furnace' | 'blast_furnace' | 'smoker';
 /** ings — ингредиенты (любой из списка), cells — какой ингредиент в какой клетке (−1 — пусто), w × h — форма; без формы w = 0 */
-export type Recipe = { i: number, type: BookType, ings: string[][], cells: number[], w: number, h: number, result: It, cat: string, group: string };
+export type Recipe = { i: number, /** имя в игре */ id: string, type: BookType, ings: string[][], cells: number[], w: number, h: number, result: It, cat: string, group: string };
 /** вкладки: раздел и значки; первая — «всё» */
 export const TABS: Record<BookType, [string, ...string[]][]> = {
   crafting: [['', 'compass'], ['crafting_equipment', 'iron_axe', 'golden_sword'], ['crafting_building_blocks', 'bricks'], ['crafting_misc', 'lava_bucket', 'apple'], ['crafting_redstone', 'redstone']],
@@ -16,15 +17,22 @@ export const TABS: Record<BookType, [string, ...string[]][]> = {
   blast_furnace: [['', 'compass'], ['blast_furnace_blocks', 'redstone_ore'], ['blast_furnace_misc', 'iron_shovel', 'golden_leggings']],
   smoker: [['', 'compass'], ['smoker_food', 'porkchop']],
 };
+/** покраска (DyeRecipe, TransmuteRecipe) — вещь и краска, копия карты — и до восьми пустых, стрелы с зельем (ImbueRecipe) — зелье посередине */
+function dyed(e: any[], i: number): Pick<Recipe, 'ings' | 'cells' | 'w' | 'h' | 'result'>[] {
+  if (!idOf('crafting_table', i)) return []; const q = e[3], [res, count] = q.result, ing = (n: number) => CRAFT.ing[n], out = (n: number) => ({ id: 'minecraft:' + (res || 'filled_map'), count: n });
+  if (e[2] === 'crafting_imbue') return [{ ings: Array.from({ length: 9 }, (_, c) => ing(c === 4 ? q.source : q.material)), cells: [0, 1, 2, 3, 4, 5, 6, 7, 8], w: 3, h: 3, result: out(count) }];
+  const [a, b, [min, max]] = e[2] === 'crafting_dye' ? [q.target, q.dye, [1, 1]] : [q.input, q.material, q.materialCount];
+  return Array.from({ length: max - min + 1 }, (_, k) => ({ ings: [ing(a), ...Array(min + k).fill(ing(b))], cells: Array.from({ length: min + k + 1 }, (_, c) => c), w: 0, h: 0, result: out(q.addMaterialCountToResult ? count + min + k : count) }));
+}
 const cache = new Map<BookType, Recipe[][]>();
 /** группы рецептов (одна кнопка — одна группа) в порядке игры: по разделам вкладок, внутри — по первому рецепту группы */
 export function collections(type: BookType): Recipe[][] {
   let c = cache.get(type); if (c) return c;
   const list: Recipe[] = type === 'crafting'
-    ? (CRAFT.list as any[][]).flatMap((e, i): Recipe[] => { if (e[0] === 'special') return []; const [cat, group] = CRAFT.book[i], sh = e[0] === 'shaped', [res, count, components] = e.slice(sh ? 4 : 2), raw: number[] = sh ? e[3] : e[1];
+    ? (CRAFT.list as any[][]).flatMap((e, i): Recipe[] => { const [cat, group] = CRAFT.book[i], id = idOf('crafting_table', i)!; if (e[0] === 'special') return dyed(e, i).map(r => ({ i, id, type, cat, group, ...r })); const sh = e[0] === 'shaped', [res, count, components] = e.slice(sh ? 4 : 2), raw: number[] = sh ? e[3] : e[1];
       const cells: number[] = []; let k = 0; for (const v of raw) cells.push(v < 0 ? -1 : k++);
-      return [{ i, type, ings: raw.filter(v => v >= 0).map(v => CRAFT.ing[v]), cells, w: sh ? e[1] : 0, h: sh ? e[2] : 0, result: { id: 'minecraft:' + res, count, ...(components ? { components } : {}) }, cat, group }]; })
-    : COOK_BOOK[type].map(([ing, res, cat, group], i) => ({ i, type, ings: [ing], cells: [0], w: 1, h: 1, result: { id: 'minecraft:' + res, count: 1 }, cat, group }));
+      return [{ i, id, type, ings: raw.filter(v => v >= 0).map(v => CRAFT.ing[v]), cells, w: sh ? e[1] : 0, h: sh ? e[2] : 0, result: { id: 'minecraft:' + res, count, ...(components ? { components } : {}) }, cat, group }]; })
+    : COOK_BOOK[type].map(([ing, res, cat, group], i) => ({ i, id: idOf(type, i)!, type, ings: [ing], cells: [0], w: 1, h: 1, result: { id: 'minecraft:' + res, count: 1 }, cat, group }));
   const by = new Map<string, Recipe[]>(), out: Recipe[][] = [];
   for (const r of list) { const k = r.cat + '|' + r.group, g = r.group ? by.get(k) : undefined; if (g) g.push(r); else { const n = [r]; out.push(n); if (r.group) by.set(k, n); } }
   const ord = TABS[type].map(t => t[0]); c = out.sort((a, b) => ord.indexOf(a[0].cat) - ord.indexOf(b[0].cat)); cache.set(type, c); return c;

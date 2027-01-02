@@ -7,6 +7,7 @@ import { TRADES } from '../world/gen/trades.ts';
 import { MOBS } from '../entity/kinds.ts';
 import { arg, Err, lit, Reader, type Arg, type Node } from './brigadier.ts';
 import type { BlockIn, Coords } from './coords.ts';
+import { ALL } from './recipes.ts';
 import { who } from './select.ts';
 import { climateTable } from '../worldgen/climateTable.ts';
 import { KINDS } from '../structure/list.ts';
@@ -103,6 +104,7 @@ export function tree(solo: boolean, cheats: boolean): Node {
       lit('give', undefined, arg('targets', folk, undefined, arg('item', item, 'give', num('count', 1, undefined, 'give')))),
       lit('kill', 'kill', arg('targets', ent, 'kill')),
       lit('locate', undefined, lit('structure', undefined, arg('structure', structure, 'locate')), lit('biome', undefined, arg('biome', kind('worldgen/biome', () => climateTable().biomes), 'locate'))),
+      lit('recipe', undefined, ...['give', 'take'].map(w => lit(w, undefined, arg('targets', folk, undefined, lit('*', 'recipe'), arg('recipe', one(() => ALL.keys(), v => new Err('recipe.notFound', 'Unknown recipe: %s', v)), 'recipe'))))),
       lit('setblock', undefined, arg('pos', cell, undefined, arg('block', block, 'setblock', ...['destroy', 'keep', 'replace', 'strict'].map(w => lit(w, 'setblock'))))),
       lit('setworldspawn', 'worldspawn', arg('pos', cell, 'worldspawn', arg('rotation', rotation, 'worldspawn'))),
       lit('spawnpoint', 'spawnpoint', arg('targets', folk, 'spawnpoint', arg('pos', cell, 'spawnpoint', arg('rotation', rotation, 'spawnpoint')))),

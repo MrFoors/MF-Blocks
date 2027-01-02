@@ -13,7 +13,7 @@ export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
 /** созданная земля измерения */ export const landUrl = (id: string, gen: number, d: Dim) => dimUrl(id, d) + '/g' + gen + (d === 'overworld' ? '' : d === 'the_end' ? 'e' + END_GEN : 'n' + HELL_GEN) + '/';
 /** новый мир — первым в списке; без краёв (решил пользователь 2026-12-25). Земля создастся, когда его откроют */
 export function makeWorld(name: string, seed: string, how: Pick<SoloWorld, 'mode' | 'diff' | 'hard' | 'cmds' | 'rules' | 'opts'>): SoloWorld {
-  const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(seed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN, ...how }; soloSave([w, ...soloList()]); return w;
+  const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(seed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN, ...how }; localStorage.setItem(soloKey('mfb-recipes', w.id), '{}'); /* рецепты открываются по мере находок; у прежних миров записи нет — там известны все */ soloSave([w, ...soloList()]); return w;
 }
 export const renameWorld = (id: string, name: string) => soloSave(soloList().map(w => w.id === id ? { ...w, name } : w));
 export async function dropWorld(w: SoloWorld) {

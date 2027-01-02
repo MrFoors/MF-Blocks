@@ -653,6 +653,7 @@ export class Core {
   /** забрал результат из печи (FurnaceResultSlot.onTake) — опыт у ног игрока */
   private smelted(k: string, was: unknown, v: string | null) {
     const m = /^minecraft:(furnace|smoker|blast_furnace)\[/.exec(this.world.get(k) ?? ''), p = this.player, n = (b: any) => b?.Items?.find((i: Item & { Slot: number }) => i.Slot === 2)?.count ?? 0; if (!m || !p || n(was) <= n(v ? JSON.parse(v) : null)) return;
+    for (const id of this.hop.furnaceUsed(k)) this.feat('smelted', { name: m[1] + ' ' + id });
     for (const x of this.hop.furnaceXp(k, m[1], this.env.random || Math.random)) this.xp.award((p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2, x);
   }
   private setData(k: string, v: string | null) {

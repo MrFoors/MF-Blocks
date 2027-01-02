@@ -42,28 +42,29 @@ function fits(i: number, inp: NonNullable<ReturnType<typeof input>>) {
     const at = (flip: boolean) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!test(c[flip ? w - 1 - x + y * w : x + y * w], inp.cells[x + y * w])) return false; return true; };
     return !SYM[i] && at(true) || at(false);
   }
-  if (e[0] !== 'shapeless' || e[1].length !== inp.n) return false;
+  if (e[0] === 'special') return !!special(e[2], e[3], inp, test);
+  if (e[1].length !== inp.n) return false;
   const items = inp.cells.filter(Boolean); return items.length === 1 ? test(e[1][0], items[0]) : shapeless(e[1], items);
 }
 /** в сетке 3×3 лежит именно этот рецепт (Recipe.matches) — для книги рецептов */
 export function matchesRecipe(i: number, grid: Slot[]) { prep(); const inp = input(grid); return !!inp && fits(i, inp); }
 const left = (s: Slot): Slot => { const r = s && REMAINDER[base(s.id)]; return r ? { id: 'minecraft:' + r, count: 1 } : null; };
 /** рецепт для сетки 3×3: результат и что остаётся (ведро от молока…), или null — не крафтится */
-export function craft(grid: Slot[]): { result: { id: string, count: number, components?: unknown }, rest: Slot[] } | null {
+export function craft(grid: Slot[]): { result: { id: string, count: number, components?: unknown }, rest: Slot[], /** номер в CRAFT.list */ i: number } | null {
   prep(); const inp = input(grid); if (!inp) return null;
   const list = CRAFT.list as Entry[];
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (e[0] === 'special') { // у каждого своё правило (specials.ts)
-      if (e[2] === 'crafting_special_repairitem') { const two = inp.n === 2 ? inp.cells.filter(Boolean) as NonNullable<Slot>[] : null, r = two && repair(two[0], two[1]); if (r) return { result: r, rest: grid.map(() => null) }; continue; }
+      if (e[2] === 'crafting_special_repairitem') { const two = inp.n === 2 ? inp.cells.filter(Boolean) as NonNullable<Slot>[] : null, r = two && repair(two[0], two[1]); if (r) return { result: r, rest: grid.map(() => null), i }; continue; }
       const m = special(e[2], e[3], inp, test); if (!m) continue;
-      const kept = new Set(m.keep?.map(c => inp.at(c))); return { result: m.result, rest: grid.map((s, c) => s && kept.has(c) ? { ...s, count: 1 } : left(s)) };
+      const kept = new Set(m.keep?.map(c => inp.at(c))); return { result: m.result, rest: grid.map((s, c) => s && kept.has(c) ? { ...s, count: 1 } : left(s)), i };
     }
     if (!fits(i, inp)) continue;
     const [res, cnt, comp] = (e[0] === 'shaped' ? e.slice(4) : e.slice(2)) as [string, number, unknown?];
     // CraftingRecipe.getRemainingItems: у каждого предмета сетки — его остаток (ведро, бутылка)
     const rest = grid.map(left);
-    return { result: { id: 'minecraft:' + res, count: cnt, ...(comp ? { components: comp } : {}) }, rest };
+    return { result: { id: 'minecraft:' + res, count: cnt, ...(comp ? { components: comp } : {}) }, rest, i };
   }
   return null;
 }

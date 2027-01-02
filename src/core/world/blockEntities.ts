@@ -86,6 +86,7 @@ export class BlockEntities {
   crafterFire(x: number, y: number, z: number, s: string) { fire(this, this.part(K(x, y, z), s), s); }
   dispense(x: number, y: number, z: number, s: string) { dispense(this, this.part(K(x, y, z), s), s); }
   private furnace(k: string) { const h = this.list.get(k); return h?.box === furnace ? h.own as Furnace : undefined; }
+  /** из чего приготовлено то, что ещё не забрали */ furnaceUsed(k: string) { return [...this.furnace(k)?.used?.keys() ?? []]; }
   furnaceXp(k: string, block: string, rnd: () => number) { return furnaceXp(this.furnace(k), block, rnd); }
   /** [осталось гореть, всего гореть, готовится, всего готовить] (окно печи — огонёк и стрелка) */
   furnaceState(k: string) { const f = this.furnace(k); return f ? [f.lit, f.litTotal, f.cook, f.cookTotal] : null; }

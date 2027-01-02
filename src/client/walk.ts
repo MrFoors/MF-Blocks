@@ -63,7 +63,7 @@ import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import { openPause, pauseEl, pauseKey } from './ui/pause.ts';
 import { died, dug, hurts, item, saveStats, stat, statEnd, statTick, stood, struck } from './stats.ts'; import './ui/stats.ts';
-import { burst, feat, featRide, featStep, tapped } from './feats.ts'; import './ui/feats.ts';
+import { burst, feat, featRide, featStep, tapped } from './feats.ts'; import './ui/feats.ts'; import './ui/newRecipes.ts';
 import { chatEl, clearChat, closeChat, openChat, tell } from './ui/chat.ts';
 import { f3Hook, f3Key, f3Off, f3Up, optEl, optKey } from './ui/debug.ts';
 import { gizmos } from '../render/gizmos.ts';

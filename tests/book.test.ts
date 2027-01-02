@@ -21,7 +21,7 @@ test('все рецепты — на известных вкладках; гру
 });
 test('каждый рецепт книги раскладывается и крафтит то, что обещал', () => {
   for (const r of collections('crafting').flat()) {
-    const need = new Map<string, number>(); for (const l of r.ings) need.set(l[0], (need.get(l[0]) ?? 0) + 1);
+    const need = new Map<string, number>(); for (const l of r.ings) { const id = l.includes('filled_map') ? 'filled_map' : r.w || r.ings.length !== 2 ? l[0] : l.find(x => x !== r.result.id.slice(10)) ?? l[0]; need.set(id, (need.get(id) ?? 0) + 1); } // чёрный мешок чёрной краской не красят
     const s = setup([...need].flatMap(([id, n]) => Array.from({ length: n }, () => it(id))).slice(0, 36)); assert.equal(s.go(r), 'ok', r.result.id);
     const res = craft(s.cells); assert.ok(res, r.result.id + ' ' + s.show()); assert.deepEqual([res.result.id, res.result.count], [r.result.id, r.result.count]);
   }
