@@ -25,7 +25,7 @@ export type Wave = { ev: Noise, at: number[], far: number, who: Ent | null, owne
 /** кто слушает (VibrationSystem.User и Data) */
 export type Ear = {
   /** где слушает; радиус в блоках; больше не слушает */ at: () => number[], range: number, gone: () => boolean,
-  /** какие события слышит; сможет ли услышать сейчас (canReceiveVibration); услышал (onReceiveVibration): клетка шума */ hears?: (ev: Noise) => boolean, can: (ev: Noise, cell: number[], who: Ent | null) => boolean, got: (w: Wave, cell: number[]) => void,
+  /** какие события слышит; сможет ли услышать сейчас (canReceiveVibration); услышал (onReceiveVibration): клетка шума */ hears?: (ev: Noise) => boolean, /** датчик или хранитель: прокрался мимо — достижение */ wary?: () => void, can: (ev: Noise, cell: number[], who: Ent | null) => boolean, got: (w: Wave, cell: number[]) => void,
   /** отправилась — показать, как летит: откуда и сколько тиков */ flies?: (from: number[], ticks: number) => void,
   // состояние: летящая, сколько тиков осталось; лучшая за тик, в который услышал
   wave?: Wave | null, left?: number, best?: { w: Wave, t: number } | null,
@@ -45,7 +45,7 @@ export class Vibrations {
     let heard = false; if (!this.ears.size || !(ev in FREQ)) return heard; const c = cellOf(at);
     for (const e of this.ears) {
       const to = e.at(), d0 = to[0] - at[0], d1 = to[1] - at[1], d2 = to[2] - at[2], far = e.range + 2; if (d0 * d0 + d1 * d1 + d2 * d2 > far * far) continue; // заведомо далеко — сотни датчиков в глубокой тьме
-      if (e.gone()) { this.ears.delete(e); continue; } if (e.wave || !(e.hears?.(ev) ?? true) || o.sneaks && QUIET.test(ev) || o.soft || muffles(o.state)) continue;
+      if (e.gone()) { this.ears.delete(e); continue; } if (o.sneaks && e.wary && !e.wave && (e.hears?.(ev) ?? true) && QUIET.test(ev) && cellOf(to).reduce((n, v, i) => n + (v - c[i]) ** 2, 0) <= e.range ** 2) e.wary(); if (e.wave || !(e.hears?.(ev) ?? true) || o.sneaks && QUIET.test(ev) || o.soft || muffles(o.state)) continue;
       const d = cellOf(to); if ((c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2 > e.range ** 2 || !e.can(ev, c, who) || this.blocked(at, to)) continue;
       this.keep(e, ev, at, to, who, o.owner ?? null); heard = true;
     }

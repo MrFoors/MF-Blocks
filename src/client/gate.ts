@@ -19,6 +19,7 @@ import { lookHome, seekRift, spawnAt } from './tiles.ts';
 import { homeAt } from './bed.ts';
 import { dimUrl } from './worlds.ts';
 import { dGet, dPut } from './ui/projects.ts';
+import { feat, featLeave, featTrip } from './feats.ts';
 import { me } from './item/item.ts';
 import { boxesAt, leave, remount, respawn } from './walk.ts';
 import type { Guest } from '../server/passage.ts';
@@ -36,7 +37,7 @@ function touched(w: Walker, end: false | 'pit' | 'rift' = false): [number, numbe
 export function gateTick(w: Walker) {
   if (trip.on) return; const at = touched(w), pit = touched(w, 'pit'), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
   if (rest) { if (at || pit) rest = 10; else rest--; return; } // getDimensionChangingDelay: у игрока 10 тиков, и они не идут, пока он в портале
-  if (hush1) hush1--; else if (SOLO && DIM === 'the_end' && !me.riding() && !w.life?.dead) { const at = touched(w, 'rift'); if (at) { hush1 = 10; sendRift(at); } }
+  if (hush1) hush1--; else if (SOLO && DIM === 'the_end' && !me.riding() && !w.life?.dead) { const at = touched(w, 'rift'); if (at) { feat('enter_block', { name: 'end_gateway' }); hush1 = 10; sendRift(at); } }
   if (pit && SOLO && world.endless && !me.riding() && !w.life?.dead) return void fall(w);
   if (!at) { time = Math.max(0, time - 4); return; } if (!time) cell = at;
   if (!SOLO || !world.endless || me.riding() || w.life?.dead || DIM === 'overworld' && !rule('allow_entering_nether_using_portals')) return;
@@ -75,7 +76,7 @@ async function sendOff(to: Dim, l: Guest[]) {
 
 async function cross(w: Walker, at: [number, number, number]) {
   const to: Dim = DIM === 'the_nether' ? 'overworld' : 'the_nether', k = to === 'the_nether' ? 1 / 8 : 8, g = gateAt((x, y, z) => world.at(x, y, z), at), goal = [w.x + .5, w.y + .5, w.z + .5].map((v, i) => Math.floor(i === 1 ? v : v * k)) as [number, number, number];
-  await goThere(w, to, goal, async () => ({ at: goal, gate: (await known(to, goal, to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: g?.axis ?? 'x', rel: g ? within(g, [w.x + .5, w.y + .5, w.z + .5], .6, w.height()) : [.5, 0, 0] }));
+  featLeave(to); await goThere(w, to, goal, async () => ({ at: goal, gate: (await known(to, goal, to === 'the_nether' ? 16 : 128) ?? undefined) as Due['gate'], axis: g?.axis ?? 'x', rel: g ? within(g, [w.x + .5, w.y + .5, w.z + .5], .6, w.height()) : [.5, 0, 0] }));
   sound('block.portal.travel', .25, Math.random() * .4 + .8);
 }
 /** портал Края (EndPortalBlock): без ожидания — на площадку; из Края — к своей кровати или к началу мира. Первый выход — титры (showEndCredits); kin — верхом или за жемчугом: не к себе, а туда, куда выйдут они */
@@ -88,10 +89,10 @@ async function fall(w: Walker, kin?: [number, number, number]) {
 export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
   if (trip.on) return; trip.on = true; time = 0; veil.hidden = true; // качка проходит уже на той стороне, как в игре
   try {
-    openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
+    const left = DIM; openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, trader, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake, trader }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
     leaveDim(to); store.set('mfb-gate', task ? JSON.stringify(task) : ''); w.place(p[0], p[1] - .5, p[2]); w.vx = w.vy = w.vz = 0; w.fallDist = 0; store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); // одним махом: закрыли вкладку — откроется уже здесь
     sendPause(false); await loadWorld(done => loadStep('land', done), carry); w.min = world.min; shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499; lookHome();
-    await arrive(w); await landDrawn(k => loadStep('draw', k)); await viewReady(); $('load').hidden = true;
+    await arrive(w); await landDrawn(k => loadStep('draw', k)); await viewReady(); $('load').hidden = true; featTrip(left);
   } catch (e) { mc.noteErr(e); console.error(e); $('loadT').textContent = t('fail') + ' [' + ((e as Error)?.message || e) + ']'; const b = $('retry'); b.hidden = false; b.onclick = () => { leave.ok = true; location.reload(); }; return; } // мир записан, место — тоже: после перезагрузки продолжится отсюда
   trip.on = false;
 }

@@ -71,7 +71,7 @@ export const cat: Kind = {
     wildPrey(b, 1, /^rabbit$/); wildPrey(b, 1, /^turtle$/, hatchling);
   },
   think: b => { S(b).sneaks = prowls(b); }, // customServerAiStep
-  hatch: (w, e) => { e.color = 'red'; e.skin = CATS[Math.floor(w.env.random() * CATS.length)]; e.voiced = w.env.random() < .5 ? '' : 'royal'; },
+  hatch: (w, e) => { e.color = 'red'; const l = w.env.full?.() ? [...CATS, 'all_black'] : CATS; e.skin = l[Math.floor(w.env.random() * l.length)]; /* ponytail: в хижине ведьмы — как везде, а в игре там всегда чёрная */ e.voiced = w.env.random() < .5 ? '' : 'royal'; },
   child: (w, a, b, r) => { const skin = (r.int(2) ? a : b).skin; return a.tame ? { skin, tame: true, color: mixed(a.color, b.color, w.env.random) } : { skin, color: 'red' }; },
   ate: (w, e) => w.env.sound(e, `entity.${petVoice(e)}.eat`, 1, 1),
   use: (w, e, item, b) => { // Cat.mobInteract

@@ -9,7 +9,8 @@ import { P, sendSign, world } from '../../editor/edit.ts';
 import { waxParticles } from '../../render/particles.ts';
 import { cam, gfx } from '../../render/scene.ts';
 import { inks } from '../../render/signs.ts';
-import { spend } from '../inv.ts';
+import { tapDone } from '../feats.ts';
+import { pinv, spend } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { st } from '../state.ts';
 import { walker } from '../walk.ts';
@@ -32,7 +33,7 @@ export function signUse(k: string, normal?: number[]): boolean {
   const item = mc.baseOf(st.cur ?? ''), [x, , z] = P(k), at = feet(), d = bes.get(k) as Sign | undefined;
   if (item.endsWith('_hanging_sign') && hangs(s) && normal) { const f = mc.parse(s).props.facing; if (f ? !(/north|south/.test(f) ? normal[2] : normal[0]) : normal[1] === -1) return false; } // shouldTryToChainAnotherHangingSign
   const face = faceOf(s, x, z, ...at), p = press(s, d, item, face); if (!p) return false;
-  if (p.open) { openSign(k, s, face, at); return true; } if (p.sound) sendSign(k, item, at); if (p.wax) waxParticles(...(P(k) as [number, number, number])); if (p.spend) spend(); return true;
+  if (p.open) { openSign(k, s, face, at); return true; } if (p.sound) { tapDone(pinv.items[st.slot], k); sendSign(k, item, at); } if (p.wax) waxParticles(...(P(k) as [number, number, number])); if (p.spend) spend(); return true;
 }
 export function openSign(k: string, s: string, face: Face, at?: [number, number]) {
   if (!cont.hidden) return; document.exitPointerLock?.(); const d = bes.get(k) as Sign | undefined, hang = hangs(s), wall = /_wall_sign\b/.test(s) && !hang, { line: h, width } = sizeOf(s), wood = mc.parse(s).name.replace(/_(wall_)?(hanging_)?sign$/, '');

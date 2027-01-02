@@ -8,6 +8,7 @@ import { world } from '../../editor/edit.ts';
 import { icon } from '../../render/icons.ts';
 import { Wobbler, bearing, facing, frameOf, model, needles } from '../../render/item/needle.ts';
 import { dayTime } from '../day.ts';
+import { tapDone } from '../feats.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { DIM, store } from '../state.ts';
@@ -41,7 +42,7 @@ let n = 0;
 export const compass: Item = {
   block: (h, s) => {
     if (!s.startsWith('minecraft:lodestone')) return false; const it = pinv.items[pinv.selected]; if (!it || bare(it.id) !== 'compass') return false; const pos = h.key!.split(',').map(Number), one: NonNullable<It> = { ...it, count: 1, components: { ...it.components as object, [TRACK]: { target: { pos, dimension: 'minecraft:' + DIM }, tracked: true } } };
-    sound('item.lodestone_compass.lock', 1, 1, pos); if (own.survival && it.count === 1) pinv.items[pinv.selected] = one; else { if (own.survival) pinv.shrink(pinv.selected, 1); give(one); } toBar(); return true;
+    sound('item.lodestone_compass.lock', 1, 1, pos); tapDone(it, h.key!); if (own.survival && it.count === 1) pinv.items[pinv.selected] = one; else { if (own.survival) pinv.shrink(pinv.selected, 1); give(one); } toBar(); return true;
   },
   once: true,
   tick: () => {

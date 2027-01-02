@@ -44,7 +44,7 @@ export function shootFrom(w: Shots, what: string, x: number, y: number, z: numbe
   let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - (m.brow ? 0 : f32(.1)), z], id = 0;
   const kind = bow ? item?.id === 'minecraft:spectral_arrow' ? 'spectral_arrow' : 'arrow' : what;
   const s = w.taped(kind); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
-  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 }, ...(charmsOf(item).loyalty ? { loyal: charmsOf(item).loyalty } : {}) } : { ...loaded(item), crit, ...charmed(charms) }) });
+  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 }, ...(charmsOf(item).loyalty ? { loyal: charmsOf(item).loyalty } : {}) } : { ...loaded(item), ...(xbow ? { cross: true } : {}), crit, ...charmed(charms) }) });
   return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0, ...(kind === 'wind_charge' ? small : {}), ...filled(kind, item?.components) });
 }
 /** снежный голем бросает (SnowGolem.performRangedAttack): от глаз − 0.1 туда, где глаза цели − 1.1, чем дальше — тем выше; сила 1.6, разброс 12 */

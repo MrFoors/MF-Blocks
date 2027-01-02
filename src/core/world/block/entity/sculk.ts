@@ -22,7 +22,7 @@ const SIDES = ['down', 'up', 'north', 'south', 'west', 'east'], REPLY = ['', 'ne
 /** getRedstoneStrengthForDistance */ export const strength = (far: number, range: number) => Math.max(1, 15 - Math.floor(15 / range * far));
 const own = (r: BlockEntities, k: string) => r.entry(k)?.own as Listens | undefined, busy = (h: Entry) => { const { ear } = h.own as Listens; return !!(ear.wave || ear.best); };
 /** общее: слушает, пока блок стоит и его кусок не спит */
-function hear(r: BlockEntities, p: Part, range: number, more: Pick<Ear, 'hears' | 'can' | 'got'>): Listens {
+function hear(r: BlockEntities, p: Part, range: number, more: Pick<Ear, 'hears' | 'can' | 'got' | 'wary'>): Listens {
   const at = mid(p), o: Listens = { warn: 0, loud: null, ear: { at: () => at, range, gone: () => own(r, p.k) !== o, flies: (from, ticks) => r.env.sculk?.flies(from, at, ticks), ...more } }; r.env.sculk?.listen(o.ear); return o;
 }
 const ticks = (r: BlockEntities, h: Entry) => { r.env.sculk?.pass((h.own as Listens).ear); return busy(h); };
@@ -36,7 +36,7 @@ function activate(r: BlockEntities, p: Part, w: Wave, cell: number[], range: num
   env.noise('sculk_sensor_tendrils_clicking', mid(p), w.who);
 }
 const sense = (range: number): Box => ({
-  load: (r, p) => hear(r, p, range, {
+  load: (r, p) => hear(r, p, range, { wary: () => r.env.feat?.('avoid_vibration', {}),
     hears: ev => FREQ[ev] > 0, got: (w, cell) => activate(r, p, w, cell, range),
     can: (ev, c) => { const s = r.env.get(p.x, p.y, p.z); if ((ev === 'block_destroy' || ev === 'block_place') && c[0] === p.x && c[1] === p.y && c[2] === p.z || prop(s, 'sculk_sensor_phase') !== 'inactive') return false;
       if (range !== 16) return true; const side = OPP[prop(s, 'facing')!], only = r.env.sculk!.back(p.x + D[side][0], p.y + D[side][1], p.z + D[side][2], side); return !only || FREQ[ev] === only; }, // калиброванный: сигнал сзади — какую частоту слушать

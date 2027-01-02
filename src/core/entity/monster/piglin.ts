@@ -76,7 +76,7 @@ const halt = (b: Brain) => { mindOf(b).forget('walk'); b.path = null; };
 function hold(b: Brain, id: string) { const { e, env } = b; if (e.mouth) env.drop(e, 0, e.mouth, 1); e.mouth = id; mindOf(b).setFor('admire', true, 119); }
 /** PiglinAi.pickUpItem */
 function take(b: Brain, i: Ent & { item?: { id: string, count: number } }) {
-  const m = mindOf(b), { e, env } = b; halt(b); const all = nm(i.item!.id) === 'gold_nugget', n = all ? i.item!.count : 1, id = env.grab(e, i, all || 'one');
+  const m = mindOf(b), { e, env } = b; if ((i as { mine?: boolean }).mine) env.feat?.('thrown_item_picked_up_by_entity', { item: i.item, entity: { type: e.type, baby: e.age < 0 } }); halt(b); const all = nm(i.item!.id) === 'gold_nugget', n = all ? i.item!.count : 1, id = env.grab(e, i, all || 'one');
   if (LOVED.test(id)) { m.forget('reach'); hold(b, id); } else if (FOOD.test(id) && !m.has('ate')) m.setFor('ate', true, 200); else stash(b, id, n);
 }
 /** stopHoldingOffHandItem: налюбовался — за слиток отдаёт вещи (deal), остальное оставляет себе; маленький берёт в руку */

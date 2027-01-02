@@ -5,6 +5,7 @@ import { brewIn } from '../../core/world/potion.ts';
 import { edit, sendChorus, sendNoise } from '../../editor/edit.ts';
 import { eatParticles } from '../../render/particles.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
+import { feat } from '../feats.ts';
 import { sound, tri } from '../sound.ts';
 import { st } from '../state.ts';
 import { held, me, offHeld, since, type Item } from './item.ts';
@@ -22,6 +23,7 @@ function crumbs(n: number) {
   if (!drink) eatParticles(what, w.x + .5, w.y + .5 + w.eye, w.z + .5, w.yaw, w.pitch, n);
 }
 function finish() {
+  feat('consume_item', { item: pinv.items[left ? OFFHAND : st.slot] });
   crumbs(16); sendNoise(FOOD[what][4] ? 'drink' : 'eat'); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
   L?.eat(f[0], f[1]); if (what === 'milk_bucket') me.w!.fx.clear(); else if (what === 'honey_bottle') me.w!.fx.clear('poison');
   for (const [p, ...l] of EATS[what] ?? []) if (Math.random() < p) dose(l); // ApplyStatusEffectsConsumeEffect
