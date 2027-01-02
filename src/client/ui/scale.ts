@@ -19,3 +19,5 @@ const here = () => { const dpr = devicePixelRatio || 1; if (pc.matches) return d
 export const choices = (): [any, string][] => [[0, 'auto'], ...here().map((_, i): [any, string] => [i + 1, String(i + 1)])];
 /** auto — сколько влезает в это окно; выбран номер — не крупнее его. На ПК и «Авто» — один масштаб на всё: раньше инвентарь раздувался во весь экран и номера не слушал (заметил пользователь 2027-01-02) */
 export const cap = (auto: number) => { const l = here(), n = gfx.gui ?? 0; return n > 0 && n < l.length ? Math.min(auto, l[n - 1]) : pc.matches ? Math.min(auto, l[l.length - 1]) : auto; };
+/** масштаб хотбара на телефоне, как посчитает hotbar.ts (sizeHud): редактору кнопок в меню, где самого хотбара нет */
+export const hudBar = () => { const land = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)').matches; return cap(autoBar(innerWidth - (land ? 192 : 8) - 50, 182, innerHeight, land, devicePixelRatio || 1)); };
