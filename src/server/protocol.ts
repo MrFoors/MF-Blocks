@@ -276,7 +276,7 @@ export type Event =
   | { t: 'rideFell', dmg: number }
   | { /** попугаи на плечах игрока: окрас, левое и правое */ t: 'perch', birds: string[] }
   | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number, /** усилитель: 0 — первый уровень */ amp?: number, /** от маяка */ soft?: boolean }
-  | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
+  | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string, /** сидит моб */ full: number][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
   /** ядро что-то ещё считает (вода течёт, редстоун тикает) — клиенту не засыпать */

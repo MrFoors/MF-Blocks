@@ -10,13 +10,15 @@ import { MOBS } from '../core/entity/kinds.ts';
 import { secTouch, type Ent } from '../core/entity/base.ts';
 import type { Mob } from '../core/entity/mob.ts';
 import type { Mobs } from '../core/entity/mobs.ts';
+import type { Cart, Minecarts } from '../core/entity/minecart.ts';
+import { alight } from '../core/entity/vehicle/cartCrew.ts';
 import type { Level } from '../core/world/level.ts';
 
 export type Named = { type: string, name?: string };
 export type Order = { run: string, args: Record<string, any>, path: string[], /** кто пишет: ноги по игре */ me: Who, /** сколько блоков за раз (max_block_modifications) */ limit: number };
 /** done — с кем вышло (кроме игрока), self — игрок среди выбранных, n — сколько блоков, to — куда перенести, turn — поворот и наклон, wrong — ошибка */
 export type Done = { run: string, args: Record<string, any>, path: string[], done: Named[], self?: boolean, n?: number, to?: number[], turn?: number[], dest?: Named, wrong?: [string, string, ...unknown[]] };
-export type OrderEnv = { sim: () => Ent[], mobs: Mobs, level: Level, remove: (e: Ent) => void, cart: (type: string, at: number[]) => void, tnt: (at: number[]) => void, bolt: (at: number[]) => void, orb: (at: number[]) => void, diff: () => number, /** блоки сменились */ changed: (keys: string[]) => void };
+export type OrderEnv = { sim: () => Ent[], mobs: Mobs, carts: Minecarts, level: Level, remove: (e: Ent) => void, cart: (type: string, at: number[]) => void, tnt: (at: number[]) => void, bolt: (at: number[]) => void, orb: (at: number[]) => void, diff: () => number, /** блоки сменились */ changed: (keys: string[]) => void };
 
 const typeOf = (e: any): string => e.kind === 'mob' || e.kind === 'minecart' ? e.type : e.kind === 'xp' ? 'experience_orb' : e.kind === 'falling' ? 'falling_block' : e.kind === 'hook' ? 'fishing_bobber' : e.kind === 'arrow' ? e.trident ? 'trident' : /spectral/.test(e.ammo?.id) ? 'spectral_arrow' : 'arrow' : e.kind === 'thrown' ? e.what : e.kind;
 const sight = (e: Ent): Who => ({ id: e.id, type: typeOf(e), name: (e as Mob).name, x: e.x, y: e.y, z: e.z, wide: e.wide ? e.wide * 2 : .25, tall: e.tall ?? .25, yaw: (e as Mob).yaw ?? 0, pitch: (e as Mob).pitch ?? 0 });
@@ -44,7 +46,7 @@ function carry({ run, args, path, me, limit }: Order, w: OrderEnv, out: Done) {
       if (Math.abs(to[0]) > OUT || Math.abs(to[2]) > OUT || Math.abs(to[1]) >= 2e7) throw new Err('commands.teleport.invalidPosition', 'Invalid position for teleport'); out.to = to;
       const r = args.rotation as Coords['v'] | undefined, from = goal ? sight(goal) : me, turn = r ? r.map((q, i) => q.n + (q.rel ? [me.yaw, me.pitch][i] : 0)) : args.destination ? [from.yaw, from.pitch] : undefined; // к кому-то — и смотрит, как он (teleportToEntity)
       if (turn) out.turn = [((turn[0] + 180) % 360 + 360) % 360 - 180, Math.max(-90, Math.min(90, turn[1]))];
-      each(e => { const m = e as Mob; if (e.kind === 'mob' && m.aboard !== undefined) { const v = w.sim().find(q => q.id === m.aboard) as Mob | undefined; if (v) w.mobs.getDown(m, v); } e.x = e.xo = to[0]; e.y = e.yo = to[1]; e.z = e.zo = to[2]; e.vx = e.vy = e.vz = 0; e.onGround = false; if (e.kind === 'mob') { m.fall = 0; m.path = []; if (out.turn) { m.rot = m.head = out.turn[0]; m.pitch = out.turn[1]; } w.mobs.changed.add(m); } secTouch(e); return true; }); break; }
+      each(e => { const m = e as Mob; if (e.kind === 'mob' && m.aboard !== undefined) { const v = w.sim().find(q => q.id === m.aboard) as Mob | Cart | undefined; if (v?.kind === 'minecart') alight(w.mobs, w.carts, v, m); else if (v) w.mobs.getDown(m, v); } e.x = e.xo = to[0]; e.y = e.yo = to[1]; e.z = e.zo = to[2]; e.vx = e.vy = e.vz = 0; e.onGround = false; if (e.kind === 'mob') { m.fall = 0; m.path = []; if (out.turn) { m.rot = m.head = out.turn[0]; m.pitch = out.turn[1]; } w.mobs.changed.add(m); } secTouch(e); return true; }); break; }
     case 'summon': {
       const type = args.entity as string, p = args.pos ? at(args.pos) : [me.x, me.y, me.z]; if (Math.abs(p[0]) >= OUT || Math.abs(p[2]) >= OUT || Math.abs(p[1]) >= 2e7) throw new Err('commands.summon.invalidPosition', 'Invalid position for summon');
       if (KIN[type] === 'monster' && !w.diff()) throw new Err('commands.summon.failed.peaceful', 'Monsters cannot be summoned in Peaceful difficulty');

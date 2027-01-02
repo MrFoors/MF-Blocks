@@ -3,12 +3,13 @@
 // на 0.06 (стоит — толчок 0.02 от целого блока сзади), без питания тормозит (× 0.5, медленнее 0.03 — стоп); сдвиг не больше 0.4 за тик
 // (в воде 0.2), сопротивление × 0.96. Без рельсов — comeOffTrack (на земле × 0.5, в воздухе × 0.95). Кактус бьёт: урон × 10 копится,
 // убывает на 1 за тик, больше 40 — вагонетка ломается и роняет себя предметом. Лава (в ней или в котле с лавой) — урон 4.
-// ponytail: нет посадки сущностей (pushAndPickupEntities) —
-// добавить со сценой, где они видны.
+// Мобы в вагонетке — vehicle/cartCrew.ts.
 import type { Item } from './items.ts';
+import type { Mobs } from './mobs.ts';
+import { empty, pick, touches } from './vehicle/cartCrew.ts';
 import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
-import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { box, eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';
 import { msin, mcos } from '../mth.ts';
@@ -19,7 +20,7 @@ export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: 
   /** поворот (yRot, градусы) и «задом наперёд» (flipped) — для толчков */
   yRot?: number, flip?: boolean,
   /** седок-игрок (только обычная вагонетка — isRideable): нажатые вперёд/назад (fwd) и влево/вправо (side, влево +1) и его поворот (градусы) */
-  rider?: { fwd: number, side: number, yaw: number } };
+  rider?: { fwd: number, side: number, yaw: number }, /** седок-моб (номер) */ crew?: number[], /** ещё трясётся (hurtTime) */ jolt?: number };
 
 export type CartEnv = {
   /** включено ли правило игры */ on?: (rule: string) => boolean,
@@ -37,6 +38,7 @@ export type CartEnv = {
   explode?: (e: Cart, x: number, y: number, z: number, r: number, primed: boolean) => void,
   /** вагонетка с седоком пропала (сломали, взорвалась) — седок слезает (LivingEntity.dismountVehicle) */
   unride?: (e: Cart) => void,
+  /** активирующий рельс высадил игрока */ eject?: (e: Cart) => void, mobs?: () => Mobs,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
@@ -85,11 +87,11 @@ export class Minecarts {
     }
     this.spawn(x + .5 + d[0] * 1.125, y + d[1] + off, z + .5 + d[2] * 1.125, type); return true;
   }
-  remove(e: Ent) { if ((e as Cart).rider) { this.env.unride?.(e as Cart); (e as Cart).rider = undefined; } e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Cart); this.gone.push(e.id); }
+  remove(e: Ent) { if ((e as Cart).rider) { this.env.unride?.(e as Cart); (e as Cart).rider = undefined; } e.removed = true; if ((e as Cart).crew && this.env.mobs) empty(this.env.mobs(), this, e as Cart); const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Cart); this.gone.push(e.id); }
 
   /** AbstractMinecart.tick → OldMinecartBehavior.tick */
   tick(e: Cart) {
-    if (e.damage > 0) e.damage = f32(e.damage - 1);
+    if (e.jolt) e.jolt--; if (e.damage > 0) e.damage = f32(e.damage - 1);
     e.xo = e.x; e.yo = e.y; e.zo = e.z; const yo = e.yRot ?? 0;
     e.vy -= e.wet ? .005 : .04; // applyGravity
     const [px, py, pz] = this.railPos(e), s = this.env.get(px, py, pz);
@@ -119,7 +121,7 @@ export class Minecarts {
   }
   /** pushAndPickupEntities: вагонетки в коробке, раздутой на 0.2 вбок, толкаются (AbstractMinecart.push → pushOtherMinecart) */
   private pushOthers(e: Cart) {
-    const f = f32(.2);
+    const f = f32(.2); if (e.type === 'minecart' && this.env.mobs && e.vx * e.vx + e.vz * e.vz >= .01) pick(this.env.mobs(), e, [e.x - W - f, e.y, e.z - W - f, e.x + W + f, e.y + H, e.z + W + f]);
     for (const o of this.env.list) {
       if (o === e || o.removed || o.kind !== 'minecart' || Math.abs(o.x - e.x) >= 2 * W + f || Math.abs(o.z - e.z) >= 2 * W + f || o.y >= e.y + H || e.y >= o.y + H) continue;
       this.push(o as Cart, e);
@@ -142,7 +144,8 @@ export class Minecarts {
   }
   /** activateMinecart (активирующий рельс): воронка выключается под сигналом, TNT поджигается */
   private activate(e: Cart, on: boolean) {
-    if (e.type === 'hopper_minecart') e.off = on;
+    if (e.type === 'minecart' && on) { if (e.rider) this.env.eject?.(e); if (e.crew && this.env.mobs) empty(this.env.mobs(), this, e); if (!e.jolt) { e.jolt = 10; e.damage = 50; this.env.shake?.(e); } } // Minecart.activateMinecart
+    else if (e.type === 'hopper_minecart') e.off = on;
     else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) { e.fuse = 80; this.env.primed?.(e.x, e.y, e.z); }
   }
   /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
@@ -159,7 +162,7 @@ export class Minecarts {
   }
   /** move + applyEffectsFromBlocks (старое движение: клетки только там, где вагонетка стоит) */
   private move(e: Cart, m: number[]) {
-    e.path = []; const y0 = e.y; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); // canVehicleCollide: вагонетки упираются друг в друга
+    e.path = []; const y0 = e.y; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); if (this.env.mobs) for (const o of touches(this.env.mobs(), e)) MOVING.solids!.push(box(o)); // canVehicleCollide: вагонетки упираются друг в друга и в мобов
     try { move(e, this.env.get, this.env.minY, .04, m); } finally { MOVING.solids = null; }
     const dy = e.y - y0; // Entity.checkFallDamage: падение копится (не в воде), встала на землю — Block.fallOn, высота — заново
     if (!e.wet && dy < 0) e.fall = (e.fall ?? 0) - dy;
@@ -197,10 +200,10 @@ export class Minecarts {
     e.fuel = (e.fuel ?? 0) + 3600; e.push = [e.x - px, 0, e.z - pz]; return true;
   }
   /** игрок садится (Minecart.interact): только обычная, свободная, не присев */
-  mount(e: Cart, fwd = 0, side = 0, yaw = 0) { if (e.removed || e.type !== 'minecart' || e.rider) return false; e.rider = { fwd, side, yaw }; return true; }
+  mount(e: Cart, fwd = 0, side = 0, yaw = 0) { if (e.removed || e.type !== 'minecart' || e.rider || e.crew?.length) return false; e.rider = { fwd, side, yaw }; return true; }
   /** куда слезает седок (AbstractMinecart.getDismountLocationForPassenger): клетки сбоку, сзади, спереди от направления движения — стоя, присев,
    *  ползком, на уровне вагонетки, выше и ниже; пол — верх формы (лестницы, лианы, открытый люк — не пол); нет места — на крышу вагонетки */
-  dismountAt(e: Cart): number[] {
+  dismountAt(e: Cart, /** позы: рост и на сколько выше-ниже; у моба — одна */ poses: [number, number[]][] = [[1.8, [0, 1, -1]], [1.5, [0, 1, -1]], [.6, [0, 1]]], w = .3): number[] {
     const get = this.env.get, STEP = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // Direction 2D: юг, запад, север, восток
     const dir = Math.floor((e.yRot ?? 0) / 90 + .5) & 3, cw = (i: number) => (i + 1) & 3, fwd = e.flip ? cw((dir + 2) & 3) : cw(dir); // OldMinecartBehavior.getMotionDirection
     const right = cw(fwd), left = (right + 2) & 3, back = (fwd + 2) & 3, add = (a: number, b: number) => [STEP[a][0] + STEP[b][0], STEP[a][1] + STEP[b][1]];
@@ -214,10 +217,10 @@ export class Minecarts {
       for (const b of c) if (x + .5 + b[0] < a[3] - 1e-7 && x + .5 + b[3] > a[0] + 1e-7 && y + .5 + b[1] < a[4] - 1e-7 && y + .5 + b[4] > a[1] + 1e-7 && z + .5 + b[2] < a[5] - 1e-7 && z + .5 + b[5] > a[2] + 1e-7) return false; }
       return true; };
     const bx = Math.floor(e.x), by = Math.floor(e.y), bz = Math.floor(e.z);
-    for (const [h, dys] of [[1.8, [0, 1, -1]], [1.5, [0, 1, -1]], [.6, [0, 1]]] as [number, number[]][]) for (const dy of dys) for (const [ox, oz] of offs) { // Player.getDismountPoses: стоя, присев, ползком
+    for (const [h, dys] of poses) for (const dy of dys) for (const [ox, oz] of offs) { // Player.getDismountPoses: стоя, присев, ползком
       const x = bx + ox, y = by + dy, z = bz + oz, c = shape(x, y, z), below = top(shape(x, y - 1, z)), fl = c ? top(c) : below >= 1 ? below - 1 : -Infinity;
       if (!isFinite(fl) || fl >= 1) continue;
-      if (free([x + .2, y + fl, z + .2, x + .8, y + fl + h, z + .8])) return [x + .5, y + fl, z + .5];
+      if (free([x + .5 - w, y + fl, z + .5 - w, x + .5 + w, y + fl + h, z + .5 + w])) return [x + .5, y + fl, z + .5];
     }
     return [e.x, e.y + H, e.z]; // Entity.getDismountLocationForPassenger: на крышу
   }
@@ -234,7 +237,7 @@ export class Minecarts {
    *  (shouldSourceDestroy) и поджигает; без огня на скорости ≥ 0.1 — тоже поджигает (фитиль 0…38), иначе роняет себя */
   hurt(e: Cart, amount: number, fire = false) {
     if (e.removed) return;
-    e.damage = f32(e.damage + f32(amount * 10)); this.env.shake?.(e);
+    e.jolt = 10; e.damage = f32(e.damage + f32(amount * 10)); this.env.shake?.(e);
     if (e.type === 'tnt_minecart' && (fire || e.damage > 40)) {
       if (fire || e.vx * e.vx + e.vz * e.vz >= f32(.01)) { if (e.fuse! < 0) e.fuse = Math.floor(this.env.random() * 20) + Math.floor(this.env.random() * 20); return; }
     }
@@ -301,7 +304,7 @@ export class Minecarts {
     const dx = x1 - x0, dz = z1 - z0;
     const p = dx === 0 ? e.z - pz : dz === 0 ? e.x - px : ((e.x - x0) * dx + (e.z - z0) * dz) * 2;
     e.x = x0 + dx * p; e.y = y; e.z = z0 + dz * p; // setPos
-    const m = this.maxSpeed(e), sc = e.rider ? .75 : 1; // с седоком сдвиг × 0.75
+    const m = this.maxSpeed(e), sc = e.rider || e.crew ? .75 : 1; // с седоком сдвиг × 0.75
     this.move(e, [clamp(sc * e.vx, -m, m), 0, clamp(sc * e.vz, -m, m)]);
     if (e.removed) return;
     if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
@@ -318,7 +321,7 @@ export class Minecarts {
           if (e.wet) { e.vx *= .1; e.vy *= .1; e.vz *= .1; }
         } else { e.vx *= .98; e.vz *= .98; } // без толчка (нет топлива) сначала × 0.98
       }
-      const fr = e.rider ? .997 : .96; e.vx *= fr; e.vy = 0; e.vz *= fr; // applyNaturalSlowdown (multiply(f, 0, f)); с седоком — 0.997
+      const fr = e.rider || e.crew ? .997 : .96; e.vx *= fr; e.vy = 0; e.vz *= fr; // applyNaturalSlowdown (multiply(f, 0, f)); с седоком — 0.997
       if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
     }
     const now = this.railPoint(e.x, e.y, e.z);

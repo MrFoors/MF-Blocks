@@ -2,6 +2,7 @@
 // Живых, что задели пустую, сажают сами. Не живые: у нас они среди мобов (thing), как подушка, — их уже умеют бить, показывать, сохранять и на них садиться.
 // Правит игрок: кнопки шлёт клиент, считает ядро (в игре — сам клиент, AbstractBoat.controlBoat)
 // ponytail: поводка у лодок (четыре верёвки) нет; порталов нет
+import type { Cart } from '../minecart.ts';
 import { remains } from '../mob.ts';
 import { mcos, msin } from '../../mth.ts';
 import { info } from '../../world/game.ts';
@@ -19,7 +20,7 @@ export const BOAT = /_(boat|raft)$/, CHEST_BOAT = /_chest_(boat|raft)$/;
 const W = 1.375, H = .5625, D = f32(Math.PI / 180), BUBBLES = 60, S = state(() => ({ now: null as Status | null, was: null as Status | null, /** сколько тиков под водой */ lost: 0, spin: 0, level: 0, rub: 0, lastVy: 0, over: false, down: false, bubble: 0, left: false, right: false, hurt: 0, side: 1 }));
 /** CANNOT_BE_PUSHED_ONTO_BOATS */ const NO = /^(elder_guardian|cod|pufferfish|salmon|tropical_fish|dolphin|squid|glow_squid|tadpole|creaking|nautilus|zombie_nautilus|sulfur_cube)$/;
 /** насколько ниже сиденья ноги (EntityType.ridingOffset); у детёныша — вдвое меньше */
-const LOWER: Record<string, number> = { zombie: .7, husk: .7, drowned: .7, zombie_villager: .7, zombified_piglin: .7, piglin: .7, piglin_brute: .7, skeleton: .7, stray: .7, bogged: .7, parched: .7, wither_skeleton: .875, evoker: .6, vindicator: .6, pillager: .6, illusioner: .6, phantom: .125, ghast: -.5, happy_ghast: -.5, allay: -.04, vex: -.04 };
+export const LOWER: Record<string, number> = { zombie: .7, husk: .7, drowned: .7, zombie_villager: .7, zombified_piglin: .7, piglin: .7, piglin_brute: .7, skeleton: .7, stray: .7, bogged: .7, parched: .7, wither_skeleton: .875, evoker: .6, vindicator: .6, pillager: .6, illusioner: .6, phantom: .125, ghast: -.5, happy_ghast: -.5, allay: -.04, vex: -.04 };
 const hit = (a: number[], b: number[]) => [0, 1, 2].every(i => a[i] < b[i + 3] - 1e-7 && a[i + 3] > b[i] + 1e-7), at = (x: number, y: number, z: number) => [x - W / 2, y, z - W / 2, x + W / 2, y + H, z + W / 2];
 const size = (e: Mob) => (e.rider ? 1 : 0) + (e.crew?.length ?? 0), room4 = (e: Mob) => CHEST_BOAT.test(e.type) ? 1 : 2;
 /** где сидит i-й из n (getPassengerAttachmentPoint): вперёд от середины; сундук сзади */
@@ -34,7 +35,7 @@ function settle(w: Mobs, e: Mob, p: Mob) {
   const head = f32(p.head + s.spin), d = f32(wrap(f32(body - head))); p.yaw = p.rot = body; p.head = f32(f32(head + d) - Math.max(-neck, Math.min(neck, d)));
 }
 /** сел сам (startRiding) */
-function board(w: Mobs, e: Mob, p: Mob) { p.aboard = e.id; p.leash = undefined; (e.crew ??= []).push(p.id); w.env.noise('entity_mount', [e.x, e.y, e.z], p); w.changed.add(p); w.changed.add(e); }
+export function board(w: Mobs, e: Mob | Cart, p: Mob) { p.aboard = e.id; p.leash = undefined; (e.crew ??= []).push(p.id); w.env.noise('entity_mount', [e.x, e.y, e.z], p); w.changed.add(p); if (e.kind === 'mob') w.changed.add(e); }
 /** слез: у берега или на лодку (getDismountLocationForPassenger); лодки уже нет — на месте */
 export function ashore(w: Mobs, p: Mob, e?: Mob) {
   p.aboard = undefined; p.shy = 60; if (e) { e.crew = e.crew?.filter(id => id !== p.id); w.changed.add(e); const to = land(w, e, p.rot, p.wide! * 2, [p.tall!]); [p.x, p.y, p.z] = to; w.env.noise('entity_dismount', [e.x, e.y, e.z], p); } p.path = []; w.changed.add(p);
@@ -55,7 +56,7 @@ export function hulls(w: Mobs, e: Ent): number[][] | null {
 }
 const near = (o: Ent, e: Ent) => Math.abs(o.x - e.x) < 12 && Math.abs(o.z - e.z) < 12 && Math.abs(o.y - e.y) < 24;
 /** isPushable */
-const shoves = (w: Mobs, o: Ent) => { if (o.kind !== 'mob') return o.kind === 'minecart'; const m = w.kind(o as Mob); return (o as Mob).hp > 0 && !(o as Mob).sunk && !m.airy && (!m.thing || !!m.boat); };
+export const shoves = (w: Mobs, o: Ent) => { if (o.kind !== 'mob') return o.kind === 'minecart'; const m = w.kind(o as Mob); return (o as Mob).hp > 0 && !(o as Mob).sunk && !m.airy && (!m.thing || !!m.boat); };
 const free = (w: Mobs, e: Mob | null, b: number[]) => !boxesNear(w.env.get, w.env.minY, b, [0, 0, 0]).some(q => hit(q, b)) && !w.env.list.some(o => o !== e && !o.removed && (!e || (o as Mob).aboard !== e.id) && shoves(w, o) && hit(box(o), b)) && !(!w.ghost && !e?.rider && w.env.player() && hit(box(w.env.player()!), b));
 
 /** первая вода или лава на луче (ClipContext.Fluid.ANY): точка; ponytail: луч идёт шагами по 0.02 блока */

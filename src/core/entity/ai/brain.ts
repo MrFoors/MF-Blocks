@@ -50,6 +50,7 @@ export class Brain {
   // PathNavigation
   /** ищет путь к самой цели, даже если она в блоке (setCanPathToTargetsBelowSurface) */ deep = false;
   /** верхом на мобе: ноги — его ум (getControlledVehicle); сам под седоком-мобом — свои цели хода, прыжка и взгляда молчат */ steed: Brain | null = null; driven = false;
+  /** сидит в вагонетке */ cart: Ent | null = null;
   private way: Path | null = null; get path(): Path | null { return this.steed ? this.steed.path : this.way; } set path(v: Path | null) { if (this.steed) this.steed.path = v; else this.way = v; }
   /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
@@ -80,7 +81,7 @@ export class Brain {
     v = dist2(t, e.x, e.y, e.z) <= 16384 && !this.env.blocked([e.x, e.y + this.eye, e.z], [t.x, this.eyesOf(t), t.z]); this.seen.set(t.id, v); return v;
   }
   /** isWithinMeleeAttackRange */
-  near(t: Ent) { const a = box(this.e), b = box(t), v = this.steed && box(this.steed.e); if (v) for (const i of [0, 2]) { a[i] = Math.min(a[i], v[i]); a[i + 3] = Math.max(a[i + 3], v[i + 3]); } /* верхом — и коробка того, на ком сидит */ const r = REACH + (this.m.reach ?? 0); return a[0] - r < b[3] && a[3] + r > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - r < b[5] && a[5] + r > b[2]; }
+  near(t: Ent) { const a = box(this.e), b = box(t), v = this.steed ? box(this.steed.e) : this.cart && box(this.cart); if (v) for (const i of [0, 2]) { a[i] = Math.min(a[i], v[i]); a[i + 3] = Math.max(a[i + 3], v[i + 3]); } /* верхом — и коробка того, на ком сидит */ const r = REACH + (this.m.reach ?? 0); return a[0] - r < b[3] && a[3] + r > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - r < b[5] && a[5] + r > b[2]; }
   /** цель: номер моба, −1 — игрок (setTarget) */
   get foe() { return this.aim; }
   set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
