@@ -100,7 +100,7 @@ export class Places {
   /** первый сверху свободный y; floor — без воды */
   private height(x: number, z: number, floor = false) { const k = (floor ? '~' : '') + x + ',' + z; let h = this.tops.get(k); if (h === undefined) { if (this.tops.size > 65536) this.tops.clear(); this.tops.set(k, h = this.t.top(x, z, this.dim.min, this.dim.deep, floor)); } return h; }
   cold(biome: string, x: number, y: number, z: number) { const w = this.warm[biome]; return cold(w.t, w.patches, x, y, z, this.dim.sea); }
-  /** что постройкам нужно знать о мире (Land) */ get world() { const { min, sea } = this.dim; return { min: min + 1, empty: min, sea }; }
+  /** что постройкам нужно знать о мире (Land) */ get world() { const { min, sea } = this.dim; return { min: min + 1, empty: min, sea, ...(this.t instanceof FlatTerrain ? { low: 1 } : {}) }; }
   /** биом клетки 4×4×4 — без размытой границы */
   private biome(x: number, y: number, z: number) { const n = this.climate.one(this.t.density, x >> 2, y >> 2, z >> 2); this.t.density.reset(); return this.climate.biomes[n]; }
   private get land(): Land { const { min, deep } = this.dim; return { ...this.world, top: (x, z) => this.height(x, z) - 1, at: (x, y, z) => { const v = y < min || y >= min + deep ? AIR : this.column(x, z)[y - min]; return v === AIR ? undefined : v === STONE ? this.t.stone : v === LAVA ? 'minecraft:lava[level=0]' : 'minecraft:water[level=0]'; },

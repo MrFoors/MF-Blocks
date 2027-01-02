@@ -161,6 +161,6 @@ export const mineshaft = (mesa: boolean) => (rnd: GameRandom, cx: number, cz: nu
   const low = Math.min(...g.list.map(p => p.box[1])), top = Math.max(...g.list.map(p => p.box[4])), mid = (i: number) => { const a = Math.min(...g.list.map(p => p.box[i])), b = Math.max(...g.list.map(p => p.box[i + 3])); return a + (b - a + 1 >> 1); };
   const face = Math.max(land.top(mid(0), mid(2)) + 1, land.empty), sea = land.sea ?? (mesa ? face - 20 : face); let dy: number;
   if (mesa) dy = (face <= sea ? sea : sea + rnd.int(face - sea + 1)) - mid(1);
-  else { let y = top - low + 1 + land.min; if (y < sea - 10) y += rnd.int(sea - 10 - y); dy = y - top; room.crest = y; }
+  else { let y = top - low + 1 + (land.low ?? land.min); if (y < sea - 10) y += rnd.int(sea - 10 - y); dy = y - top; room.crest = y; }
   for (const p of g.list) p.move(dy); return g.list;
 };

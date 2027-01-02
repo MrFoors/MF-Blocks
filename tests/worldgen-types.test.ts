@@ -22,9 +22,9 @@ for (const [name, opts] of KINDS) test('чанки целиком — как в 
   assert.deepEqual(bad, []);
 });
 for (const n of ['desert', 'overworld', 'tunnelers_dream']) test('украшения суперплоского — как в игре: ' + n, async () => {
-  const g = read(new URL(`flat-${n}.json`, D)), seed = BigInt(g.seed), opts = flat(n), { biome } = opts.flat!, l = await landFor(seed, gameFile, undefined, 'overworld', opts), dec = await Decorator.load([biome], gameFile, undefined, undefined, orderOf(await gameFile(`worldgen/biome/${biome}.json`), opts.flat));
+  const g = read(new URL(`flat-${n}.json`, D)), seed = BigInt(g.seed), opts = flat(n), { biome } = opts.flat!, l = await landFor(seed, gameFile, undefined, 'overworld', opts), dec = await Decorator.load([biome], gameFile, undefined, undefined, orderOf(await gameFile(`worldgen/biome/${biome}.json`), opts.flat)); dec.low = 0;
   const all = new Map<string, Chunk>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = all.get(k); if (!c) all.set(k, c = l.chunk(x, z) as Chunk); return c; };
-  for (const { chunk: [cx, cz], placed } of g.chunks) assert.deepEqual(placedOf(dec, new Region(seed, cx, cz, chunk), [biome], l.pal, chunk), placed, `${cx},${cz}`);
+  const bad: string[] = []; for (const { chunk: [cx, cz], placed } of g.chunks) { const got = placedOf(dec, new Region(seed, cx, cz, chunk), [biome], l.pal, chunk); assert.deepEqual(got.map(q => q.slice(0, 3)), placed.map((q: any) => q.slice(0, 3))); got.forEach((q, i) => { if (q.join() !== placed[i].join()) bad.push(`${cx},${cz} ${q} — в игре ${placed[i]}`); }); } assert.deepEqual(bad, []);
 });
 const PLACES: [string, WorldOpts][] = [...KINDS.slice(0, 2), ['single', { type: 'single_biome', biome: 'desert' }], ['flat', flat('classic_flat')], ...['desert', 'overworld', 'water_world', 'tunnelers_dream'].map(n => ['flat-' + n, flat(n)] as [string, WorldOpts])];
 for (const [name, opts] of PLACES) test('места построек — как в игре: ' + name, async () => {

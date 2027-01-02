@@ -60,6 +60,7 @@ const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_ston
 
 export class Decorator {
   private list: Placed[]; private byBiome: Map<string, Set<string>>;
+  /** откуда считать «от дна»: у суперплоского дно генератора — 0, а не −64 (WorldGenerationContext), поэтому его руды лежат не там, где в обычном мире */ low?: number;
   /** украшения построек по имени */ readonly extra = new Map<string, Feature>();
   constructor(list: Placed[], byBiome: Map<string, Set<string>>) { this.list = list; this.byBiome = byBiome; }
   /** get — прочитать файл данных игры (json); biomes — какие биомы бывают в мире; kinds — какие виды ставить (для сверки по одному) */
@@ -117,7 +118,7 @@ export class Decorator {
       case 'random_chance': return (rnd.float() < Math.fround(m.chance)) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
       case 'in_square': { const a = rnd.int(16) + x; return this.spots(w, rnd, own, l, f, i + 1, a, y, rnd.int(16) + z); }
       case 'offset': { const a = int(m.x, rnd), b = int(m.y, rnd); return this.spots(w, rnd, own, l, f, i + 1, x + a, y + b, z + int(m.z, rnd)); }
-      case 'height_range': return this.spots(w, rnd, own, l, f, i + 1, x, height(m.height, rnd, w), z);
+      case 'height_range': return this.spots(w, rnd, own, l, f, i + 1, x, height(m.height, rnd, w, this.low), z);
       case 'fixed_placement': { let any = false; for (const [a, b, c] of m.positions) if (a >> 4 === x >> 4 && c >> 4 === z >> 4) any = this.spots(w, rnd, own, l, f, i + 1, a, b, c) || any; return any; }
       case 'heightmap': { const h = w.top(m.heightmap, x, z); return h > w.chunk(x, z)!.min && this.spots(w, rnd, own, l, f, i + 1, x, h, z); }
       case 'block_predicate_filter': return as.ok!(w, x, y, z) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
@@ -148,8 +149,8 @@ function floor(w: Region, x: number, y: number, z: number, layer: number): numbe
 }
 const between = (r: GameRandom, a: number, b: number) => r.int(b - a + 1) + a;
 /** HeightProvider: ровно, «горкой» или ближе к низу */
-function height(h: any, r: GameRandom, w: Region): number {
-  const c = w.chunk(w.cx * 16, w.cz * 16)!, y = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.deep - 1 - a.below_top);
+function height(h: any, r: GameRandom, w: Region, low?: number): number {
+  const o = w.chunk(w.cx * 16, w.cz * 16)!, c = { min: low ?? o.min, deep: o.deep }, y = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.deep - 1 - a.below_top);
   const a = y(h.min_inclusive), b = y(h.max_inclusive), flat = h.plateau ?? 0; if (a > b) return a;
   const inner = h.inner ?? 1, room = b - a - inner + 1; switch (bare(h.type)) { case 'biased_to_bottom': return room <= 0 ? a : r.int(r.int(room) + inner) + a;
     case 'very_biased_to_bottom': { if (room <= 0) return a; const to = (n: number, m: number) => n >= m ? n : between(r, n, m), up = to(a + inner, b), low = to(a, up - 1); return to(a, low - 1 + inner); }

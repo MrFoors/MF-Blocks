@@ -14,6 +14,7 @@ export type Box = [number, number, number, number, number, number];
 /** блок земли (undefined — пусто), верхний занятый y столбика (меньше min — пусто), самый нижний y, где можно строить, и какая высота у пустого столбика */
 export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number,
   /** уровень моря (в Незере — лавы) — только в сверке с игрой: там постройка сама ищет себе высоту */ sea?: number,
+  /** низ для шахты и крепости, когда он не там, где дно мира: у суперплоского генератор считает от 0 */ low?: number,
   /** холодно ли там: снег вместо дождя (Biome.coldEnoughToSnow) */ cold?: (x: number, y: number, z: number) => boolean };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
