@@ -8,7 +8,7 @@ import { SLAB, ck, ckXZ } from '../core/world/world.ts';
 import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
-import { chunkMeshes, lands, stands, slabCache, wakeCells, type Sea } from './chunks.ts';
+import { bareSky, chunkMeshes, lands, stands, slabCache, wakeCells, type Sea } from './chunks.ts';
 import { live } from './texarr.ts';
 import { idle, laden, lay, onLost, regions, ship, strip, type Slot } from './ground.ts';
 import { me } from '../client/item/item.ts';
@@ -113,7 +113,7 @@ function column(x: number, z: number, cells: number[], cache: { get(c: number): 
 function fill() {
   const put = (k: number, clear: boolean) => { if (views.has(k)) column(...ckXZ(k) as [number, number], views.get(k)!.cells, slabCache.get(k), clear); else hollow(k); };
   /** НЕТ КУСКА — НЕТ И ОКНА В ПЕЩЕРЫ. На карте пустое место было прозрачным до самого дна, и сквозь него «виднелись» все пещеры, что выходят к его краю: их и собирали, и рисовали, пока не приходила земля (догадка пользователя 2026-12-31). Ниже самого низкого места у соседей считаем его глухим */
-  const hollow = (k: number) => { const [x, z] = ckXZ(k); let t = Infinity; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (views.has(ck(x + dx, z + dz))) for (let i = 4; i < 64; i += 14) t = Math.min(t, world.top((x + dx) * 64 + (dx ? dx > 0 ? 0 : 63 : i), (z + dz) * 64 + (dz ? dz > 0 ? 0 : 63 : i))); if (t < Infinity) column(x, z, [], undefined, true, Math.floor(t / SLAB) - 1); };
+  const hollow = (k: number) => { const [x, z] = ckXZ(k); if (bareSky(k)) return column(x, z, [], undefined, true); let t = Infinity; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (views.has(ck(x + dx, z + dz))) for (let i = 4; i < 64; i += 14) t = Math.min(t, world.top((x + dx) * 64 + (dx ? dx > 0 ? 0 : 63 : i), (z + dz) * 64 + (dz ? dz > 0 ? 0 : 63 : i))); if (t < Infinity) column(x, z, [], undefined, true, Math.floor(t / SLAB) - 1); };
   const around = (k: number) => { const [x, z] = ckXZ(k); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = ck(x + dx, z + dz); if (!views.has(n) && fits(n)) hollow(n); } };
   const fits = (k: number) => { const [x, z] = ckXZ(k), v = views.get(k); return x * 4 > a![0] && x * 4 + 3 < b[0] && z * 4 > a![2] && z * 4 + 3 < b[2] && (!v || !v.cells.length || Math.floor(v.cells[0] / 16) > a![1] && Math.floor(v.cells[v.cells.length - 1] / 16) < b[1]); };
   if (a && [...fresh].every(k => !views.has(k) || fits(k))) { for (const k of fresh) if (fits(k)) put(k, true); for (const k of fresh) around(k); fresh.clear(); return true; }

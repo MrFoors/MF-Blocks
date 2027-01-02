@@ -6,7 +6,7 @@ import { ORDER } from './gen/order.ts';
 import { Dungeon } from './dungeon.ts';
 import { Geode } from './geode.ts';
 import { Crumbs, Ore } from './ore.ts';
-import { Chorus, Gate, Islet } from './end.ts';
+import { Chorus, Gate, Islet, Landing, Spikes } from './end.ts';
 import { Delta, Fungus, Post, Skirt, Spread, Stain, Steps } from './nether.ts';
 import { WorldRandom, decorationSeed } from './random.ts';
 import { int, oneOf, test, weighted, type Tags, type Test } from './blocks.ts';
@@ -44,7 +44,7 @@ const KINDS: Record<string, (o: Json, k: Kit) => Feature> = {
   coral_claw: (o, k) => new Claw(k.nested(o.feature)), coral_tree: (o, k) => new Branches(k.nested(o.feature)), block_blob: (o, k) => new Blob(o, k.tags), spike: (o, k) => new IceSpike(o, k.tags), blue_ice: () => new BlueIce(), underwater_magma: o => new Magma(o), iceberg: o => new Iceberg(o), sculk_patch: (o, k) => new Sculk(o, k.tags),
   delta_feature: o => new Delta(o), stepped_column_cluster: (o, k) => new Steps(o, k.tags), single_block_pillar: (o, k) => new Post(o, k.tags, o.cap_feature && k.nested(o.cap_feature)), projected_random_patchy_square: (o, k) => new Skirt(o, k.tags),
   netherrack_replace_blobs: (o, k) => new Stain(o, k.tags), random_neighbor_spread: (o, k) => new Spread(o, k.tags), scattered_ore: (o, k) => new Crumbs(o, k.tags), huge_fungus: (o, k) => new Fungus(o, k.tags),
-  end_island: () => new Islet(), end_gateway: () => new Gate(), chorus_plant: () => new Chorus(),
+  end_island: () => new Islet(), end_gateway: () => new Gate(), chorus_plant: () => new Chorus(), end_spike: () => new Spikes(), end_platform: () => new Landing(),
   template: (o, k) => new Stamp(o, k.tags, k.stock), fossil: (o, k) => new Fossil(o, k.tags, k.stock),
 };
 /** что растёт и лежит между домами деревень (feature_pool_element) */ export const YARD = ['oak', 'flower_plain', 'pile_hay', 'patch_cactus', 'acacia', 'pile_melon', 'spruce', 'pile_snow', 'pile_ice', 'pine', 'pile_pumpkin', 'patch_taiga_grass', 'patch_berry_bush'];
@@ -116,6 +116,7 @@ export class Decorator {
       case 'in_square': { const a = rnd.int(16) + x; return this.spots(w, rnd, own, l, f, i + 1, a, y, rnd.int(16) + z); }
       case 'offset': { const a = int(m.x, rnd), b = int(m.y, rnd); return this.spots(w, rnd, own, l, f, i + 1, x + a, y + b, z + int(m.z, rnd)); }
       case 'height_range': return this.spots(w, rnd, own, l, f, i + 1, x, height(m.height, rnd, w), z);
+      case 'fixed_placement': { let any = false; for (const [a, b, c] of m.positions) if (a >> 4 === x >> 4 && c >> 4 === z >> 4) any = this.spots(w, rnd, own, l, f, i + 1, a, b, c) || any; return any; }
       case 'heightmap': { const h = w.top(m.heightmap, x, z); return h > w.chunk(x, z)!.min && this.spots(w, rnd, own, l, f, i + 1, x, h, z); }
       case 'block_predicate_filter': return as.ok!(w, x, y, z) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);
       case 'surface_water_depth_filter': return (w.top('WORLD_SURFACE', x, z) - w.top('OCEAN_FLOOR', x, z) <= m.max_water_depth) && this.spots(w, rnd, own, l, f, i + 1, x, y, z);

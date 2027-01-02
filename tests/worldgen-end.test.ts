@@ -1,4 +1,4 @@
-// Земля Края против записи игры (real-end.json): острова, биомы по расстоянию, малые острова, хорус. Столбы, площадку и врата ставит бой с драконом, здесь их нет
+// Земля Края против записи игры (real-end.json): острова, биомы по расстоянию, малые острова, хорус. И столбы с площадкой; портал и врата ставит бой с драконом
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -11,14 +11,14 @@ import { ORDER_END } from '../src/core/worldgen/gen/order.ts';
 import { Places } from '../src/core/worldgen/places.ts';
 import { D, gameFile, placedOf, read, sameBuilds, samePlaces, sums } from './worldgenData.ts';
 
-const file = new URL('real-end.json', D), file2 = new URL('real-end-more.json', D), file3 = new URL('real-end-gate.json', D), plain = (o: any) => JSON.parse(JSON.stringify(o)), OURS = /end_island_decorated|chorus_plant|end_gateway_return/;
+const file = new URL('real-end.json', D), file2 = new URL('real-end-more.json', D), file3 = new URL('real-end-gate.json', D), plain = (o: any) => JSON.parse(JSON.stringify(o)), OURS = /end_island_decorated|chorus_plant|end_gateway_return|end_spike|end_platform/;
 test('чанки Края — как в игре', { skip: !existsSync(file) || !existsSync(file2) || !existsSync(file3) }, async t => {
   const g = read(file); g.chunks.push(...read(file2).chunks, ...read(file3).chunks); let l: Lands; try { l = await Lands.load(BigInt(g.seed), gameFile, undefined, undefined, 'the_end'); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const diff: string[] = []; let solid = 0, planted = 0, gates = 0;
   for (const rec of g.chunks) { const [x, z] = rec.chunk; l.chunk(x, z, undefined, (s, c) => {
     if (s === 'biomes') { const n: Record<string, number> = {}; for (let b = 1; b < 5; b++) for (let a = 1; a < 5; a++) { const k = c.zones!.names[c.zones!.ids[(b * 6 + a) * 64]]; n[k] = (n[k] ?? 0) + 64; } if (JSON.stringify(Object.entries(n).sort()) !== JSON.stringify(Object.entries(rec.biomes.count).sort())) diff.push(`${x},${z} биомы ${JSON.stringify(n)} — в игре ${JSON.stringify(rec.biomes.count)}`); return; }
     const o = plain(sums(c)); if (s === 'fill') solid += o.count['minecraft:end_stone'] ?? 0; try { assert.deepEqual(o, rec[s]); } catch { diff.push(`${x},${z} ${s}: ${JSON.stringify(o.count)} — ${JSON.stringify(rec[s].count)}`); } }); }
-  const dec = await Decorator.load(END, gameFile, ['end_island', 'chorus_plant', 'end_gateway'], [], ORDER_END), all = new Map<string, Chunk>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = all.get(k); if (!c) all.set(k, c = l.chunk(x, z)); return c; };
+  const dec = await Decorator.load(END, gameFile, ['end_island', 'chorus_plant', 'end_gateway', 'end_spike', 'end_platform'], [], ORDER_END), all = new Map<string, Chunk>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = all.get(k); if (!c) all.set(k, c = l.chunk(x, z)); return c; };
   // врата в мир не ставим — отдаём место; здесь ставим сами, чтобы сверить клетки
   for (const q of (dec as any).list) if (q.name === 'end_gateway_return') { const own = q.feature; q.feature = { place: (w: Region, r: any, ...at: [number, number, number]) => { own.place(w, r, ...at); const { mobs } = w.around[4], m = mobs[mobs.length - 1], [x, y, z] = [m.x, m.y, m.z].map(Math.floor); gates++;
     for (let a = -1; a <= 1; a++) for (let b = -2; b <= 2; b++) for (let c = -1; c <= 1; c++) { const far = Math.abs(a) + Math.abs(c); w.set(x + a, y + b, z + c, !a && !b && !c ? 'minecraft:end_gateway' : b && (Math.abs(b) === 2 ? !far : far < 2) ? 'minecraft:bedrock' : null); } return true; } }; }

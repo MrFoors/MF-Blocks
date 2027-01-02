@@ -37,7 +37,7 @@ export function gate(n: number, put: Put) {
   const [x, y, z] = gateAt(n); for (let c = -1; c <= 1; c++) for (let b = -2; b <= 2; b++) for (let a = -1; a <= 1; a++) { const end = Math.abs(b) === 2, axis = !a || !c, mid = !a && !c; put(x + a, y + b, z + c, mid && !b ? 'minecraft:end_gateway' : !b || !(end ? mid : axis) ? '' : BEDROCK); }
 }
 /** площадка, куда попадают из обычного мира */
-const platform = (put: Put) => { for (let c = -2; c <= 2; c++) for (let b = -1; b < 3; b++) for (let a = 98; a <= 102; a++) put(a, 49 + b, c, b < 0 ? OBSIDIAN : ''); };
+export const platform = (put: Put) => { for (let c = -2; c <= 2; c++) for (let b = -1; b < 3; b++) for (let a = 98; a <= 102; a++) put(a, 49 + b, c, b < 0 ? OBSIDIAN : ''); };
 
 /** остров целиком — по кускам: шаг — полоса земли 8 блоков; portal — высота портала выхода (getHeightmapPos под центром) */
 export const REACH = 184;

@@ -55,11 +55,12 @@ export type Live = {
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number, /** набеги (entity/raid.ts) */ raids?: RaidSave[],
-  /** кто ждёт у портала: пришёл сюда, ушёл отсюда (passage.ts) */ guests?: Guest[], gone?: Guest[], seen?: number,
+  /** кто ждёт у портала: пришёл сюда, ушёл отсюда (passage.ts) */ guests?: Guest[], gone?: Guest[], seen?: number, /** ход боя с драконом Края */ dragon?: Fight,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { Dim } from '../core/worldgen/dims.ts';
+import type { Fight } from '../core/entity/monster/dragonFight.ts';
 import type { Gate } from '../core/world/portal.ts';
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Item } from '../core/entity/items.ts';
@@ -165,9 +166,9 @@ export type Action =
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
   | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
-  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean, /** измерение */ dim?: Dim }
+  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean, /** измерение */ dim?: Dim, /** число мира */ seed?: string }
   /** игрок вышел из портала другого измерения у клетки at: gate — клетка портала, что там уже есть; нет или его сломали — ядро построит новый вдоль оси */
-  | { t: 'arrive', at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number] }
+  | { t: 'arrive', at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number], /** через портал Края */ end?: boolean }
   | /** игрок уходит в другой мир: попугаи с плеч — за ним */ { t: 'depart', to: Dim, at: [number, number, number] }
   | /** ушедших записали в тот мир */ { t: 'sentOff', n: number[] }
   | /** ответ на askGate */ { t: 'gate', cell?: [number, number, number] }
@@ -242,7 +243,7 @@ export type Event =
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
   | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
-  /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate, /** на ком приехал */ steed?: number }
+  /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate | null, /** на ком приехал */ steed?: number }
   /** есть ли рядом с этой точкой портал в записях */ | { t: 'askGate', at: [number, number, number], r: number }
   /** вошёл в портал верхом или бросил туда жемчуг */ | { t: 'carried', pearl?: boolean, to: Dim, at: [number, number, number], axis: 'x' | 'z', rel: [number, number, number] }
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }

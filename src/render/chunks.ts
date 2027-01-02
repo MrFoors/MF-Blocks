@@ -97,7 +97,8 @@ export function dirtyAll() { st.allDirty = true; dirty(); } // всё занов
 const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
-/** сколько из девяти кусков вокруг места уже нарисовано. Что дальше дальности (углы при «64»; игрока унесло — /tp, смерть), рисоваться и не будет — не ждём: иначе вход стоял минуту, а дальняя земля не приходила никогда (tiles.ts, ring) */ export const around = (px: number, pz: number) => { const x = Math.floor(px / CH), z = Math.floor(pz / CH); let n = 0; for (let i = 0; i < 9; i++) { const k = ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)); if (chunkMeshes.has(k) || far(k, 16)) n++; } return n; };
+/** в куске нет ни блока (Край): рисовать нечего, но он на месте */ export const bareSky = (k: number) => world.chunks.get(k)?.layers.size === 0;
+/** сколько из девяти кусков вокруг места уже нарисовано. Что дальше дальности (углы при «64»; игрока унесло — /tp, смерть), рисоваться и не будет — не ждём: иначе вход стоял минуту, а дальняя земля не приходила никогда (tiles.ts, ring) */ export const around = (px: number, pz: number) => { const x = Math.floor(px / CH), z = Math.floor(pz / CH); let n = 0; for (let i = 0; i < 9; i++) { const k = ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)); if (chunkMeshes.has(k) || far(k, 16) || bareSky(k)) n++; } return n; };
 /** эта клетка мира изменилась, а картинка ещё прежняя */
 export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)); };
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || jobs.canSend(c) || edged(c)) n++; return n; };
@@ -487,7 +488,7 @@ let lodKey = '', lodN = 0; const lodAt = new THREE.Vector3(Infinity);
 export function lod() {
   // расстояния за кадр почти не меняются: считаем, когда камера ушла на полблока, сменились сетки или настройка, и раз в восемь кадров — на всякий случай
   const now = [gfx.leaves, gfx.deco, dist(), world.chunks.size].join(); if (now === lodKey && lodAt.distanceToSquared(cam.position) < .25 && ++lodN < 8) return; lodKey = now; lodAt.copy(cam.position); lodN = 0;
-  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16)) { pending.add(k); dirty(); }
+  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !jobs.inWork(k) && !far(k, 16) && !bareSky(k)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
     const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR), sprigs = on && d < (gfx.leaves === 'own' ? LUSH : TWIG), was = lodSet.get(l), sign = (on ? 1 : 0) | (deco ? 2 : 0); if (was === sign && !sprigs) continue; lodSet.set(l, sprigs ? -1 : sign); // сетки те же и видно их так же — в полёте почти все, а обходили каждую в каждом кадре

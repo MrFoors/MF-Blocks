@@ -27,7 +27,7 @@ test('предмет, моб с седоком и вагонетка: туда �
 test('портал повёрнут — скорость и взгляд тоже; верхом — вместе с игроком', () => {
   const { c, sent } = made('the_nether', undefined, 'x'); const h = c.mobs.spawn('horse', 1, 60, .6, 30); h.rider = { fwd: 0, side: 0, yaw: 30, pitch: 0 }; h.vx = .1; ticks(c, 2);
   const call = sent.find(m => m.t === 'carried'); assert.ok(call && call.to === 'overworld'); const { c: o, sent: s } = made('overworld', { sim: [], guests: c.passage.save().gone }, 'z'); const was = o.passage.guests[0].ents[0];
-  o.handle({ t: 'arrive', at: call.at, axis: call.axis, gate: [0, 60, 0] }); const got = s.find(m => m.t === 'arrived'), e = o.sim.find((q: any) => q.type === 'horse'); assert.equal(got.steed, e.id); assert.ok(e.rider); assert.equal(e.rot, was.rot + 90); assert.equal(e.vx, -was.vz); assert.equal(e.vz, was.vx); assert.ok(Math.abs(e.x - .5) < 1 && e.y >= 60);
+  o.handle({ t: 'arrive', at: call.at, axis: call.axis, gate: [0, 60, 0] }); const got = s.find(m => m.t === 'arrived'), e = o.sim.find((q: any) => q.type === 'horse'); assert.equal(got.steed, e.id); assert.ok(e.rider); assert.equal(e.rot, was.rot + 90); assert.equal(e.vx + 0, 0 - was.vz); assert.equal(e.vz + 0, was.vx); assert.ok(Math.abs(e.x - .5) < 1 && e.y >= 60);
 });
 test('жемчуг улетел в портал: зовёт хозяина, долетает на той стороне и переносит его туда', () => {
   const { c, sent } = made('overworld', undefined, 'x'); c.handle({ t: 'throw', what: 'ender_pearl', pos: [1, 60, 3], eye: 1.62, yaw: 180, pitch: 0, move: [0, 0, 0], onGround: true }); ticks(c, 6);
@@ -35,4 +35,13 @@ test('жемчуг улетел в портал: зовёт хозяина, до
   const { c: n, sent: s } = made('the_nether', { sim: [], guests: JSON.parse(JSON.stringify(c.passage.save().gone)) }, 'x'); n.player = [.7, 60, .2, 1.3, 61.8, .8];
   n.handle({ t: 'arrive', at: call.at, axis: call.axis, gate: [0, 60, 0] }); assert.equal(s.find(m => m.t === 'arrived').steed, undefined); ticks(n, 60);
   const to = s.find(m => m.t === 'teleport'); assert.ok(to, 'долетел'); assert.ok(to.pos[2] < -2, 'дальше портала, летел в ту же сторону: ' + to.pos); assert.equal(to.dmg, 5); assert.equal(s.filter(m => m.t === 'carried').length, 0);
+});
+test('портал Края: туда — на площадку лицом на запад, оттуда — к началу мира; верхом из Края не выпускает', () => {
+  const hole = (dim: string, live?: any) => { const m = made(dim, live, null); for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) m.c.world.set(`${x},60,${z}`, 'minecraft:end_portal'); return m; };
+  const { c } = hole('overworld'); c.mobs.spawn('cow', .5, 61, .5, 0); c.items.spawn(.5, 60.8, .5, { id: 'minecraft:stick', count: 1 }, [0, 0, 0]); ticks(c, 20);
+  assert.equal(c.sim.length, 0); assert.ok(c.passage.gone.every((g: any) => g.end && g.to === 'the_end' && g.at.join() === '100,50,0'));
+  const { c: e } = made('the_end', { sim: [], guests: JSON.parse(JSON.stringify(c.passage.gone)) }, null); e.world.set('99,49,1', 'minecraft:end_stone'); e.passage.greet(); e.passage.greet();
+  assert.equal(e.world.get('98,48,-2'), 'minecraft:obsidian'); assert.equal(e.world.get('99,49,1'), undefined, 'лишнее сломано'); const cow = e.sim.find((o: any) => o.type === 'cow'); assert.deepEqual([cow.x, cow.y, cow.z, cow.rot], [100.5, 50, .5, 90]);
+  const { c: n } = hole('the_end'); n.handle({ t: 'wild', seed: '1', home: [5, 64, -7] }); const h = n.mobs.spawn('horse', .5, 60.5, .5, 30); h.rider = { fwd: 0, side: 0, yaw: 0, pitch: 0 }; ticks(n, 3); assert.equal(n.sim.length, 1); h.rider = undefined; ticks(n, 3); assert.equal(n.passage.gone[0].to, 'overworld');
+  const { c: o } = made('overworld', { sim: [], guests: JSON.parse(JSON.stringify(n.passage.gone)) }, null); o.handle({ t: 'wild', seed: '1', home: [5, 64, -7] }); o.passage.greet(); const back = o.sim[0]; assert.deepEqual([back.type, back.x, back.y, back.z], ['horse', 5.5, 60, -6.5]);
 });
