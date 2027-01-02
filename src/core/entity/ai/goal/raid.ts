@@ -69,7 +69,7 @@ export function smash(b: Brain, prio: number, flags: number, might: number, may:
   const { e, env, rnd: r } = b; let at = [0, 0, 0], n = 0, shown = -1; const s = () => env.get(at[0], at[1], at[2]), hard = () => env.diff() >= might;
   b.goal(prio, flags, {
     every: true, can: () => { if (!may() || !griefs(env)) return false; const c = doorway(b); if (!c) return false; at = c; return hard() && !open(s()!); },
-    go: () => still() && n <= 240 && isDoor(s()) && !open(s()!) && near(e, at, 2) && hard(), start: () => { n = 0; b.noAction = 0; }, stop: () => { shown = -1; env.crack(e, at, -1); },
+    go: () => still() && n <= 240 && !(isDoor(s()) && open(s()!)) /* двери уже нет — ещё тик-другой */ && near(e, at, 2) && hard(), start: () => { n = 0; b.noAction = 0; }, stop: () => { shown = -1; env.crack(e, at, -1); },
     tick: () => { if (r.int(20) === 0) { env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.attack_wooden_door'); b.swings++; } const k = Math.floor(++n / 24); if (k !== shown) env.crack(e, at, shown = k); if (n === 240 && hard()) { env.set(at[0], at[1], at[2], null); env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.break_wooden_door'); } },
   });
 }
