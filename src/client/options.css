@@ -73,6 +73,6 @@
 #sv .rr { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: center; min-height: 20px; } #sv .rr.off > span { color: #808080; } #sv .rr .mcIn { padding: 0 3px; } #sv .mcIn.bad { color: #f55; border-color: #f55; } #sv .mcIn:disabled { color: #707070; border-color: #505050; }
 
 /* клавиши (KeyBindsList): имя, клавиша 75, «Сброс» 50 */
-#set .kB { display: grid; grid-template-columns: minmax(0, 1fr) 75px 50px; gap: 5px; align-items: center; height: 20px; } #set .kB > span { line-height: 9px; overflow: hidden; } #set .gr:has(.kB) { row-gap: 0; }
+#set .kB { display: grid; grid-template-columns: minmax(0, 1fr) 75px 50px; gap: 5px; align-items: center; min-height: 20px; } #set .kB > span { line-height: 9px; overflow: hidden; } #set .gr:has(.kB) { row-gap: 0; }
 #set .kB .dup { position: relative; overflow: visible; } #set .kB .dup::before { content: ''; position: absolute; left: -9px; top: -2px; width: 3px; height: 17px; background: #ff0; } #set .kB em { font-style: normal; color: #ff5; } #set .kB em b { font-weight: inherit; color: #fff; } #set .kB em .u { text-decoration: underline; }
 #set .gr .kG { margin: 8px 0 3px; font-weight: bold; text-decoration: underline; }

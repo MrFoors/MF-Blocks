@@ -9,7 +9,8 @@ import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { rule, saveGfx } from '../render/gfx.ts';
-import { Wheel, turnBy, wheelBy } from './keys.ts';
+import { Wheel, byPad, turnBy, wheelBy } from './keys.ts';
+import { applyPad, padDown, padOff, padUp, stickZone } from './pad.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
 import { broken, lefty, nameOf, own, pinv, spend, toBar, toss, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
@@ -78,7 +79,7 @@ import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
 export let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, lastW = 0, wLatch = false;
-/** «Переключение» вместо «Удержания» (ToggleKeyMapping) */ const sneakT = () => gfx.sneakT ?? !DESK.matches, sticks = (c: string) => c.startsWith('Shift') ? sneakT() : c.startsWith('Control') && !!gfx.sprintT;
+/** «Переключение» вместо «Удержания» (ToggleKeyMapping) */ const sneakT = () => gfx.sneakT ?? !DESK.matches, sticks = (c: string) => !byPad.on && (c.startsWith('Shift') ? sneakT() : c.startsWith('Control') && !!gfx.sprintT);
 /** открылось окно — клавиши отпущены, а переключённые остаются (restoreToggleStatesOnScreenClosed) */ const letGo = () => { for (const c of wKeys) if (!sticks(c)) wKeys.delete(c); };
 export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false, auto: false, down: false, sneak: false, using: false, zoom: 1, scope: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0, fwd: false, lastFwd: 0, run: false }, looks = new Map<number, [number, number]>();
 // нажатия с прошлого тика: короткий тап (быстрее тика, 50 мс) всё равно засчитывается — иначе двойной прыжок (полёт) терялся.
@@ -150,17 +151,11 @@ let ourFull = false; // полный экран включила прогулк�
 export const leave = { ok: false }; // перезагружаемся сами (start.ts: видеокарта потеряна) — не спрашивать
 addEventListener('beforeunload', e => { if (walker && !leave.ok) { e.preventDefault(); e.returnValue = ''; } });
 let sneakOn = false, sneakHeld = false; // кнопка «красться» (телефон): включена (на земле) / держишь (в полёте — вниз)
-// джойстик на месте (сенсорный экран): слева внизу, центр — --sx / --sy из раскладки (style.css: телефон/планшет, поворот); на ПК с мышью его нет
+// джойстик на месте (сенсорный экран): слева внизу или где поставил игрок (pad.ts); на ПК с мышью его нет
 function stickHome() {
-  const s = $('stick'), touch = !matchMedia('(min-width:900px) and (pointer:fine)').matches;
-  s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
-  s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
+  const s = $('stick'); s.hidden = matchMedia('(min-width:900px) and (pointer:fine)').matches; s.classList.add('home'); $('knob').style.transform = ''; applyPad();
 }
-/** где касание — джойстик: прямоугольник вокруг его места, как отметил пользователь 2026-12-26 (в размерах круга, чтобы подходило к любому экрану). Остальной экран — камера и блоки */
-function stickZone() {
-  const s = $('stick'), was = s.hidden; s.hidden = false; const q = s.getBoundingClientRect(); s.hidden = was; const d = q.width, x = q.left + d / 2, y = q.top + d / 2;
-  return { x0: Math.max(0, x - d * 1.125), x1: Math.min(x + d * 1.575, innerWidth * .6), y0: y - d * .775, y1: Math.min(innerHeight, y + d * .67), r: d / 2 };
-}
+addEventListener('resize', () => { if (walker && stick.id < 0) applyPad(); }); // повернул — своя раскладка
 /** прогулка закончилась (одиночный мир показывает своё окно — ui/solo.ts) */
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
@@ -177,7 +172,7 @@ export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
   const shift = k('ShiftLeft') || k('ShiftRight'), fly = walker?.flying; // клавиши как в игре: Shift — красться (в полёте — вниз), бег — Ctrl или двойное W
   let fwd = k('KeyW') - k('KeyS'), side = k('KeyA') - k('KeyD'), sprint = k('ControlLeft') || k('ControlRight') || (wLatch && k('KeyW'));
-  if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = stick.run ? 1 : 0; } // бег — двойным толчком вперёд (stickFwd)
+  if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = stick.run || sprint ? 1 : 0; } // бег — двойным толчком вперёд (stickFwd)
   wIn.auto = !!gfx.autoJump; wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; const held = k('Space') === 1 || $('jumpB').classList.contains('on'), queued = jumpQ > 0 && !jumpGap;
   if (queued) jumpQ--; jumpGap = queued; // после нажатия из очереди — тик «отпущен»
   wIn.jump = queued || (held && !jumpQ && !jumpGap); wIn.down = !!(fly && (shift || sneakHeld)); (wIn as any).sneak = !!shift || sneakOn && !fly;
@@ -539,7 +534,7 @@ let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ —
 const useOn = () => { if (walker?.ghost) return void wUse();
   useOff(); const it = inHand(), off = inOff(); if (it.aims) { if (!reachUses()) it.hold!(false); return; }
   if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || (left ? inOff() : itemOf(held())).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
-}, useOff = () => { stuck.use = false; if (useT) clearInterval(useT); useT = null; releaseAll(); };
+}, useOff = () => { stuck.use = false; if (!$('rmbB').dataset.id) $('rmbB').classList.remove('on'); if (useT) clearInterval(useT); useT = null; releaseAll(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name) || /respawn_anchor\[charges=[1-4]/.test(s)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
@@ -607,7 +602,8 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
   setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
 /** нажато «Переключением»: само не отпустится */ const stuck = { hit: false, use: false };
-const breakOn = () => { if (walker?.ghost) { const m = ghostHit().mob; if (m) watch(m.id); return; } { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { stuck.hit = mining = false; mk = ''; mProg = 0; crackOff(); };
+/** кнопка удара и кнопка использования: мышь или экран. «Переключение» — второе нажатие отпускает */ const hitKey = () => { if (stuck.hit && mining) return breakOff(); breakOn(); stuck.hit = !byPad.on && !!gfx.attackT && mining; }, useKey = () => { if (stuck.use) return useOff(); useOn(); stuck.use = !byPad.on && !!gfx.useT && !anyWin(); };
+const breakOn = () => { if (walker?.ghost) { const m = ghostHit().mob; if (m) watch(m.id); return; } { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { stuck.hit = mining = false; if (!$('lmbB').dataset.id) $('lmbB').classList.remove('on'); mk = ''; mProg = 0; crackOff(); };
 const slot = (i: number) => { if (walker?.ghost) return menuKey(i); st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { k *= turnBy(gfx.sens ?? 100); if (gfx.invX) dx = -dx; if (gfx.invY) dy = -dy; if (scoping()) k /= 8; /* MouseHandler.turnPlayer */ walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = () => enterWalk();
@@ -658,7 +654,7 @@ function stepBack(yaw: number, pitch: number, d0 = 4) {
 $('walkX').onclick = openPause;
 /** пауза (ui/pause.ts): ядро, кадры, звуки и всё, что зажато */
 export function hold(on: boolean) {
-  if (on) { gmClose(false); breakOff(); useOff(); letGo(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); saveStats(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
+  if (on) { gmClose(false); padOff(); breakOff(); useOff(); letGo(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); saveStats(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
   else { const now = performance.now(); if (st.paused) { st.stood += now - st.paused; stood(now - st.paused); } st.paused = 0; walkLast = now; }
   hushed(on); sendPause(on);
 }
@@ -691,7 +687,7 @@ document.addEventListener('pointerlockchange', () => { // Esc снял захв�
   if (document.pointerLockElement && gone()) return document.exitPointerLock(); const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
   if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !nap.side && !walker.life?.dead) openPause(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
-{ const mo = new MutationObserver(() => { if (!walker) return; if (anyWin()) { if (stuck.hit) breakOff(); if (stuck.use) useOff(); } else if (DESK.matches) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(optEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(pauseEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
+{ const mo = new MutationObserver(() => { if (!walker) return; if (anyWin()) { padOff(); if (stuck.hit) breakOff(); if (stuck.use) useOff(); } else if (DESK.matches) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(optEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(pauseEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд
@@ -715,9 +711,10 @@ wui.addEventListener('pointerdown', e => { if (gmSel) { if (e.pointerType === 't
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
     sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); if (!sneakT()) $('sneakB').dataset.hold = String(e.pointerId); return; }
   const mb = tg.closest<HTMLElement>('.mb'); if (mb) { // кнопка мыши: нажал — щелчок, держишь — зажата; ведёшь — поворот камеры
-    if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
+    if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') hitKey(); else useKey(); return; }
+  const pb = tg.closest<HTMLElement>('.pb'); if (pb) { navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); return padDown(pb, e.pointerId); } // своя кнопка; ведёшь палец — поворот камеры
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) stuck.hit && mining ? breakOff() : (breakOn(), stuck.hit = !!gfx.attackT && mining); else if (e.button === 2) { if (stuck.use) useOff(); else { useOn(); stuck.use = !!gfx.useT && !anyWin(); } } else if (e.button === 1) { if (walker?.ghost) return menuKey(-1); const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !byPad.on) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) hitKey(); else if (e.button === 2) useKey(); else if (e.button === 1) { if (walker?.ghost) return menuKey(-1); const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const z = stick.id < 0 && stickZone(); if (z && e.clientX >= z.x0 && e.clientX <= z.x1 && e.clientY >= z.y0 && e.clientY <= z.y1) {
     const s = $('stick'), hb = document.querySelector('footer')!.getBoundingClientRect(), r = z.r, fit = (v: number, a: number, b: number) => Math.min(Math.max(v, a + r), b - r), x = fit(e.clientX, z.x0, z.x1), y = fit(e.clientY, z.y0, x + r < hb.left ? z.y1 : Math.min(z.y1, hb.top)); // круг целиком внутри зоны и не залезает на хотбар
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); // ведём от места касания, а не от середины круга: у края зоны персонаж не срывается с места сам
@@ -730,14 +727,14 @@ wui.addEventListener('pointerdown', e => { if (gmSel) { if (e.pointerType === 't
 });
 wui.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) {
-    const R = $('stick').offsetWidth * .43 || 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    const s = $('stick'), R = s.offsetWidth * .43 || 52, k = s.getBoundingClientRect().width / s.offsetWidth || 1; /* крупнее или мельче — вести столько же */ let dx = (e.clientX - stick.x) / R / k, dy = (e.clientY - stick.y) / R / k; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`; stickFwd();
   } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && !tp.charging && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
-  looks.delete(e.pointerId);
-  for (const mb of [$('lmbB'), $('rmbB')]) if (mb.dataset.id === String(e.pointerId)) { delete mb.dataset.id; mb.classList.remove('on'); if (mb.id === 'lmbB') breakOff(); else { if (e.type !== 'pointerup') cancelAll(); useOff(); } }
+  looks.delete(e.pointerId); padUp(e.pointerId, e.type === 'pointerup');
+  for (const mb of [$('lmbB'), $('rmbB')]) if (mb.dataset.id === String(e.pointerId)) { delete mb.dataset.id; if (mb.id === 'lmbB' ? stuck.hit : stuck.use) continue; /* «Переключение» */ mb.classList.remove('on'); if (mb.id === 'lmbB') breakOff(); else { if (e.type !== 'pointerup') cancelAll(); useOff(); } }
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.it) { const up = e.type === 'pointerup'; if (tp.charging) up ? releaseAll() : cancelAll(); else if (up && !reachUses()) tp.it.tap?.(); } else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if ($('sneakB').dataset.hold === String(e.pointerId)) { delete $('sneakB').dataset.hold; sneakOn = false; $('sneakB').classList.remove('on'); } // «Удержание»
@@ -751,6 +748,6 @@ export const wEnd = (e: PointerEvent) => {
   addEventListener('click', e => { if (e.isTrusted && (e as PointerEvent).pointerId === made) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); } // браузер всё-таки прислал свой — второй раз не нажимаем
 // отпустил кнопку мыши над окном (сундук, печь) — тоже отпустил: иначе зажатая ПКМ снова открывала окно после закрытия
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.target instanceof Node && !wui.contains(e.target)) { if (e.button === 0) breakOff(); if (e.button === 2) useOff(); } }, true);
-wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0 && !stuck.hit) breakOff(); if (e.pointerType === 'mouse' && e.button === 2 && !stuck.use) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
+wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0 && (byPad.on || !stuck.hit)) breakOff(); if (e.pointerType === 'mouse' && e.button === 2 && (byPad.on || !stuck.use)) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = () => walker; // для проверки в браузере (только npm run dev)
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = { use: wUse, breakOn, breakOff, walker: () => walker, mode: (m: Mode) => setMode(m, false), mine: () => [mining, mk, mProg, mDelay] }; // для проверки в браузере
