@@ -2,7 +2,7 @@
 /** разделы в порядке игры: действие → клавиша по умолчанию; нет клавиши — этого у нас ещё нет (серым) */
 export const GROUPS: [string, [string, string?][]][] = [
   ['movement', [['forward', 'KeyW'], ['left', 'KeyA'], ['back', 'KeyS'], ['right', 'KeyD'], ['jump', 'Space'], ['sneak', 'ShiftLeft'], ['sprint', 'ControlLeft']]],
-  ['misc', [['advancements', 'KeyL'], ['togglePerspective', 'F5'], ['screenshot'], ['smoothCamera'], ['toggleGui'], ['quickActions'], ['toggleSpectatorShaderEffects']]],
+  ['misc', [['advancements', 'KeyL'], ['togglePerspective', 'F5'], ['screenshot', 'F2'], ['smoothCamera'], ['toggleGui', 'F1'], ['quickActions'], ['toggleSpectatorShaderEffects']]],
   ['multiplayer', [['chat', 'KeyT'], ['command', 'Slash'], ['playerlist'], ['friends'], ['socialInteractions']]],
   ['gameplay', [['attack', 'Mouse0'], ['use', 'Mouse2'], ['pickItem', 'Mouse1']]],
   ['inventory', [['inventory', 'KeyE'], ['swapOffhand', 'KeyF'], ['drop', 'KeyQ'], ...Array.from({ length: 9 }, (_, i) => ['hotbar.' + (i + 1), 'Digit' + (i + 1)] as [string, string])]],

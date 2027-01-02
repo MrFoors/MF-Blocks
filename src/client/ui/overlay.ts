@@ -8,6 +8,8 @@ import { skyNow } from '../weather.ts';
 import { saveSeen } from '../save.ts';
 import { $ } from '../text.ts';
 import { G } from './hotbar.ts';
+import { N, tell } from './chat.ts';
+import { cam, drawHand, hand, renderer, scene } from '../../render/scene.ts';
 
 const ui = $('walkUI'), put = (id: string, hidden = true) => { const e = document.createElement('div'); e.id = id; e.hidden = hidden; return e; };
 // ─── виньетка: края темнее, чем темнее вокруг ───
@@ -19,6 +21,18 @@ export function vignette(x: number, y: number, z: number) {
   const on = vignOn(); if (vign.hidden === on) vign.hidden = !on; if (!on) return; paint();
   const [sky, block] = lightNear(Math.round(x), Math.round(y), Math.round(z)), f = Math.max(block, sky - darken(dayTime(), skyNow())) / 15; dim += (Math.max(0, Math.min(1, 1 - f / (4 - 3 * f))) - dim) * .01; // Lightmap.getBrightness
   if (Math.abs(dim - shown) > .004) vign.style.opacity = String(shown = dim);
+}
+// ─── тыква на голове (Equippable.cameraOverlay): на весь экран, только от первого лица ───
+let gourd: HTMLElement | null = null;
+export function pumpkin(on: boolean) { if (!gourd) { if (!on) return; gourd = put('gourd'); gourd.style.cssText = `position:absolute;inset:0;pointer-events:none;background:url(${mc.texUrl('misc/pumpkinblur')}) 0 0/100% 100%;image-rendering:pixelated`; ui.prepend(gourd); } if (gourd.hidden === on) gourd.hidden = !on; }
+// ─── F1 — без интерфейса (Hud.toggle), F2 — снимок (Screenshot) ───
+/** спрятано: рука, прицел, панель, чат… На телефоне кнопки прозрачные, но на месте — иначе интерфейс не вернуть */ export const bare = { on: false };
+export function hideHud(on = !bare.on) { bare.on = on; document.body.classList.toggle('noHud', on); }
+/** ponytail: в снимке только мир и рука — интерфейс у нас из элементов страницы, в картинку он не попадает */
+export function shoot() {
+  requestAnimationFrame(() => { const gl = renderer, was = gl.autoClear; gl.autoClear = true; gl.render(scene, cam); gl.autoClear = was; if (hand.on) drawHand();
+    gl.domElement.toBlob(b => { if (!b) return tell(N('screenshot.failure', "Couldn't save screenshot: %s", '?'), true); const d = new Date(), z = (n: number) => String(n).padStart(2, '0'), a = document.createElement('a'); a.download = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}.${z(d.getMinutes())}.${z(d.getSeconds())}.png`;
+      a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); tell(N('screenshot.success', 'Saved screenshot as %s', a.download)); }); });
 }
 // ─── «Сохранение мира» — справа внизу, пока мир пишется сам ───
 const save = put('saveI', false); ui.append(save); let off: ReturnType<typeof setTimeout>;
