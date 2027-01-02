@@ -3,6 +3,7 @@
 import * as mc from '../core/assets/mc.ts';
 import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
 import { cam, controls, gfx } from '../render/scene.ts';
+import { pick, sounds, type Snd } from './soundList.ts';
 
 let ctx: AudioContext | null = null;
 // звук браузер разрешает только после касания или клавиши; свернул — молчим
@@ -15,15 +16,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.
 
 const bufs = new Map<string, Promise<AudioBuffer | null>>(), ready = new Set<string>();
 const load = (n: string) => { let b = bufs.get(n); if (!b) { bufs.set(n, b = mc.soundFile(n).then(a => a && ctx ? ctx.decodeAudioData(a) : null).catch(() => null)); b.then(v => { if (v) ready.add(n); else bufs.delete(n); }); } return b; }; // не вышло — в следующий раз ещё раз
-type Snd = { name: string, volume: number, pitch: number, far: number };
-/** варианты события с весами (WeighedSoundEvents); «event» — ссылка на другое событие */
-async function sounds(ev: string, depth = 0): Promise<[Snd, number][]> {
-  const l = (await mc.soundIndex())[ev]?.sounds ?? [], out: [Snd, number][] = [];
-  for (const e of l) { const o = typeof e === 'string' ? { name: e } : e, v = o.volume ?? 1, p = o.pitch ?? 1, w = o.weight ?? 1, name = o.name.replace(/^minecraft:/, '');
-    if (o.type === 'event') { const sub = depth < 4 ? await sounds(name, depth + 1) : [], all = sub.reduce((a, s) => a + s[1], 0); for (const [s, sw] of sub) out.push([{ ...s, volume: s.volume * v, pitch: s.pitch * p }, w * sw / all]); }
-    else out.push([{ name, volume: v, pitch: p, far: o.attenuation_distance ?? 16 }, w]); }
-  return out;
-}
 /** где уши: в «Прогулке» — камера, в редакторе — точка, вокруг которой крутится вид (камера бывает далеко) */
 const ear = () => document.body.classList.contains('walking') ? cam.position : controls.target;
 /** затухание и сторона звука в точке: доля громкости (0 — не слышно), −1…1 — слева-справа (по правой оси камеры). OpenAL: AL_LINEAR_DISTANCE, опорное расстояние 0 */
@@ -40,7 +32,6 @@ export async function sound(ev: string, volume = 1, pitch = 1, at?: number[]) {
   const t0 = performance.now();
   try {
     const l = await sounds(ev); if (!l.length) return;
-    const pick = (l: [Snd, number][]) => { let r = Math.random() * l.reduce((a, s) => a + s[1], 0); return (l.find(e => (r -= e[1]) < 0) ?? l[0])[0]; };
     let s = pick(l); if (!ready.has(s.name)) { load(s.name); const have = l.filter(e => ready.has(e[0].name)); if (have.length) s = pick(have); } // этот ещё качается — пока другой вариант того же звука
     const b = await load(s.name);
     if (!b || !ctx || performance.now() - t0 > 400) return; // впервые качается дольше 0,4 с — уже не к месту; в следующий раз прозвучит
