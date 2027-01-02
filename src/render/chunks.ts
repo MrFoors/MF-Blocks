@@ -37,7 +37,6 @@ export function applyShadows() {
 export const matOf = (m: THREE.Mesh) => m.material as THREE.Material;
 export function casts(m: THREE.Mesh) { return shadowsOn && !matOf(m).transparent && !m.userData.deco && !m.userData.twig;
 }
-/** клетки, что рисуются иначе, чем стоят: сундук без крышки, раскрытая бочка (lids.ts). Состояния — своими номерами после палитры: номера не меняются, пока куски в памяти */
 /** клетки, которые едут от поршня (slides.ts): в мире блок уже на новом месте, а на картинке там пока пусто. Пока собирается сетка, в слоях на их месте 0 — так видны и грани соседей */
 export const hollow = new Map<string, number[]>();
 function unfilled<T>(f: () => T): T {
@@ -45,6 +44,7 @@ function unfilled<T>(f: () => T): T {
   for (const [x, y, z] of hollow.values()) { const l = world.chunks.get(ck(x >> 6, z >> 6))?.layers.get(y), i = (z & 63) << 6 | x & 63; if (l?.[i]) { back.push([l, i, l[i]]); l[i] = 0; } }
   try { return f(); } finally { for (const [l, i, v] of back) l[i] = v; }
 }
+/** клетки, что рисуются иначе, чем стоят: сундук без крышки, раскрытая бочка (lids.ts). Состояния — своими номерами после палитры: номера не меняются, пока куски в памяти */
 export const bare = new Map<string, string>(); const BARE = 1e6, bareStates: string[] = [];
 const bareId = (s: string) => { let i = bareStates.indexOf(s); if (i < 0) i = bareStates.push(s) - 1; return BARE + i; };
 export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
