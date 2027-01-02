@@ -37,7 +37,11 @@ test('города Края — как в игре: где стоят, из че
 
 import { rift, tallest } from '../src/core/worldgen/rift.ts';
 const gates = new URL('end-gates.json', D);
+/** место игрока у вторых врат по созданной земле */
+const spotAt = async ([x, y, z]: number[], tile: (x: number, z: number) => Promise<any>) => { const t = new Map<string, any>(); for (const a of [-5, 5]) for (const b of [-5, 5]) { const k = (x + a >> 6) + ',' + (z + b >> 6); t.set(k, t.get(k) ?? await tile(x + a >> 6, z + b >> 6)); }
+  const rows = new Map<any, string[]>(), p = tallest((a, h, b) => { const q = t.get((a >> 6) + ',' + (b >> 6)), r = q.data[2].find((l: any) => l[0] === h); if (!r) return null; let l = rows.get(r); if (!l) { l = []; for (let j = 0; j < r[1].length; j += 2) for (let i = 0; i < r[1][j]; i++) l.push(q.pal[r[1][j + 1]]); rows.set(r, l); } return l[(b & 63) << 6 | a & 63] || null; }, [x, y + 2, z], 5, false); return [p[0] + .5, p[1] + 1, p[2] + .5]; };
 test('врата главного острова: вторые врата и место для игрока — как в игре', { skip: !existsSync(gates) }, async t => {
-  const g = read(gates); let e: Endless; try { e = await Endless.load(BigInt(g.seed), gameFile, undefined, undefined, undefined, 'the_end'); } catch (x) { console.error(String(x)); return t.skip('нет сети'); } const known = new Map<string, any>(), tile = async (x: number, z: number) => { const k = x + ',' + z; if (!known.has(k)) known.set(k, await e.tile(x, z)); return known.get(k); }; let made = 0;
-  for (const q of g.gates) { const r = await rift(q.gate, tile); assert.deepEqual(r.exit, q.exit, 'от ' + q.gate); if (r.cells.length) made++; assert.deepEqual(q.back, q.gate); } console.log('новых островов', made, 'из', g.gates.length); void tallest;
+  const g = read(gates); let e: Endless; try { e = await Endless.load(BigInt(g.seed), gameFile, undefined, undefined, undefined, 'the_end'); } catch (x) { console.error(String(x)); return t.skip('нет сети'); } const known = new Map<string, any>(), tile = async (x: number, z: number) => { const k = x + ',' + z; if (!known.has(k)) known.set(k, await e.tile(x, z)); return known.get(k); }; let made = 0; const far: string[] = [];
+  for (const q of g.gates) { const r = await rift(q.gate, tile); assert.deepEqual(r.exit, q.exit, 'от ' + q.gate); if (r.cells.length) made++; else { const at = await spotAt(r.exit, tile); if (at.join() !== q.to.join()) { far.push(`${q.exit}: ${at} — в игре ${q.to}`); } } assert.deepEqual(q.back, q.gate); } // хорус на границе чанков зависит от того, какой чанк игра украсила раньше, а по нему тоже можно стоять — у одних врат место другое
+  assert.ok(far.length <= 1, far.join('\n')); console.log('новых островов', made, 'из', g.gates.length);
 });
