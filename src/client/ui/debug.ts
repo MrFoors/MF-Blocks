@@ -152,13 +152,12 @@ const say = (k: string, d: string) => tell([[N('debug.prefix', '[Debug]:'), 'yel
 const on = (b: boolean, k: string, a: string) => say(`debug.${k}.${b ? 'on' : 'off'}`, `${a}: ${b ? 'shown' : 'hidden'}`);
 /** что делает прогулка: выбор режима (F3+F4), наблюдатель (F3+N) */ export const f3Hook = { modes: () => { }, watch: () => { }, clear: () => { } };
 mc.tipMore.on = store.get('mfb-tips') === '1';
-const more = () => mc.maxStack('stone').then(() => { }); if (mc.tipMore.on) more();
 const KEYS: Record<string, [label: string, name: string, act: () => void, lit?: () => boolean]> = {
   Digit1: ['1', 'Профайлер', () => { chart.pie = !shown || !chart.pie; if (chart.pie) shown = true; apply(); }, () => shown && chart.pie],
   Digit2: ['2', 'Графики FPS', () => { chart.fps = !shown || !chart.fps; if (chart.fps) shown = true; apply(); }, () => shown && chart.fps],
   KeyB: ['B', 'Хитбоксы', () => on(flip('entity_hitboxes'), 'show_hitboxes', 'Hitboxes'), () => live('entity_hitboxes')],
   KeyG: ['G', 'Границы чанков', () => on(flip('chunk_borders'), 'chunk_boundaries', 'Chunk borders'), () => live('chunk_borders')],
-  KeyH: ['H', 'Подсказки', () => { mc.tipMore.on = !mc.tipMore.on; store.set('mfb-tips', mc.tipMore.on ? '1' : ''); if (mc.tipMore.on) more(); on(mc.tipMore.on, 'advanced_tooltips', 'Advanced tooltips'); }, () => mc.tipMore.on],
+  KeyH: ['H', 'Подсказки', () => { mc.tipMore.on = !mc.tipMore.on; store.set('mfb-tips', mc.tipMore.on ? '1' : ''); on(mc.tipMore.on, 'advanced_tooltips', 'Advanced tooltips'); }, () => mc.tipMore.on],
   KeyC: ['C', 'Где я', () => { const [x, y, z] = feet(), w = walker!; navigator.clipboard?.writeText(`/execute in minecraft:${DIM} run tp @s ${[x, y, z, turn(w.yaw), w.pitch].map(v => f(v, 2)).join(' ')}`).catch(() => { }); say('debug.copy_location.message', 'Copied location to clipboard'); }],
   KeyD: ['D', 'Очистить чат', () => f3Hook.clear()],
   KeyN: ['N', 'Наблюдатель', () => f3Hook.watch()],

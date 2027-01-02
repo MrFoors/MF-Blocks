@@ -848,6 +848,7 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
   if (tipMore.on) { // ItemStack.addDetailsToTooltip
     if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]);
+    if (name && !STACK && VER) maxStack(name); // таблица придёт к следующей подсказке
     if (name) { const id = baseOf(name).replace(/^minecraft:/, ''), n = new Set([...(PARTS[id] ?? []), ...Object.keys(c)]).size; out.push([{ t: 'minecraft:' + id, c: 0x555555 }]); if (n) out.push([{ t: fmt(N['item.components'] || '%s component(s)', n), c: 0x555555 }]); }
   }
   return out;
