@@ -238,7 +238,7 @@ export class Mobs extends MobBody {
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     if (e.picks && e.hp > 0) this.pick(e, b); m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
-    if (e.tickCount % 5 === 0) b.off = b.driven && !(e.type === 'ravager' && RAIDER.test(this.ai.find(e.crew?.[0] ?? -1)?.type ?? '')) ? MOVE | JUMP | LOOK : e.aboard === undefined || b.steed ? 0 : JUMP; // updateControlFlags: везёт моба — правит седок; в лодке не прыгают
+    if (e.tickCount % 5 === 0) b.off = b.driven && !(e.type === 'ravager' && RAIDER.test(this.ai.find(e.crew?.[0] ?? -1)?.type ?? '')) ? MOVE | JUMP | LOOK : e.aboard === undefined || b.steed || b.cart ? 0 : JUMP; // updateControlFlags: везёт моба — правит седок; в лодке не прыгают
     if (e.aboard === undefined) this.sync(e); // седока ещё посадят на место (vehicle/boat.ts)
   }
   /** перемещать мобов и трогать блоки — для лодок */ touch(e: Mob) { this.effects(e); }

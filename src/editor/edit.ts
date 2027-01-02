@@ -36,7 +36,7 @@ import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
 import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from '../client/sound.ts';
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { sparks } from '../render/mob/view.ts';
-import { setMobs } from '../render/mobs.ts';
+import { setMobs, hold } from '../render/mobs.ts';
 import type { Put } from '../render/shades.ts';
 import { setLeads } from '../render/mob/leash.ts';
 
@@ -354,11 +354,11 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
 // длинная сторона — вдоль рельса, на склоне наклонена (поворот считает ядро: Minecarts.pose)
 const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=north,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
-type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string, /** удар: когда, накопленный урон, в какую сторону качнулась */ hurt?: { t: number, dmg: number, dir: number } };
+type Car = { /** номер моба, который сидит */ full?: number, obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string, /** удар: когда, накопленный урон, в какую сторону качнулась */ hurt?: { t: number, dmg: number, dir: number } };
 const cars = new Map<number, Car>(); let carT = 0;
-function carts(set: [number, number, number, number, number, number, string][], gone: number[]) {
+function carts(set: [number, number, number, number, number, number, string, number][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, rot, tilt, type] of set) {
+  for (const [id, x, y, z, rot, tilt, type, full] of set) {
     const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (180 - rot) * Math.PI / 180, -tilt * Math.PI / 180, 'YZX')); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
     if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, q0: turn, q1: turn, t: now, type }; obj.quaternion.copy(turn); cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
@@ -368,8 +368,9 @@ function carts(set: [number, number, number, number, number, number, string][], 
         const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } inner.add(new THREE.Mesh(p.geo, p.mat)); } wake(); };
         const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; c.q0 = c.obj.quaternion.angleTo(turn) > Math.PI / 2 ? turn : c.obj.quaternion.clone(); c.q1 = turn; } // развернулась на 180° (стык рельсов) — сразу, не крутится
+    if (c.full && c.full !== full) hold(c.full, null); c.full = full;
   }
-  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } stopLoop('cart' + id); stopLoop('in' + id); pitches.delete(id); setBe('cart:' + id, null); for (const f of cartGone) f(id); }
+  for (const id of gone) { const c = cars.get(id); if (c) { if (c.full) hold(c.full, null); scene.remove(c.obj); cars.delete(id); } stopLoop('cart' + id); stopLoop('in' + id); pitches.delete(id); setBe('cart:' + id, null); for (const f of cartGone) f(id); }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
 }
 /** ударили (VehicleEntity.hurtServer): 10 тиков трясётся, каждый раз — в другую сторону */
@@ -377,9 +378,9 @@ export const shakeCart = (id: number, dmg: number) => { const c = cars.get(id); 
 const XP = new THREE.Vector3(1, 0, 0), qx = new THREE.Quaternion();
 /** вагонетка под лучом (коробка 0.98 × 0.7, как в ядре — по видимому положению) ближе max: номер, вид, расстояние */
 export function cartAt(r: THREE.Ray, max: number, skip: number | null = null) {
-  let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
+  let best: { id: number, type: string, dist: number, full?: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
   for (const [id, c] of cars) { if (id === skip) continue; const o = c.obj.position, y = o.y - .375; b.min.set(o.x - .49, y, o.z - .49); b.max.set(o.x + .49, y + .7, o.z + .49);
-    if (r.intersectBox(b, p)) { const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: c.type, dist: d }; } }
+    if (r.intersectBox(b, p)) { const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: c.type, dist: d, full: c.full }; } }
   return best;
 }
 let rollT = 0; const pitches = new Map<number, number>();
@@ -395,7 +396,7 @@ export function shadeOf(put: Put) { for (const { obj: { position: p } } of cars.
 export const ridden: { id: number | null } = { id: null };
 function carStep() {
   const now = performance.now();
-  for (const c of cars.values()) { const k = Math.max(0, Math.min(1, (now - c.t) / 50)); c.obj.position.lerpVectors(c.from, c.to, k); c.obj.quaternion.slerpQuaternions(c.q0, c.q1, k);
+  for (const c of cars.values()) { const k = Math.max(0, Math.min(1, (now - c.t) / 50)); c.obj.position.lerpVectors(c.from, c.to, k); c.obj.quaternion.slerpQuaternions(c.q0, c.q1, k); if (c.full) hold(c.full, c.obj.position, -.375);
     const h = c.hurt, n = h ? (now - h.t) / 50 : 10; if (n < 10) c.obj.quaternion.multiply(qx.setFromAxisAngle(XP, Math.sin(10 - n) * (10 - n) * Math.max(0, h!.dmg - n) / 10 * h!.dir * Math.PI / 180)); } // AbstractMinecartRenderer.submit
   if (now - rollT >= 50) { rollT = now; for (const [id, c] of cars) roll(id, c, now); }
   wake(); if (cars.size) requestAnimationFrame(carStep); else carT = 0;
