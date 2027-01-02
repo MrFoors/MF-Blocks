@@ -7,6 +7,7 @@ import type { Cart, Minecarts } from '../minecart.ts';
 import { LOWER, board, shoves } from './boat.ts';
 
 /** Minecart: canRide — не садятся вовсе */ const NEVER = /^(wither|ender_dragon|warden|iron_golem)$/, LOW = /^(villager|wandering_trader)$/;
+/** на сколько седок выше вагонетки */ export const seatY = (type: string, baby: boolean) => (LOW.test(type) ? 0 : f32(.1875)) - f32(LOWER[type] ?? 0) * (baby ? .5 : 1);
 export const crew = (w: Mobs, c: Cart) => c.crew?.length ? w.env.list.filter(o => o.kind === 'mob' && !o.removed && (o as Mob).aboard === c.id) as Mob[] : [];
 /** кого вагонетка может задеть: живые, не её седок */
 export const touches = (w: Mobs, c: Cart) => (w.env.list.filter(o => o.kind === 'mob' && !o.removed && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12 && Math.abs(o.y - c.y) < 12 && (o as Mob).aboard !== c.id && shoves(w, o))) as Mob[];
@@ -23,7 +24,7 @@ export function shove(c: Cart, p: Mob) {
 /** тик седока — сразу после вагонетки (rideTick, positionRider) */
 export function ride(w: Mobs, c: Cart, each: (e: Mob) => void) {
   const l = crew(w, c); c.crew = l.length ? l.map(o => o.id) : undefined;
-  for (const p of l) { w.brain(p).cart = c; p.vx = p.vy = p.vz = 0; each(p); if (p.removed) continue; if (p.aboard === c.id && !c.removed) { p.x = c.x; p.y = c.y + (LOW.test(p.type) ? 0 : f32(.1875)) - f32(LOWER[p.type] ?? 0) * (p.age < 0 ? .5 : 1); p.z = c.z; secTouch(p); } p.fall = 0; w.sync(p); }
+  for (const p of l) { w.brain(p).cart = c; p.vx = p.vy = p.vz = 0; each(p); if (p.removed) continue; if (p.aboard === c.id && !c.removed) { p.x = c.x; p.y = c.y + seatY(p.type, p.age < 0); p.z = c.z; secTouch(p); } p.fall = 0; w.sync(p); }
 }
 /** слез: сбоку от вагонетки; её уже нет — где сидел, если там свободно (dismountVehicle) */
 export function alight(w: Mobs, carts: Minecarts, c: Cart, p: Mob) {
