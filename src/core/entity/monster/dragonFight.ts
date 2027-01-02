@@ -1,13 +1,14 @@
 // Бой с драконом (EnderDragonFight, DragonRespawnStage): где центр, жив ли дракон, сколько кристаллов, портал, яйцо, врата, возрождение четырьмя кристаллами.
 // Хранится в зоне острова (world.zones) — вместе с ней сохраняется и отменяется. Центр — из записи, а не 0, 0: в свой мир остров переедет с ним же
 import { box, type Ent } from '../base.ts';
+import type { Ways } from '../../../server/rifts.ts';
 import type { Bout, Mob } from '../mob.ts';
 import { gate, pillar, pillars, podium, type Pillar, type Put } from '../../structure/endIsland.ts';
 
 export type Fight = {
   /** центр боя: у острова игры — 0, 0, 0 */ at: number[], seed: string, /** высота портала выхода от центра; −1 — ещё не искали */ portal: number,
   /** дракон убит; убивали хоть раз (яйцо и большой опыт — только первый) */ killed: boolean, before: boolean,
-  /** возрождение: шаг (STAGE) и тик шага */ stage?: number, time?: number, /** какие врата ещё не открыты */ gates: number[] };
+  /** возрождение: шаг (STAGE) и тик шага */ stage?: number, time?: number, /** какие врата ещё не открыты */ gates: number[], /** куда ведут открытые (server/rifts.ts) */ rifts?: Ways };
 export const STAGE = { start: 0, prepare: 1, pillars: 2, dragon: 3 };
 export type Arena = {
   get: (x: number, y: number, z: number) => string | null | undefined, /** как у игры: соседи узнают */ set: Put, /** сломать с добычей, потом поставить */ swap: Put,

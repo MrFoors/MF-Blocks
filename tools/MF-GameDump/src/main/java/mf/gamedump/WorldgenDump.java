@@ -75,6 +75,7 @@ import java.util.zip.CRC32;
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
 // "dim": "the_nether" или "the_end" — другое измерение, только вместе с "want" (настоящие чанки) или "places". Порядок их штук — _features.nether.json, _features.end.json.
+// "only": "gates" — двадцать врат главного острова Края: куда ведут и где ставят игрока.
 // Запись: сколько клеток поменяла каждая штука и их сумма, счёт блоков, сумма каждого изменённого слоя 16×16. _features.json — порядок штук по шагам.
 public class WorldgenDump implements ModInitializer {
 	@Override
@@ -144,6 +145,7 @@ public class WorldgenDump implements ModInitializer {
 		if (sc.has("scan")) { new WorldgenReal(level, false).scan(sc.get("scan").getAsInt()); return; }
 		if (sc.has("map")) { write(out.resolve(name + ".json"), new WorldgenReal(level, true).map(sc)); return; }
 		if (sc.get("only").getAsString().equals("places")) { write(out.resolve(name + ".json"), WorldgenPlaces.run(level, sc)); return; }
+		if (sc.get("only").getAsString().equals("gates")) { write(out.resolve(name + ".json"), WorldgenGates.run(level)); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
 		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
 		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } if (sc.has("also")) for (JsonElement e : sc.getAsJsonArray("also")) if (!found.contains(e)) found.add(e); sc.add("real", found); }

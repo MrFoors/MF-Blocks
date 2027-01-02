@@ -4,16 +4,17 @@ import { gateAt, out, within, type Axis, type Gate } from '../core/world/portal.
 import type { Walker } from '../core/player/physics.ts';
 import type { Live } from '../server/protocol.ts';
 import { ckXZ } from '../core/world/world.ts';
-import { coreHooks, liveDump, sendArrive, sendDepart, sendGate, sendPause, sendSentOff, sendPlayer, world } from '../editor/edit.ts';
+import { coreHooks, liveDump, sendArrive, sendDepart, sendRift, sendGate, sendPause, sendSentOff, sendPlayer, world } from '../editor/edit.ts';
 import { rule } from '../render/gfx.ts';
-import { grid, shadowFloor } from '../render/scene.ts';
+import { around } from '../render/chunks.ts';
+import { cam, grid, shadowFloor } from '../render/scene.ts';
 import { landDrawn, viewReady } from './appear.ts';
 import { loadStep, openLoading } from './loading.ts';
 import { flushWorld, leaveDim, loadWorld } from './save.ts';
 import { sound } from './sound.ts';
 import { DIM, SOLO, dimKey, soloKey, store, type Dim } from './state.ts';
 import { $, t } from './text.ts';
-import { lookHome, spawnAt } from './tiles.ts';
+import { lookHome, seekRift, spawnAt } from './tiles.ts';
 import { homeAt } from './bed.ts';
 import { dimUrl } from './worlds.ts';
 import { dGet, dPut } from './ui/projects.ts';
@@ -26,19 +27,28 @@ import type { Guest } from '../server/passage.ts';
 const veil = document.createElement('div'); veil.id = 'gateOv'; veil.hidden = true; $('walkUI').prepend(veil);
 
 /** клетка портала, которой касается игрок: вся клетка, а не тонкое полотно — как у всех сущностей (сцена nether-go) */
-function touched(w: Walker, end = false): [number, number, number] | null {
+function touched(w: Walker, end: false | 'pit' | 'rift' = false): [number, number, number] | null {
   const X = w.x + .5, Y = w.y + .5, Z = w.z + .5; for (let y = Math.floor(Y); y <= Math.floor(Y + w.height()); y++) for (let x = Math.floor(X - .3); x <= Math.floor(X + .3); x++) for (let z = Math.floor(Z - .3); z <= Math.floor(Z + .3); z++) {
-    if (end ? world.at(x, y, z) === 'minecraft:end_portal' && Y < y + .75 && Y + w.height() > y + .375 : world.at(x, y, z)?.startsWith('minecraft:nether_portal')) return [x, y, z]; } return null;
+    if (end === 'rift' ? world.at(x, y, z) === 'minecraft:end_gateway' : end ? world.at(x, y, z) === 'minecraft:end_portal' && Y < y + .75 && Y + w.height() > y + .375 : world.at(x, y, z)?.startsWith('minecraft:nether_portal')) return [x, y, z]; } return null;
 }
 /** тик игрока: true — пора идти */
 export function gateTick(w: Walker) {
-  if (trip.on) return; const at = touched(w), pit = touched(w, true), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
+  if (trip.on) return; const at = touched(w), pit = touched(w, 'pit'), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
   if (rest) { if (at || pit) rest = 10; else rest--; return; } // getDimensionChangingDelay: у игрока 10 тиков, и они не идут, пока он в портале
+  if (hush1) hush1--; else if (SOLO && DIM === 'the_end' && !me.riding() && !w.life?.dead) { const at = touched(w, 'rift'); if (at) { hush1 = 10; sendRift(at); } }
   if (pit && SOLO && world.endless && !me.riding() && !w.life?.dead) return void fall(w);
   if (!at) { time = Math.max(0, time - 4); return; } if (!time) cell = at;
   if (!SOLO || !world.endless || me.riding() || w.life?.dead || DIM === 'overworld' && !rule('allow_entering_nether_using_portals')) return;
   if (time++ >= +rule(w.life ? 'players_nether_portal_default_delay' : 'players_nether_portal_creative_delay')) { time = 0; void cross(w, cell); }
 }
+/** тиков до следующего вопроса ядру о вратах: закрыты ли они, знает оно */ let hush1 = 0;
+/** врата Края: далеко, земли там ещё нет — под экраном загрузки */ let landed: ((e: { p: number[], dmg?: number }) => void) | null = null;
+coreHooks.rift = async e => {
+  if (e.ask) return sendRift(e.ask, await seekRift(e.ask).catch(err => { mc.noteErr(err); return null; })); const w = me.w; if (!w) return; if (e.pos) { if (landed) landed({ p: e.pos, dmg: e.dmg }); else coreHooks.teleport?.(e.pos, e.dmg); return; }
+  if (!e.to || trip.on) return; trip.on = true; openLoading(); const put = (p: number[]) => { w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.vx = w.vy = w.vz = 0; w.fallDist = 0; cam.position.set(w.x, w.y + w.eye, w.z); }; put(e.to);
+  const pos = await new Promise<{ p: number[], dmg?: number }>(ok => { landed = ok; }); landed = null; put(pos.p); rest = 10;
+  for (let i = 0; i < 300 && around(w.x, w.z) < 9; i++) { loadStep('draw', around(w.x, w.z) / 9); await new Promise(f => setTimeout(f, 50)); } await viewReady(); $('load').hidden = true; trip.on = false; if (pos.dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', pos.dmg); }
+};
 /** портал на весь экран (Hud.extractPortalOverlay): картинка блока, кадры — как у него */
 function paint() { if (!veil.style.backgroundImage) veil.style.backgroundImage = `url("${mc.texUrl('block/nether_portal')}")`; }
 

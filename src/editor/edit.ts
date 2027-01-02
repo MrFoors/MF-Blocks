@@ -1,3 +1,4 @@
+import type { Rift } from '../core/worldgen/rift.ts';
 import { took, beat } from '../render/prof.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
@@ -87,6 +88,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
   arrived?: (g: Gate, steed?: number) => void,
   /** портал рядом с точкой — в записях мира */ askGate?: (at: [number, number, number], r: number) => void,
+  /** врата Края */ rift?: (e: Extract<Event, { t: 'rift' }>) => void,
   /** вошёл в портал верхом */ carried?: (e: Extract<Event, { t: 'carried' }>) => void,
   chart?: (e: Extract<Event, { t: 'chart' }>) => void,
   /** мир или кусок загружен */ loaded?: () => void,
@@ -114,6 +116,7 @@ export const coreHooks: { // по одному в строке — чаты до
 /** остановить мир: ядро не тикает, пока не отпустят; время паузы не навёрстывается */ export const sendPause = (on: boolean) => send({ t: 'pause', on });
 export const sendLand = (at: number[], fall: number) => send({ t: 'land', at, fall });
 export const sendArrive = (at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number], end?: boolean) => send({ t: 'arrive', at, axis, gate, end });
+/** врата Края */ export const sendRift = (at: number[], found?: Rift | null) => send({ t: 'rift', at, found });
 /** в другой мир: попугаи с плеч — за игроком; ушедших записали; ответ на askGate */ export const sendDepart = (to: Dim, at: [number, number, number]) => send({ t: 'depart', to, at });
 export const sendSentOff = (n: number[]) => send({ t: 'sentOff', n }); export const sendGate = (cell?: [number, number, number]) => send({ t: 'gate', cell });
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
@@ -251,7 +254,7 @@ function onEvent(e: Event) {
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'sleep': coreHooks.sleep?.(e); break;
     case 'arrived': coreHooks.arrived?.(e.gate, e.steed); break;
-    case 'askGate': coreHooks.askGate?.(e.at, e.r); break; case 'carried': coreHooks.carried?.(e); break;
+    case 'rift': coreHooks.rift?.(e); break; case 'askGate': coreHooks.askGate?.(e.at, e.r); break; case 'carried': coreHooks.carried?.(e); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
