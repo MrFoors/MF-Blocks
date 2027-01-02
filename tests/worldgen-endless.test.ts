@@ -29,3 +29,10 @@ test('порода соседнего чанка не ложится на рел
   const at = async (gen?: number) => { const v = await (await Endless.load(999n, gameFile, gen)).tile(-9, 2), w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); w.putChunk(v.pal, v.data); return [w.get('-517,39,163'), w.get('-542,41,150')].map(s => s?.replace(/\[.*/, '')); };
   let now; try { now = await at(); } catch { return t.skip('нет сети'); } assert.deepEqual(now, ['minecraft:rail', 'minecraft:wall_torch']); assert.deepEqual(await at(16), ['minecraft:diorite', 'minecraft:diorite']);
 });
+test('соседние чанки видят украшения друг друга: большой гриб не растёт в дереве; в прежних мирах — как было', async t => { // тёмный лес, место сверено с миром игры: там на этих чанках 17 больших грибов; сколько именно — зависит от пути игрока, при разных порядках 16…25
+  const seed = 6760997327611620729n, w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); let old: World;
+  try { const e = await Endless.load(seed, gameFile); for (let z = 71; z <= 73; z++) for (let x = 27; x <= 29; x++) { const q = await e.tile(x, z); w.putChunk(q.pal, q.data); } const q = await (await Endless.load(seed, gameFile, 17)).tile(28, 71); old = new World(); old.load({ pal: [], c: [], h: [-64, 319] }); old.putChunk(q.pal, q.data); } catch { return t.skip('нет сети'); }
+  const is = (r: RegExp, x: number, y: number, z: number) => r.test(w.at(x, y, z) ?? ''), STEM = /mushroom_stem/; let n = 0;
+  for (let x = 1744; x < 1888; x++) for (let z = 4544; z < 4688; z++) for (let y = 50; y < 110; y++) if (is(STEM, x, y, z) && !is(STEM, x, y - 1, z) && is(STEM, x, y + 1, z)) { n++; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let h = 0; h < 5; h++) assert.ok(!is(/_log\b/, x + a, y + h, z + b), `гриб в дереве: ${x},${y},${z}`); }
+  assert.ok(n >= 14 && n <= 27, 'больших грибов ' + n); assert.match(old.at(1810, 64, 4591) ?? '', STEM, 'прежний мир сменился');
+});
