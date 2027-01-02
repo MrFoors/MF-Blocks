@@ -455,7 +455,7 @@ export function sortTranslucent() {
   const P = cam.position, B = [Math.floor(P.x + .5), Math.floor(P.y + .5), Math.floor(P.z + .5)], b = B.join(), moved = b !== sortBlock, cx = B[0] >> 4, cy = Math.floor(B[1] / SLAB), cz = B[2] >> 4; sortBlock = b;
   // новые, ближние и те, где видно стало другое, — сразу; остальные — кто дольше ждал, пока есть время
   const t0 = performance.now(), wait: [THREE.Mesh, Sea][] = [], sort = (m: THREE.Mesh, e: Sea, bits: number) => { sortCell(m, e, P); e.at = B; e.bits = bits; e.time = t0; };
-  for (const l of chunkMeshes.values()) for (const m of l) { if (!m.userData.tc || m.userData.raw || !moved && m.userData.sorted) continue; const on = m.userData.part.on as Uint8Array | null; m.userData.sorted = true;
+  for (const l of seas.values()) for (const m of l) { if (m.userData.raw || !moved && m.userData.sorted) continue; const on = m.userData.part.on as Uint8Array | null; m.userData.sorted = true;
     for (const e of m.userData.sea as Sea[]) { const bits = on ? on[e.s] : 127; if (!e.at || bits !== e.bits) { sort(m, e, bits); continue; } if (e.flat) continue; const dx = cx - e.x, dy = cy - e.y, dz = cz - e.z, near = Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(dz) < 2;
       if (near) { if (e.at[0] !== B[0] || e.at[1] !== B[1] || e.at[2] !== B[2]) sort(m, e, bits); } else if (turned(e, dx, dy, dz, B)) wait.push([m, e]); } }
   if (wait.length) { wait.sort((a, b) => a[1].time - b[1].time); for (let i = 0; i < wait.length; i++) { const [m, e] = wait[i]; if (i >= 16 && performance.now() - t0 > 1.5) m.userData.sorted = false; /* в следующем кадре */ else sort(m, e, e.bits); } }
@@ -467,7 +467,7 @@ function turned(e: Sea, dx: number, dy: number, dz: number, B: number[]) {
   if (dx && dy && dz) return false; const way = Math.max(Math.abs(B[0] - x), Math.abs(B[1] - y), Math.abs(B[2] - z)); return way > 0 && (e.by || way >= Math.max(Math.abs(dx) * 2, Math.abs(dz) * 2, Math.abs(dy)));
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
-export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); lands.delete(k); joined.delete(k); gone1(k); if (gone) { stands.get(k)?.removeFromParent(); stands.delete(k); } const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
+export function drop(k: number, gone = true) { unhalf(k); if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { m.removeFromParent(); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); lands.delete(k); pickOut(k, []); joined.delete(k); gone1(k); if (gone) { stands.get(k)?.removeFromParent(); stands.delete(k); } const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
 /** другое измерение: картинку прежнего — вон сразу. Сама она ушла бы, только когда кусок с тем же номером соберут заново, — и обычный мир стоял наполовину из Незера */
 export function clearLand() { for (const k of new Set([...chunkMeshes.keys(), ...slabCache.keys(), ...asleep.keys()])) { drop(k); slabCache.delete(k); } pending.clear(); pendingY.clear(); show.clear(); made.clear(); checks.clear(); world.touched.clear(); world.touchedY.clear(); st.allDirty = true; /* и цвета биомов: помнятся по номеру куска */ }
 // от камеры до коробки куска (по высоте — от дна до верха мира)
@@ -482,7 +482,9 @@ export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { no
 export const stands = new Map<number, THREE.Group>();
 function standOf(k: number) { let g = stands.get(k); if (!g) { stands.set(k, g = new THREE.Group()); g.name = 'куски'; g.userData.still = true; g.matrixAutoUpdate = false; scene.add(g); } return g; }
 /** сетки куска без копий моделей — для того, что делается каждый кадр */ export const lands = new Map<number, THREE.Mesh[]>();
-function keepMeshes(k: number, l: THREE.Mesh[]) { lodSet.delete(l); chunkMeshes.set(k, l); lands.set(k, l.filter(m => !inst1(m))); lodKey = ''; }
+/** из них полупрозрачные и с анимированными картинками: каждый кадр обходим только их, а не все сетки мира (на 32 чанках — тысячи) */ const seas = new Map<number, THREE.Mesh[]>(); export const movers = new Map<number, THREE.Mesh[]>();
+function pickOut(k: number, l: THREE.Mesh[]) { for (const [to, is] of [[seas, (m: THREE.Mesh) => !!m.userData.tc], [movers, (m: THREE.Mesh) => !!m.userData.part?.a]] as const) { const q = l.filter(is); if (q.length) to.set(k, q); else to.delete(k); } }
+function keepMeshes(k: number, l: THREE.Mesh[]) { lodSet.delete(l); chunkMeshes.set(k, l); pickOut(k, l.filter(m => !inst1(m))); lands.set(k, l.filter(m => !inst1(m))); lodKey = ''; }
 let lodKey = '', lodN = 0; const lodAt = new THREE.Vector3(Infinity);
 /** что решено для сеток куска: 1 — в пределах дальности, 2 — с растениями; −1 — рядом веточки, решать каждый раз */ const lodSet = new WeakMap<THREE.Mesh[], number>();
 export function lod() {

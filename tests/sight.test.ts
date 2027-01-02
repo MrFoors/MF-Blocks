@@ -50,3 +50,8 @@ test('карта и клетка прежние — обход не повтор
   }
   assert.equal(s.look(1, 1, 1), true); assert.equal(s.look(5, 5, 5), true);
 });
+test('обход порциями — тот же ответ, а до конца видно прежнее', () => {
+  const A = 40, B = 24, one = new Sight(), many = new Sight(); for (const s of [one, many]) s.size([0, 0, 0], [A - 1, B - 1, A - 1]); const all = (s: Sight) => { let o = ''; for (let y = 0; y < B; y++) for (let z = 0; z < A; z++) for (let x = 0; x < A; x++) o += +s.sees(x, y, z); return o; };
+  for (let r = 0; r < 8; r++) { for (let i = 0; i < 9000; i++) { const p: [number, number, number, number] = [rnd(A), rnd(B), rnd(A), rnd(3) ? rnd(OPEN) : 0]; one.set(...p); many.set(...p); } const at: [number, number, number] = [rnd(A), rnd(B), rnd(A)], was = all(many); one.look(...at); assert.ok(many.begin(...at)); let n = 0;
+    while (!many.step(700)) { n++; assert.ok(many.busy); if (n === 1) assert.equal(all(many), was); } assert.ok(!many.busy); assert.equal(all(many), all(one)); assert.equal(many.begin(...at), false); }
+});
