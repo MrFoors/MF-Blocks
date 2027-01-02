@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { Wheel, clash, heard, turnBy, wheelBy } from '../src/client/binds.ts';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { Wheel, chord, clash, paired, heard, turnBy, wheelBy } from '../src/client/binds.ts';
 test('свои клавиши: что услышит игра', () => {
   assert.equal(heard('KeyE', {}), null); assert.equal(heard('KeyZ', {}), null); // по умолчанию — ничего не менять
   const b = { inventory: 'KeyI' }; assert.deepEqual(heard('KeyI', b), ['KeyE']); assert.deepEqual(heard('KeyE', b), []); // I открывает, E молчит
@@ -12,4 +12,11 @@ test('одинаковые клавиши: обе по умолчанию — н
 test('мышь: 100 % — как раньше, колесо копит мелкие шажки', () => {
   assert.ok(Math.abs(turnBy(100) - 1) < 1e-12); assert.ok(Math.abs(turnBy(200) - 4.096) < 1e-9); assert.equal(wheelBy(0), 1);
   const w = new Wheel(); assert.deepEqual([.4, .4, .4, -1, -.5, -.5].map(d => w.roll(d)).map(n => n + 0), [0, 0, 1, -1, 0, -1]);
+});
+test('сочетания: вместе — одно, по отдельности — своё', () => {
+  const b = { inventory: chord('ControlRight', 'KeyG') }; assert.equal(b.inventory, 'ControlLeft+KeyG');
+  assert.equal(heard('KeyG', b), null); assert.deepEqual(heard('KeyE', b), []); // одна G — ничего, E ушла
+  assert.deepEqual(heard('KeyG', b, false, ['ControlLeft']), ['KeyE']); assert.deepEqual(heard('KeyG', b, false, ['ControlRight']), ['KeyE']); assert.deepEqual(heard('ControlLeft', b, false, ['KeyG']), ['KeyE']); // порядок и сторона не важны
+  assert.deepEqual(heard('KeyQ', { inventory: 'ShiftLeft+KeyQ' }, false, ['ShiftLeft']), ['KeyE']); assert.equal(heard('KeyQ', { inventory: 'ShiftLeft+KeyQ' }, false, ['KeyW']), null); // сочетание главнее выбросить
+  assert.equal(paired('KeyG', b, false, []), null); assert.deepEqual(clash('inventory', { inventory: 'KeyA+KeyB', drop: 'KeyB+KeyA' }), ['drop']); assert.equal(chord('KeyG', 'KeyG'), 'KeyG');
 });
