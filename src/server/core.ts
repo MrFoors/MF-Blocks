@@ -785,7 +785,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; }); // снизу вверх, с севера на юг, с запада на восток
     this.hop.load(hk); this.ripen();
     const far = (e: SimEnt) => !!a.endless || !!a.stream && !this.world.chunks.has(chunkOf(e)), sim = (a.live?.sim || []) as SimEnt[]; this.waiting = sim.filter(far); this.restoreEnts(sim.filter(e => !far(e)));
-    this.passage.load(!!a.endless, a.live); this.ends.load(); if (this.end && a.endless) this.ends.start(HOME, a.live?.dragon ?? { at: [0, 0, 0], seed: a.seed ?? '0', portal: -1, killed: false, before: false, gates: gateOrder(BigInt(a.seed ?? 0)) }); this.rifts.clear(); this.wake();
+    this.passage.seenEnd = !!a.credits; this.passage.load(!!a.endless, a.live); this.ends.load(); if (this.end && a.endless) this.ends.start(HOME, a.live?.dragon ?? { at: [0, 0, 0], seed: a.seed ?? '0', portal: -1, killed: false, before: false, gates: gateOrder(BigInt(a.seed ?? 0)) }); this.rifts.clear(); this.wake();
   }
 
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────

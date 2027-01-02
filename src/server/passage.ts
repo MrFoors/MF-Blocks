@@ -21,7 +21,7 @@ const may = (e: Traveller) => !e.removed && e.kind !== 'hook' && e.aboard === un
 
 export class Passage {
   /** пришли сюда и ждут места; ушли отсюда и ждут, пока откроют тот мир */ guests: Guest[] = []; gone: Guest[] = []; /** номер последнего, кого взяли из записи */ seen = 0;
-  /** в этом мире есть куда идти */ on = false; private env: Env; private asked: Guest | null = null; /** порталы, построенные только что: в записях их ещё нет */ private fresh: Pos[] = []; private late = 0;
+  /** титры уже были */ seenEnd = false; /** в этом мире есть куда идти */ on = false; private env: Env; private asked: Guest | null = null; /** порталы, построенные только что: в записях их ещё нет */ private fresh: Pos[] = []; private late = 0;
   private ids = new Set<number>(); private ends = new Set<number>(); private rifts = new Set<number>(); private known = 0;
   constructor(env: Env) { this.env = env; }
   load(on: boolean, l?: { guests?: Guest[], gone?: Guest[], seen?: number }) { this.on = on; this.guests = [...l?.guests ?? []]; this.gone = [...l?.gone ?? []]; this.seen = Math.max(l?.seen ?? 0, ...this.guests.map(g => g.n)); this.asked = null; this.fresh = []; this.late = this.known = 0; this.ids.clear(); this.ends.clear(); this.rifts.clear(); }
@@ -47,9 +47,9 @@ export class Passage {
     const g = gateAt(this.env.get, at), k = to === 'the_nether' ? 1 / 8 : 8, [h, tall] = dims(e);
     return this.send(e, { n: this.next(), to, at: [Math.floor(e.x * k), Math.floor(e.y), Math.floor(e.z * k)], axis: g?.axis ?? 'x', rel: g ? within(g, [e.x, e.y, e.z], h * 2, tall) : [.5, 0, 0], ents: [] });
   }
-  /** в портал Края. С игроком верхом или по его жемчугу из Края не выпускает: сперва — титры (canTeleport, seenCredits). ponytail: титров у нас нет, поэтому не выпускает и потом */
+  /** в портал Края. С игроком верхом или по его жемчугу из Края не выпускает: сперва — титры (canTeleport, seenCredits) */
   private fall(e: Traveller, to: Dim) {
-    if (to === 'overworld' && (e.rider || e.what === 'ender_pearl')) return false; e.warpWait = DELAY(e);
+    if (to === 'overworld' && !this.seenEnd && (e.rider || e.what === 'ender_pearl')) return false; e.warpWait = DELAY(e);
     return this.send(e, { n: this.next(), to, at: to === 'the_end' ? [100, 50, 0] : this.env.home().map(Math.floor) as Pos, axis: 'x', rel: [.5, 0, 0], ents: [], end: true });
   }
   /** врата Края. ponytail: верхом не проходит; пока дорогу ищут в первый раз, моб ждёт у врат, а не исчезает */
