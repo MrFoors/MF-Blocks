@@ -17,9 +17,9 @@ export function smith(template: It | null, base: It | null, add: It | null): It 
 }
 export class Smithing {
   input: (It | null)[] = [null, null, null]; menu: Menu;
-  constructor(inv: Inv, drop: (it: It) => void, /** взял результат; по какому шаблону */ made: (by: string) => void) {
+  constructor(inv: Inv, drop: (it: It) => void, /** взял результат; по какому шаблону */ made: (by: string, it: It) => void) {
     const own = [0, 1, 2].map(i => ({ get: () => this.input[i], set: (v: It | null) => { this.input[i] = v; }, place: (it: It) => fits(i, bare(it.id)) }));
-    const result = { result: true, get: () => this.result, set: () => { }, take: () => { const by = bare(this.input[0]?.id ?? ''); this.input = this.input.map(c => c && c.count > 1 ? { ...c, count: c.count - 1 } : null); made(by); } };
+    const result = { result: true, get: () => this.result, set: () => { }, take: (it: It) => { const by = bare(this.input[0]?.id ?? ''); this.input = this.input.map(c => c && c.count > 1 ? { ...c, count: c.count - 1 } : null); made(by, it); } };
     const { slots } = boxMenu(inv, [...own, result], null, drop); // 0…2 — что кладут, 3 — результат, 4…30 — инвентарь, 31…39 — хотбар
     this.menu = new Menu(inv, slots, (i, it) => i === 3 ? [[4, 40, true]] : i < 3 ? [[4, 40]] : [0, 1, 2].some(n => !this.input[n] && fits(n, bare(it.id))) ? [[0, 3]] : [i < 31 ? [31, 40] : [4, 31]], drop); // quickMoveStack
   }

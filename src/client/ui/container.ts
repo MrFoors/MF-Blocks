@@ -13,6 +13,7 @@ import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './b
 import { hideTip, tipFor } from './inventory.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { feat } from '../feats.ts';
+import { item, look, stat } from '../stats.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
@@ -82,7 +83,7 @@ export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
-  open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open'); sendOpen(k);
+  open = { k, parts, kind, title: title(n, parts.length > 1) }; look(s); creak(k, 'container_open'); sendOpen(k);
   document.exitPointerLock?.(); mc.loadTips();
   cont.hidden = false; build(); lid(true); pique(s, true); return true;
 }
@@ -109,7 +110,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   const inHand = (it: Item) => { if (own.survival) return give({ ...it, count: it.count ?? 1 }); st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
   if (name === 'jukebox') {
     if (props.has_record === 'true') { const r = (getBe(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) { const [x, y, z] = h.key.split(',').map(Number), off = () => (Math.random() - .5) * .7; sendDrop([x + .5 + off(), y + 1.01, z + .5 + off()], undefined, one(r)); } return true; } // popOutTheItem: выпрыгивает сверху
-    if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); spend(); return true; }
+    if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); stat('play_record'); spend(); return true; }
     return false;
   }
   const bs = name === 'chiseled_bookshelf', sh = /_shelf$/.test(name) && name !== 'shelf_mushroom';
@@ -204,7 +205,7 @@ const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr
 /** слоты контейнера и свой инвентарь (ChestMenu, AbstractFurnaceMenu, BrewingStandMenu…: куда уходит по Shift) */
 let menu: Menu | null = null;
 function openMenu() {
-  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it), ...(kd.brew && i < 3 ? { take: (it: Item) => { if ((it.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents']) feat('brewed_potion'); } } : {}) }); // PotionSlot.onTake: и просто бутылка воды, как в игре
+  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it), ...(kd.brew && i < 3 ? { take: (it: Item) => { if ((it.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents']) feat('brewed_potion'); } } : {}), ...(f && i === 2 ? { take: (it: Item) => item('crafted', it, it.count) } : {}) }); // PotionSlot.onTake: и просто бутылка воды, как в игре
   const into = (it: Item): Route => f ? COOK[f]?.[it.id.replace(/^minecraft:/, '')] ? [[0, 1]] : fuelOf(it) ? [[1, 2]] : [] : kd.brew ? (r => r.length ? r : [])(([[4, 5], [3, 4], [0, 3]] as Route).filter(([a]) => mayPlace(a, it) || a === 0 && [1, 2].some(j => mayPlace(j, it)))) : [[0, size]];
   return boxMenu(pinv, kd.slots.map((_, i) => one(i)), f || kd.brew ? into : null, it => own.drop(it));
 }

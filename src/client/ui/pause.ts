@@ -13,7 +13,7 @@ import { frame } from './grid.ts';
 
 export const pauseEl = document.createElement('div'); pauseEl.id = 'pauseW'; pauseEl.hidden = true; document.body.append(pauseEl);
 const N = (k: string, d: string) => (mc.NAMES as Record<string, string>)[k] || d, esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
-/** окно достижений (ui/feats.ts) */ export const pauseHooks = { feats: () => { } };
+/** окно достижений (ui/feats.ts) */ export const pauseHooks = { feats: () => { }, /** и статистики (ui/stats.ts) */ stats: () => { } };
 let since = 0;
 /** GridLayout: две колонки по 98, сверху 50, строка — 24; вся сетка — на четверти свободной высоты */
 function draw() {
@@ -23,7 +23,7 @@ function draw() {
   for (const n of ['', '_highlighted', '_disabled']) pauseEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
   pauseEl.style.setProperty('--s', String(S)); pauseEl.style.setProperty('--bg', `url("${G('inworld_menu_background')}")`);
   pauseEl.innerHTML = `<div class="ps" style="left:${X + (W / 2 - 102) * S}px"><h1 style="top:${Math.min(40, y0 - 14)}px">${esc(N('menu.game', 'Game Menu'))}</h1>`
-    + btn('back', 0, 0, 204, N('menu.returnToGame', 'Back to Game')) + btn(SOLO ? 'feats' : '', 0, 1, 98, N('gui.advancements', 'Advancements')) + btn('', 106, 1, 98, N('gui.stats', 'Statistics'))
+    + btn('back', 0, 0, 204, N('menu.returnToGame', 'Back to Game')) + btn(SOLO ? 'feats' : '', 0, 1, 98, N('gui.advancements', 'Advancements')) + btn(SOLO ? 'stats' : '', 106, 1, 98, N('gui.stats', 'Statistics'))
     + icon(0, 'pause_menu/bug', N('menu.reportBugs', 'Report Bugs')) + icon(1, 'pause_menu/social_interactions', N('menu.sendFeedback', 'Give Feedback')) + icon(2, 'friends/friends', N('gui.friends.open', 'Friends')) + icon(3, 'pause_menu/player_reporting', N('menu.playerReporting', 'Player Reporting'))
     + btn('set', 0, 3, 98, N('menu.options', 'Options...')) + btn('world', 106, 3, 98, N('options.worldOptions.button', 'World Options...')) + btn('quit', 0, 4, 204, N('menu.returnToMenu', 'Save and Quit to Title')) + '</div>';
 }
@@ -37,7 +37,7 @@ onTheme(() => { if (!pauseEl.hidden) draw(); });
 export function closePause() { if (pauseEl.hidden) return; $('set').hidden = true; pauseEl.hidden = true; hold(false); }
 pauseEl.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-p]'); if (!b) return; sound('ui.button.click', .25);
-  if (b.dataset.p === 'back') closePause(); else if (b.dataset.p === 'feats') pauseHooks.feats(); else if (b.dataset.p === 'set') $('setB').click(); else if (b.dataset.p === 'world') openSet('world'); else { closePause(); exitWalk(); if (!SOLO) flushWorld(); } // одиночный мир: дальше — запись и главное меню (ui/solo.ts, toTitle)
+  if (b.dataset.p === 'back') closePause(); else if (b.dataset.p === 'feats') pauseHooks.feats(); else if (b.dataset.p === 'stats') pauseHooks.stats(); else if (b.dataset.p === 'set') $('setB').click(); else if (b.dataset.p === 'world') openSet('world'); else { closePause(); exitWalk(); if (!SOLO) flushWorld(); } // одиночный мир: дальше — запись и главное меню (ui/solo.ts, toTitle)
 });
 pauseEl.addEventListener('contextmenu', e => e.preventDefault());
 /** клавиша при паузе. Esc ещё раз — в игру; то же самое нажатие, что открыло меню, — не в счёт (браузер сначала снимает захват мыши, потом отдаёт клавишу) */

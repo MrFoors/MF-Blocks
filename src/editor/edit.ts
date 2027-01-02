@@ -29,6 +29,7 @@ import { isL, patch } from '../server/end.ts';
 import { MARKS, type Clock, type Mark, type Sky } from '../core/world/day.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
+import { item } from '../client/stats.ts';
 import type { It } from '../core/player/inventory.ts';
 import type { Banner } from '../core/world/banner.ts';
 import type { Chart } from '../core/world/charts.ts';
@@ -263,7 +264,7 @@ function onEvent(e: Event) {
     case 'rift': coreHooks.rift?.(e); break; case 'askGate': coreHooks.askGate?.(e.at, e.r); break; case 'carried': coreHooks.carried?.(e); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
-    case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
+    case 'pick': { const l = pinv.add(e.item); if (!e.shot && (!own.survival || (l?.count ?? 0) < e.item.count)) item('picked_up', e.item, e.item.count); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': for (const [id, x, y, z] of e.set) if (!lit.has(id)) sound('entity.tnt.primed', 1, 1, [x - .5, y - .5, z - .5]); tnts(e.set, e.gone); // TntBlock.prime
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;

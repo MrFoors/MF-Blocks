@@ -13,7 +13,7 @@ import { FULL, chosen, inBundle, isBundle, shown, weight } from '../../core/worl
 import { maxStack, unpackItems, type Stack } from '../../core/world/containers.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
 import { Menu, creativePick, invSlot, shines, type It } from '../../core/player/inventory.ts';
-import { fromName, own, pinv, toBar } from '../inv.ts';
+import { fromName, own, pinv, toBar, toss } from '../inv.ts';
 import { Count } from './count.ts';
 import { drawHand, handAt } from './slots.ts';
 
@@ -236,7 +236,7 @@ inv.addEventListener('pointercancel', () => { g?.cnt?.end(); clearTimeout(g?.tim
 inv.addEventListener('pointerup', e => {
   if (!g) return; clearTimeout(g.timer);
   const G0 = g; g = null; if (e.pointerType !== 'mouse') hideTip(); // палец отпустил — убрать
-  if (G0.out) { if (e.target !== inv) return; if (!hand.carried) return closeInv(); if (invTab !== INVT) { own.drop(hand.carried); hand.carried = null; changed(e); } return; } // мимо окна со взятым — выбросить
+  if (G0.out) { if (e.target !== inv) return; if (!hand.carried) return closeInv(); if (invTab !== INVT) { toss(hand.carried); hand.carried = null; changed(e); } return; } // мимо окна со взятым — выбросить
   if (G0.mode === 'hold' || G0.mode === 'done') return; // только читал
   if (G0.mode === 'count') { take(G0); return changed(e); }
   if (G0.mode === 'carry') { // отпустил над слотом хотбара — кладём; вынес — убираем

@@ -11,6 +11,7 @@ import { NAMED } from '../../render/signs.ts';
 import { gfx } from '../../render/scene.ts';
 import { fromName, give, pinv, spend, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
+import { look } from '../stats.ts';
 import { st, store } from '../state.ts';
 import { beEdit, sendPage, world } from '../../editor/edit.ts';
 import { beListeners, cellListeners, getBe, setBe } from '../../core/world/bes.ts';
@@ -60,8 +61,8 @@ const desk = (k: string) => getBe(k) as Desk | undefined;
 function shelve(k: string, it: It | null) { const was = desk(k), { Book: _, Page: __, ...rest } = was ?? {}, now = it ? { ...rest, Book: { ...it, count: 1 }, Page: 0 } : Object.keys(rest).length ? rest : null; beEdit(k, (was ?? null) as never, now as never); setBe(k, now as never); }
 /** нажал на кафедру: книга лежит — читать, в руке книга — положить; false — ничего */
 export function deskUse(k: string) {
-  const s = world.get(k) ?? ''; if (/has_book=true/.test(s)) { const d = desk(k); if (d?.Book) openPages(d.Book, -1, d.Page ?? 0, k); return true; }
-  const c = st.cur ? fromName(st.cur) : null, it = pinv.items[st.slot] ?? c; if (!it || !/^minecraft:(writable|written)_book$/.test(it.id)) return false; shelve(k, it); spend(); return true;
+  const s = world.get(k) ?? ''; if (/has_book=true/.test(s)) { const d = desk(k); if (d?.Book) look(s); if (d?.Book) openPages(d.Book, -1, d.Page ?? 0, k); return true; }
+  const c = st.cur ? fromName(st.cur) : null, it = pinv.items[st.slot] ?? c; if (!it || !/^minecraft:(writable|written)_book$/.test(it.id)) return false; shelve(k, it); spend(undefined, 1, undefined, true); return true;
 }
 /** книгу убрали или перелистнули — окно следом */
 beListeners.add(k => { if (open?.desk !== k) return; const d = desk(k); if (!d?.Book) close(); else if ((d.Page ?? 0) !== open.at && d.Page! < open.pages.length) { open.at = d.Page ?? 0; draw(); layout(); } });

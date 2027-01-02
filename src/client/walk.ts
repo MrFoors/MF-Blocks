@@ -10,7 +10,7 @@ import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { rule, saveGfx } from '../render/gfx.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
-import { broken, lefty, nameOf, own, pinv, spend, toBar, wear } from './inv.ts';
+import { broken, lefty, nameOf, own, pinv, spend, toBar, toss, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
 import { caught } from './item/bucket.ts';
 import { drawLine } from './item/fishingRod.ts';
@@ -25,7 +25,7 @@ import { G, swapOff } from './ui/hotbar.ts';
 import { GOOD } from '../core/player/effects.ts';
 import { attackDamage, attackDelay, attackScale, SHIELD_DELAY } from '../core/player/weapons.ts';
 import { armorOf, guard, mend, mineWear } from '../core/player/gear.ts';
-import { EFFECT_COLORS, GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
+import { EFFECT_COLORS, GEAR, HARDNESS, STACK, TOOLS } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import { wornTick } from './item/worn.ts';
 import '../render/audit.ts'; // сверка земли
@@ -48,7 +48,7 @@ import { st } from './state.ts';
 import { heldName, inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { bite, charmsOf, scorch, steady, thorns, warded } from '../core/player/charms.ts';
-import { destroyProgress } from '../core/player/mining.ts';
+import { correctTool, destroyProgress } from '../core/player/mining.ts';
 import { setCrack } from '../render/crack.ts';
 import { FENCE } from '../core/entity/leash.ts';
 import { ballAt, takeTo } from '../render/ents.ts';
@@ -59,6 +59,7 @@ import { blockSound, hushed, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import { openPause, pauseEl, pauseKey } from './ui/pause.ts';
+import { died, dug, hurts, item, saveStats, stat, statEnd, statTick, stood, struck } from './stats.ts'; import './ui/stats.ts';
 import { burst, feat, featRide, featStep, tapped } from './feats.ts'; import './ui/feats.ts';
 import { chatEl, clearChat, closeChat, openChat, tell } from './ui/chat.ts';
 import { f3Hook, f3Key, f3Off, f3Up, optEl, optKey } from './ui/debug.ts';
@@ -160,7 +161,7 @@ function stickZone() {
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName(); napEnd();
-  if (!walker) return; f3Off(); document.body.classList.remove('ghost'); const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; f3Off(); document.body.classList.remove('ghost'); const was = walker; saveLife(); statEnd(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -191,7 +192,7 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 let stepped: Walker | null = null;
 function stepFx() {
   gateTick(walker!); if (trip.on) return; ambience(walker!);
-  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); { const b = [w.x + .5, w.y + .5, w.z + .5].map(Math.floor), up = b[1] + .5; if (w.onGround && up - w.y > .0624 && up - w.y < .0626 && world.get(b.join()) === 'minecraft:dirt') w.y = up; } /* грядка под ногами стала землёй — поднялся */ w.tick(walkInput());
+  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); { const b = [w.x + .5, w.y + .5, w.z + .5].map(Math.floor), up = b[1] + .5; if (w.onGround && up - w.y > .0624 && up - w.y < .0626 && world.get(b.join()) === 'minecraft:dirt') w.y = up; } /* грядка под ногами стала землёй — поднялся */ w.onFall ??= d => { if (d >= 2) stat('fall_one_cm', Math.round(d * 100)); }; w.onJump ??= () => stat('jump'); w.tick(walkInput()); statTick(w);
   if (w.ghost) { stepped = w; return; } featStep(); // сквозь всё: ни брызг, ни толчков
   if (w.spin > 0 && (--w.spin === 0 || w.hcol)) { w.spin = 0; sendSpin(0); } // упёрся в стену — перестал крутиться
   if (fell > .5 && w.onGround) { const c = [w.x + .5, w.y + .3, w.z + .5].map(Math.floor); if (world.get(c.join())?.startsWith('minecraft:farmland')) sendLand(c, fell); }
@@ -206,7 +207,7 @@ export function walkFrame(now: number) {
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }
-    rideSeat(); walker.ride(i.scope); if (walker.life?.dead) { riding = null; sendDismount(); break; } sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
+    rideSeat(); statTick(walker, riding === null ? undefined : mobView(riding)?.type ?? 'minecart'); walker.ride(i.scope); if (walker.life?.dead) { riding = null; sendDismount(); break; } sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
   while (walkAcc >= TICK && nap.side) { walkInput(); wPress.clear(); walkAcc -= TICK; animTick(); rest(); }
   if (nap.side) walkAcc = Math.min(walkAcc, TICK);
@@ -227,10 +228,10 @@ export function walkFrame(now: number) {
 }
 /** тик лёжа: эффекты, голод и урон идут; ранен — просыпается */
 function rest() {
-  const w = walker!, hp = w.life?.hp ?? 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.eye = w.oEye = .2; w.ride(); w.eye = w.oEye = .2; napTick(); sendPlayer([w.x + .4, w.y + .5, w.z + .4, w.x + .6, w.y + .7, w.z + .6], guarded());
+  const w = walker!, hp = w.life?.hp ?? 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.eye = w.oEye = .2; w.ride(); w.eye = w.oEye = .2; napTick(); statTick(w, undefined, true); sendPlayer([w.x + .4, w.y + .5, w.z + .4, w.x + .6, w.y + .7, w.z + .6], guarded());
   if (w.life && (w.life.dead || w.life.hp < hp)) getUp();
 }
-nap.lie = () => { feat('slept_in_bed'); me.alight(); breakOff(); useOff(); if (document.pointerLockElement) document.exitPointerLock(); }; nap.up = () => { if (DESK.matches && !walker?.life?.dead) lockMouse(); };
+nap.lie = bed => { feat('slept_in_bed', { name: bed }); me.alight(); breakOff(); useOff(); if (document.pointerLockElement) document.exitPointerLock(); }; nap.up = () => { if (DESK.matches && !walker?.life?.dead) lockMouse(); };
 nap.born = (p, yaw) => { if (p) { spawnAt(p, yaw); } else reborn(); };
 // ─── ЗДОРОВЬЕ (выживание) ────────────────────────────────────────────────
 // камера от удара и при смерти (GameRenderer.bobHurt): наклон −14° · sin(t⁴·π) на 10 тиков; умер — заваливается на бок до 40°
@@ -310,14 +311,14 @@ let prevMode: Mode | null = null, gmSel: Mode | null = null;
 const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true; $('walkUI').append(gmEl);
 /** новая жизнь: удары — через броню */
 /** надетая броня */ const suit = () => pinv.items.slice(36, 40);
-const newLife = () => { const l = new Life(); l.rule = id => !!rule(id); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.ward = (src, dmg) => warded(suit(), src, dmg); l.diff = diff(); l.relic = () => { const i = [st.slot, OFFHAND].find(i => pinv.items[i]?.id === 'minecraft:totem_of_undying'); if (i === undefined) return false; feat('used_totem', { item: pinv.items[i] }); pinv.shrink(i, 1); toBar(); showItem('totem_of_undying'); sound('item.totem.use', 1, 1); navigator.vibrate?.(60); totemFx(() => { const w = walker; return w && { x: w.x + .5, y: w.y + .5, z: w.z + .5, w: .6, h: 1.8 }; }); return true; }; l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
+const newLife = () => { const l = new Life(); l.tally = hurts; l.rule = id => !!rule(id); l.guard = (src, dmg) => { const was = suit(), r = guard(pinv.items, src, dmg); was.forEach((it, i) => { if (it && !pinv.items[36 + i]) item('broken', it); }); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.ward = (src, dmg) => warded(suit(), src, dmg); l.diff = diff(); l.relic = () => { const i = [st.slot, OFFHAND].find(i => pinv.items[i]?.id === 'minecraft:totem_of_undying'); if (i === undefined) return false; feat('used_totem', { item: pinv.items[i] }); pinv.shrink(i, 1); toBar(); showItem('totem_of_undying'); sound('item.totem.use', 1, 1); navigator.vibrate?.(60); totemFx(() => { const w = walker; return w && { x: w.x + .5, y: w.y + .5, z: w.z + .5, w: .6, h: 1.8 }; }); return true; }; l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
 /** DamageEffects: чем ранило — свой звук */
 const HURT: Partial<Record<Src, string>> = { inFire: 'entity.player.hurt_on_fire', campfire: 'entity.player.hurt_on_fire', onFire: 'entity.player.hurt_on_fire', lava: 'entity.player.hurt_on_fire', hotFloor: 'entity.player.hurt_on_fire', drown: 'entity.player.hurt_drown', sweetBerryBush: 'entity.player.hurt_sweet_berry_bush', freeze: 'entity.player.hurt_freeze' };
 const diff = () => (gfx.diff ?? 2) as Difficulty;
 /** здоровье, сытость и опыт помнятся между прогулками; умер — с начала */
 export const saveLife = () => { const L = walker?.life; if (L) store.set('mfb-life', L.dead ? '' : JSON.stringify(L.save())); };
 const oldLife = () => { const l = newLife(); try { l.load(JSON.parse(store.get('mfb-life') || 'null')); } catch { } return l; };
-addEventListener('pagehide', saveLife); document.addEventListener('visibilitychange', () => document.hidden && saveLife());
+addEventListener('pagehide', () => { saveLife(); statEnd(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { saveLife(); saveStats(); } });
 export function setMode(m: Mode, say = true) {
   const w = walker; if (!w) return; const was = modeNow();
   if (say && m !== was) prevMode = was;
@@ -371,6 +372,7 @@ deathEl.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') retu
 deathEl.addEventListener('pointercancel', () => hot(null));
 deathEl.addEventListener('click', e => { if ((e as PointerEvent).pointerType === 'touch') e.stopPropagation(); }, true); // нажал уже pointerup
 function showDeath(src: Src | null) {
+  died();
   if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
   const keep = !!rule('keep_inventory'); if (SOLO?.hard) soloPatch({ over: true });
   if (!keep) for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it && !charmsOf(it).vanishing_curse) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
@@ -457,8 +459,8 @@ coreHooks.rained = on => { if (walker) walker.rained = on; }; coreHooks.spun = (
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {
   const w = walker; if (!w) return; if (e.push && (e.src === 'wind' || e.src === 'explosion')) { const k = steady(suit()); e = { ...e, push: e.push.map(v => v * k) }; } if (e.src === 'wind') { if (riding === null && !(w.flying && !w.life)) { w.vx += e.push![0]; w.vy += e.push![1]; w.vz += e.push![2]; if (e.gust !== undefined) { w.gust = e.gust - .5; burst.y = e.gust; } } return; }
-  const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) killer = e.by; else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
-  const by = { type: e.src, tags: /^(arrow|trident)$/.test(e.src) || e.src === 'mob' && e.dir ? ['is_projectile'] : [] }; if (e.blocked) { feat('entity_hurt_player', { by, blocked: true }); blocked(e.dmg); if (/^(vindicator|warden)$/.test(e.by ?? '') && e.src === 'mob') disarm(); L?.blocked(); }
+  const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) { killer = e.by; struck(e.by); } else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
+  const by = { type: e.src, tags: /^(arrow|trident)$/.test(e.src) || e.src === 'mob' && e.dir ? ['is_projectile'] : [] }; if (e.blocked) { feat('entity_hurt_player', { by, blocked: true }); blocked(e.dmg); if (L) hurts.blocked(e.dmg); if (/^(vindicator|warden)$/.test(e.by ?? '') && e.src === 'mob') disarm(); L?.blocked(); }
   else if (L?.hurt(e.src as Exclude<typeof e.src, 'wind'>, e.dmg)) {
     if (e.by) { const l = thorns(suit()); if (l.length && e.src !== 'explosion' && e.src !== 'magic' && e.src !== 'thorns') { sendThorns(l.map(q => q.dmg)); for (const q of l) wear(2, 36 + q.i); } }
     if (L.dead && e.by) feat('entity_killed_player', { entity: { type: e.by } }); if (e.fire) w.ignite(e.fire); if (e.bane) L.affect(...e.bane);
@@ -492,7 +494,7 @@ coreHooks.effect = (id, ticks, amp, soft) => { const w = walker; if (!w) return;
 /** скорость удара от спешки и усталости */ const swift = () => walker?.fx.swift ?? 1;
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.wear = (slot, it) => { if (!pinv.items[slot]) pinv.items[slot] = it; else pinv.add(it); toBar(); };
-const mobUsed: typeof coreHooks.mobUsed = (what, id, fish, hand) => { if (what === 'gear') { pinv.items[st.slot] = hand ?? null; return toBar(); } if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'swept') return wear(); if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
+const mobUsed: typeof coreHooks.mobUsed = (what, id, fish, hand) => { if (what === 'gear') { pinv.items[st.slot] = hand ?? null; return toBar(); } if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'swept') return wear(); if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined, 1, undefined, what !== 'egg' || /_spawn_egg$/.test(held())); };
 coreHooks.mobUsed = (...a) => left ? lefty(() => mobUsed(...a)) : mobUsed(...a);
 let gearAt = 0;
 function use(): unknown {
@@ -511,12 +513,12 @@ function use(): unknown {
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
     if (inHand().block?.(h, s)) return;
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
-    if (/^minecraft:bell\[/.test(s)) { sound('block.bell.use', 2, 1, h.key.split(',').map(Number)); sendRing(h.key); return true; } // BellBlock.attemptToRing. ponytail: сам колокол не качается
+    if (/^minecraft:bell\[/.test(s)) { sound('block.bell.use', 2, 1, h.key.split(',').map(Number)); stat('bell_ring'); sendRing(h.key); return true; } // BellBlock.attemptToRing. ponytail: сам колокол не качается
     if (cake(h.key, s)) return true;
     if (bedUse(h.key, s)) return true;
     if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (/redstone_ore\[/.test(s)) sendRing(h.key); // светится, а блок из руки всё равно ставится
-    if (mc.use(s, true) && !(/copper_golem_statue/.test(s) && /_axe$/.test(held()))) return act(center(), 'use'); // статую топором — чистить
+    if (mc.use(s, true) && !(/copper_golem_statue/.test(s) && /_axe$/.test(held()))) { if (/^minecraft:note_block\[/.test(s)) stat('tune_noteblock'); return act(center(), 'use'); } // статую топором — чистить
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
   const it = inHand(); if (it.use) { const r = it.use(h, s); if (r !== false) return r; } // предмет в руке
@@ -552,7 +554,7 @@ const crackOff = () => setCrack(0, 0, 0, undefined, -1);
 const eyeWet = () => { const w = walker!, s = world.get(`${Math.floor(w.x + .5)},${Math.floor(w.y + w.eye + .5)},${Math.floor(w.z + .5)}`) ?? ''; return /^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s); };
 const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet() && !charmsOf(pinv.items[39]).aqua_affinity /* 0,2 × 5 */, Math.max(walker!.fx.level('haste'), walker!.fx.level('conduit_power')), walker!.fx.level('mining_fatigue'), charmsOf(pinv.items[st.slot]).efficiency);
 /** сломал блок — инструмент износился (Item.mineBlock) */
-const dugWith = (s: string) => { const it = pinv.items[st.slot], n = mc.parse(s).name.replace('minecraft:', ''); if (it) wear(mineWear(it, HARDNESS[n] ?? 0, n)); };
+const dugWith = (s: string) => { const it = pinv.items[st.slot], n = mc.parse(s).name.replace('minecraft:', ''); dug(n, it, correctTool(held(), s), !!TOOLS[held()]); if (it) wear(mineWear(it, HARDNESS[n] ?? 0, n)); };
 function mineStart() { // startDestroyBlock
   const it = held(), life = walker!.life; // Minecraft.startAttack
   const { thrust } = inHand(); if (thrust) { if (hitDone || atk < attackDelay(it, swift())) return; hitDone = true; swingArm(); thrust(attackDamage(it, 1, 0, walker!.fx.might)); atk = 0; return; } // копьё блоки не ломает; пока не готово (MINIMUM_ATTACK_CHARGE 1) — не бьёт
@@ -573,7 +575,7 @@ function mineStart() { // startDestroyBlock
   const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
   if (!walker!.life) { crumble(); dig(); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ dig(); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
-  if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); sendRing(h.key); } // NoteBlock.attack
+  if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); stat('play_noteblock'); play(n, kxyz); if (n) noteOver(s, ...kxyz); sendRing(h.key); } // NoteBlock.attack
   if (/redstone_ore\[/.test(s)) sendRing(h.key); // RedStoneOreBlock.attack
   if (/^minecraft:dragon_egg\b/.test(s)) { sendLeap(h.key); return; } // DragonEggBlock.attack
   mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
@@ -641,8 +643,8 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
 $('walkX').onclick = openPause;
 /** пауза (ui/pause.ts): ядро, кадры, звуки и всё, что зажато */
 export function hold(on: boolean) {
-  if (on) { gmClose(false); breakOff(); useOff(); wKeys.clear(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
-  else { const now = performance.now(); if (st.paused) st.stood += now - st.paused; st.paused = 0; walkLast = now; }
+  if (on) { gmClose(false); breakOff(); useOff(); wKeys.clear(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); saveStats(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
+  else { const now = performance.now(); if (st.paused) { st.stood += now - st.paused; stood(now - st.paused); } st.paused = 0; walkLast = now; }
   hushed(on); sendPause(on);
 }
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
@@ -657,7 +659,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return walker.life?.dead ? exitWalk() : openPause(); }
   if (walker.ghost && /^(Key[QFE]|Digit\d)$/.test(e.code)) return; // наблюдатель: предметов нет
-  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
+  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } toss({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
   if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); wKeys.clear(); return openChat(e.code === 'Slash' ? '/' : ''); }
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли

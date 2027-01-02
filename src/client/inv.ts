@@ -5,8 +5,9 @@ import { st, store } from './state.ts';
 import { Inv, Menu, OFFHAND, bare, type It } from '../core/player/inventory.ts';
 import { hurt, maxDamage } from '../core/player/gear.ts';
 import { sound } from './sound.ts';
+import { item, threw } from './stats.ts';
 
-export const pinv = new Inv();
+export const pinv = new Inv(); Menu.threw = threw;
 /** выбранный слот — один на всех: раньше запоминался только при сохранении, и после смены слота клавишей карта и компас смотрели на прежний предмет */
 Object.defineProperty(pinv, 'selected', { get: () => st.slot });
 Object.defineProperty(pinv, 'strict', { get: () => own.survival });
@@ -27,9 +28,9 @@ export function loadInv() {
   try { const a = JSON.parse(store.get('mfb-inv') || '[]'); if (Array.isArray(a)) for (let i = 0; i < pinv.items.length; i++) { const it = a[i]; pinv.items[i] = it?.id && it.count > 0 ? it : null; } } catch { }
   fromBar();
 }
-/** предмет из руки потратился (поставил, бросил, посадил) — только в выживании; rest — что осталось вместо него (ведро, другой предмет) */
-export function spend(rest?: string, k = 1, components?: Record<string, unknown>) {
-  if (!own.survival) return; pinv.shrink(st.slot, k);
+/** предмет из руки потратился (поставил, бросил, посадил) — только в выживании; rest — что осталось вместо него (ведро, другой предмет); quiet — в статистику «использовано» не идёт */
+export function spend(rest?: string, k = 1, components?: Record<string, unknown>, quiet = false) {
+  if (!quiet) item('used', pinv.items[st.slot]); if (!own.survival) return; pinv.shrink(st.slot, k);
   if (rest) { const it = { id: 'minecraft:' + rest, count: 1, ...(components ? { components } : {}) } as NonNullable<(typeof pinv.items)[0]>; if (!pinv.items[st.slot]) pinv.items[st.slot] = it; else give(it); }
   toBar();
 }
@@ -38,11 +39,13 @@ export function lefty<T>(f: () => T): T {
   const swap = () => { [pinv.items[st.slot], pinv.items[OFFHAND]] = [pinv.items[OFFHAND], pinv.items[st.slot]]; const c = pinv.items[st.slot]; st.hotbar[st.slot] = st.cur = c ? nameOf(c) : ''; };
   swap(); try { return f(); } finally { swap(); toBar(); }
 }
+/** использовал вещь, которая не тратится (статистика) */ export const usedNow = (slot = st.slot) => item('used', pinv.items[slot]);
+/** выбросил из рук */ export const toss = (it: It) => { threw(it); own.drop(it); };
 /** вещь сломалась (LivingEntity.breakItem) */
 export const broken = () => sound('entity.item.break', .8, .8 + Math.random() * .4);
 /** вещь в руке износилась на n (hurtAndBreak): сломалась — исчезает; в творческом — не изнашивается */
 export function wear(n = 1, slot = st.slot, /** во что превратится, когда износится */ into?: string) {
-  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now ?? (into ? { id: into, count: 1 } : null); if (!now) { navigator.vibrate?.(25); broken(); } toBar();
+  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now ?? (into ? { id: into, count: 1 } : null); if (!now) { item('broken', it); navigator.vibrate?.(25); broken(); } toBar();
 }
 /** дать игроку; не влезло — на землю */
 export function give(it: It) { const l = pinv.add(it); if (l) own.drop(l); toBar(); }

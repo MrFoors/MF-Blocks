@@ -318,9 +318,10 @@ export class Walker {
   }
   // Block.fallOn → causeFallDamage; крадёшься — слизь не спасает
   /** подбросил свой заряд ветра: где он лопнул (causeFallDamage) — падение считается только ниже */ gust: number | null = null;
+  /** приземлился в выживании: сколько падал; прыгнул (статистика) */ onFall: ((d: number) => void) | null = null; onJump: (() => void) | null = null;
   private fallOn() {
     if (this.gust !== null) { this.fallDist = Math.min(this.fallDist, this.gust - this.y); this.gust = null; if (this.fallDist <= 0) return; }
-    const L = this.life; if (!L) return; // творческий (mayfly) — урона нет (Player.causeFallDamage)
+    const L = this.life; if (!L) return; this.onFall?.(this.fallDist); // творческий (mayfly) — урона нет (Player.causeFallDamage)
     const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? '', n = s.replace(/^minecraft:/, '').replace(/\[.*$/, '');
     const soft = this.sneaking && n === 'slime_block' ? null : s, { dmg, tip } = fallDamage(this.fallDist, soft, 3 + this.fx.level('jump_boost')), src: Src = tip ? 'stalagmite' : 'fall';
     if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < this.min ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
@@ -437,7 +438,7 @@ export class Walker {
     if (this.gliding) { this.noJumpDelay = i.jump ? this.noJumpDelay : 0; return this.glide(i); }
     if (i.jump) {
       if (this.onGround && this.noJumpDelay === 0) {
-        this.vy = JUMP * (this.below() === 'honey_block' ? .5 : 1) + this.fx.spring; this.noJumpDelay = 10; this.life?.addExh(this.sprinting ? .2 : .05); // ServerPlayer.jumpFromGround
+        this.vy = JUMP * (this.below() === 'honey_block' ? .5 : 1) + this.fx.spring; this.noJumpDelay = 10; this.onJump?.(); this.life?.addExh(this.sprinting ? .2 : .05); // ServerPlayer.jumpFromGround
         if (this.sprinting) { this.vx += -msin(this.yaw) * SPRINT_JUMP; this.vz += mcos(this.yaw) * SPRINT_JUMP; } // рывок с бега
       }
     } else this.noJumpDelay = 0;

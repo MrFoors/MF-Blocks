@@ -32,14 +32,16 @@ import { openSign, signUse } from './ui/sign.ts';
 import { isBanner, placedBanner, brokenBanner, type Banner } from '../core/world/banner.ts';
 import { isSign } from '../core/world/sign.ts';
 import { touch } from '../core/world/touch.ts';
+import { dipped } from '../core/player/stats.ts';
+import { look, stat } from './stats.ts';
 import { menu, setTool, toast, ui } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
-import { openContainer } from './ui/container.ts';
+import { hasWindow, openContainer } from './ui/container.ts';
 import { deskUse } from './ui/pages.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
-import { give, own, pinv, spend, toBar } from './inv.ts';
+import { give, own, pinv, spend, toBar, usedNow } from './inv.ts';
 import { fluidOf } from '../core/world/fluid.ts';
 import { getBe } from '../core/world/bes.ts';
 import { me, usedUp } from './item/item.ts';
@@ -255,14 +257,14 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 /** нажал рукой или предметом на блок без окна (core/world/touch.ts); true — нажатие съедено */
 function pat(k: string, s: string) {
   const id = mc.baseOf(st.cur ?? ''), it = pinv.items[st.slot], [x, y, z] = P(k), comps = (it?.components ?? mc.compOf(st.cur ?? '')) as Record<string, any> | undefined, d = touch(s, id, comps, fluidOf(world.get(K(x, y + 1, z)))?.t === 'water', getBe(k)); if (!d) return false;
-  sendTouch(k, id, comps); const g = d.give;
+  sendTouch(k, id, comps); const g = d.give, dip = /cauldron\b/.test(s) && (d.spend || d.wash) ? dipped(id) : null, fire = !dip && /campfire\[/.test(s); if (dip) stat(dip[0]); if (fire && d.spend) stat('interact_with_campfire');
   if (d.wash) { if (it) { pinv.items[st.slot] = { id: it.id, count: it.count, ...(Object.keys(d.wash).length ? { components: d.wash } : {}) }; toBar(); } } // краска смылась
-  else if (g && !own.survival) { if (/_banner$|shulker_box$/.test(g.id)) give(g); } // творческий: в руке — как было, чистый — в инвентарь
-  else if (d.spend) spend(g?.id.replace('minecraft:', ''), 1, g?.components);
+  else if (g && !own.survival) { if (dip?.[1]) usedNow(); if (/_banner$|shulker_box$/.test(g.id)) give(g); } // творческий: в руке — как было, чистый — в инвентарь
+  else if (d.spend) spend(g?.id.replace('minecraft:', ''), 1, g?.components, fire || !!dip && !dip[1]);
   return true;
 }
 export function potUse(k: string) {
-  const s = world.get(k); if (!s) return false;
+  const s = world.get(k); if (!s) return false; if (!hasWindow(k) && !/^minecraft:lectern/.test(s)) look(s);
   if (mc.parse(s).name === 'beacon') { openBeacon(k); return true; }
   if (mc.parse(s).name === 'lectern') return deskUse(k);
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
@@ -276,7 +278,7 @@ export function potUse(k: string) {
   if (mc.parse(s).name === 'smithing_table') { openSmithing(k); return true; }
   if (pat(k, s)) return true; // компостер, ягоды, котёл
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
-  const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
+  const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') { stat('pot_flower'); spend(undefined, 1, undefined, true); } else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
   if (mc.parse(s).name !== 'decorated_pot') return false;
   const cur = st.cur;
   mc.maxStack(cur || 'air').then(max => {
@@ -299,7 +301,7 @@ function entAct(e: Ent, tl: string) {
     if (!frame) return tl === 'use';
     if (e.item) snd('rotate_item'); else if (st.cur && !isEntItem(mc.baseOf(st.cur))) snd('add_item');
     if (e.item) return entEdit(e.id, e, { ...e, rot: ((e.rot || 0) + 1) % 8 }), true;
-    if (st.cur && !isEntItem(mc.baseOf(st.cur))) { entEdit(e.id, e, { ...e, item: st.cur, comps: pinv.items[st.slot]?.components as Ent['comps'], rot: 0 }); spend(); return true; }
+    if (st.cur && !isEntItem(mc.baseOf(st.cur))) { entEdit(e.id, e, { ...e, item: st.cur, comps: pinv.items[st.slot]?.components as Ent['comps'], rot: 0 }); spend(undefined, 1, undefined, true); return true; }
     return true;
   }
   return false;

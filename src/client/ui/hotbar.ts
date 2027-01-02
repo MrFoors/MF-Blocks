@@ -7,7 +7,7 @@ import { decodePNG } from '../../core/assets/png.ts';
 import { DESK, LAND, gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
-import { nameOf, own, pinv, toBar } from '../inv.ts';
+import { nameOf, own, pinv, toBar, toss } from '../inv.ts';
 import { Count } from './count.ts';
 import { FULL, isBundle, weight } from '../../core/world/bundle.ts';
 import { maxStack } from '../../core/world/containers.ts';
@@ -80,5 +80,5 @@ $('hud').addEventListener('pointerdown', e => {
 });
 $('hud').addEventListener('pointermove', e => { const g = hold; if (!g || e.pointerId !== g.id || Math.abs(e.clientX - g.x) <= 8) return; if (!g.cnt) { if (Math.abs(e.clientX - g.x) > 14) endHold(); return; } g.x = NaN; g.cnt.move(e.clientX); });
 $('hud').addEventListener('pointerup', e => { const g = hold; if (!g || e.pointerId !== g.id) return; endHold(); if (!g.cnt) { lastTap = { i: g.slot, t: e.timeStamp }; return; }
-  const it = pinv.items[g.slot], n = Math.min(g.cnt.n, own.survival ? it?.count ?? 0 : g.cnt.max); if (!it || !n || !walks()) return; if (own.survival) { pinv.shrink(g.slot, n); toBar(); } own.drop({ ...it, count: n }); }); // в творческом предметы не кончаются
+  const it = pinv.items[g.slot], n = Math.min(g.cnt.n, own.survival ? it?.count ?? 0 : g.cnt.max); if (!it || !n || !walks()) return; if (own.survival) { pinv.shrink(g.slot, n); toBar(); } toss({ ...it, count: n }); }); // в творческом предметы не кончаются
 $('hud').addEventListener('pointercancel', endHold);

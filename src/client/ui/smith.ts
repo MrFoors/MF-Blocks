@@ -12,6 +12,7 @@ import { ir } from '../../render/icons.ts';
 import { drawMobDoll } from '../../render/player.ts';
 import { doll as mobDoll } from '../../render/mobs.ts';
 import { feat } from '../feats.ts';
+import { item } from '../stats.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { cbox, cont, guest } from './container.ts';
@@ -29,7 +30,7 @@ const kind = (): keyof typeof HINT => { const t = sm?.input[0]; return !t ? 'non
 
 export function openSmithing(k: string) {
   if (!cont.hidden) return; key = k; turn = 0; mc.loadTips(); document.exitPointerLock?.();
-  sm = new Smithing(pinv, it => own.drop(it), by => { feat('recipe_crafted', { name: by + '_smithing_trim' }); sound('block.smithing_table.use', 1, .9 + Math.random() * .1, k.split(',').map(Number)); });
+  sm = new Smithing(pinv, it => own.drop(it), (by, it) => { item('crafted', it); feat('recipe_crafted', { name: by + '_smithing_trim' }); sound('block.smithing_table.use', 1, .9 + Math.random() * .1, k.split(',').map(Number)); });
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/smithing')}')"></div><div class="ct" style="left:44px;top:15px">${L('container.upgrade', 'Upgrade Gear')}</div><div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div>`
     + `<div id="smErr" style="position:absolute;left:65px;top:46px;width:28px;height:21px;image-rendering:pixelated;background:url('${G('sprites/container/smithing/error')}') 0 0/28px 21px"></div><canvas class="doll" style="left:121px;top:20px;width:40px;height:60px"></canvas>`
     + [8, 26, 44].map((x, i) => slotHtml(i, x, 48, '<img class="px bgi" alt="">')).join('') + slotHtml(3, 98, 48) + Array.from({ length: 36 }, (_, i) => slotHtml(4 + i, 8 + i % 9 * 18, i < 27 ? 84 + Math.floor(i / 9) * 18 : 142)).join('');

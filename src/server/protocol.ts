@@ -262,7 +262,7 @@ export type Event =
   | { t: 'fx', list: Fx[] }
   /** игрок коснулся предмета на земле: влезет ли — решает его инвентарь, ответ — «taken» */
   | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number, /** очков */ xp: number }
-  | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
+  | { t: 'pick', id: number, /** воткнутая стрела или трезубец, а не предмет */ shot?: boolean, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }

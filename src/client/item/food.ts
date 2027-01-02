@@ -6,6 +6,7 @@ import { edit, sendChorus, sendNoise } from '../../editor/edit.ts';
 import { eatParticles } from '../../render/particles.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
 import { feat } from '../feats.ts';
+import { stat } from '../stats.ts';
 import { sound, tri } from '../sound.ts';
 import { st } from '../state.ts';
 import { held, me, offHeld, since, type Item } from './item.ts';
@@ -46,5 +47,5 @@ export const food: Item = {
 /** торт (CakeBlock.eat): кусок — 2 сытости; со свечой — свеча падает */
 export function cake(k: string, s: string) {
   const m = /^minecraft:(?:(\w*candle)_)?cake\[/.exec(s); if (!m) return false; const L = me.w?.life; if (L && L.food >= 20) return false;
-  const b = m[1] ? 0 : +(/bites=(\d)/.exec(s)?.[1] ?? 0); edit([[k, b < 6 ? `minecraft:cake[bites=${b + 1}]` : null]]); if (m[1]) own.drop({ id: 'minecraft:' + m[1], count: 1 }); L?.eat(2, .4); return true;
+  stat('eat_cake_slice'); const b = m[1] ? 0 : +(/bites=(\d)/.exec(s)?.[1] ?? 0); edit([[k, b < 6 ? `minecraft:cake[bites=${b + 1}]` : null]]); if (m[1]) own.drop({ id: 'minecraft:' + m[1], count: 1 }); L?.eat(2, .4); return true;
 }

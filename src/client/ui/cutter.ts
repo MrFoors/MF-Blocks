@@ -9,6 +9,7 @@ import { cellListeners } from '../../core/world/bes.ts';
 import { Cutter } from '../../core/player/cutter.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
+import { item } from '../stats.ts';
 import { cbox, cont, guest } from './container.ts';
 import { G } from './hotbar.ts';
 import { hideTip, tipFor } from './inventory.ts';
@@ -20,7 +21,7 @@ let cut: Cutter | null = null, key = '', S = 2, list: HTMLElement, shown = '', s
 
 export function openCutter(k: string) {
   if (!cont.hidden) return; key = k; shown = '-'; mc.loadTips(); document.exitPointerLock?.();
-  cut = new Cutter(pinv, it => own.drop(it), () => { if (performance.now() - said > 50) { said = performance.now(); sound('ui.stonecutter.take_result', 1, 1, k.split(',').map(Number)); } }); // раз в тик
+  cut = new Cutter(pinv, it => own.drop(it), it => { item('crafted', it, it.count); if (performance.now() - said > 50) { said = performance.now(); sound('ui.stonecutter.take_result', 1, 1, k.split(',').map(Number)); } }); // раз в тик
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/stonecutter')}')"></div><div class="ct" style="left:8px;top:5px">${L('container.stonecutter', 'Stonecutter')}</div><div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div>`
     + `<div id="cutList"></div><div id="cutBar" class="vs"></div>` + slotHtml(0, 20, 33) + slotHtml(1, 143, 33) + Array.from({ length: 36 }, (_, i) => slotHtml(2 + i, 8 + i % 9 * 18, i < 27 ? 84 + Math.floor(i / 9) * 18 : 142)).join('');
   cbox.style.setProperty('--cr', spr('recipe')); cbox.style.setProperty('--ch', spr('recipe_highlighted')); cbox.style.setProperty('--cs', spr('recipe_selected'));

@@ -11,6 +11,7 @@ import { pinv } from './inv.ts';
 import { me } from './item/item.ts';
 import { DIM, SOLO, st, store } from './state.ts';
 import { within } from './tiles.ts';
+import { fact, item } from './stats.ts';
 
 const KEY = 'mfb-feats';
 export const feats = { now: new Feats(), /** выполнено */ earned: (_: Feat) => { } }; let whose = '';
@@ -27,7 +28,7 @@ export function you(): Who {
 }
 /** кто ещё сидит в этой лодке */ const crew = (boat: number) => boatMates.f(boat); export const boatMates = { f: (_: number): string[] => [] };
 export function feat(trigger: string, facts: Facts = {}) {
-  if (!SOLO || !me.w || bench.on) return; const f = mine(); if (!f.wants(trigger)) return; if (f.hit(trigger, { player: you(), ...facts })) store.set(KEY, JSON.stringify(f.done));
+  if (!SOLO || !me.w || bench.on) return; fact(trigger, facts, pinv.items[st.slot]); const f = mine(); if (!f.wants(trigger)) return; if (f.hit(trigger, { player: you(), ...facts })) store.set(KEY, JSON.stringify(f.done));
 }
 
 // ─── НАЖАЛ ПО БЛОКУ ───
@@ -46,7 +47,7 @@ coreHooks.swap = cells => {
     if (v && nameOf(v) !== nameOf(was)) { const [x, y, z] = k.split(',').map(Number); feat('placed_block', { place: spot(x, y, z) }); } } });
 };
 beamHooks.lit = ([x, y, z], n) => { const p = me.w && feet(me.w); if (p && Math.abs(p[0] - x - .5) < 11 && Math.abs(p[2] - z - .5) < 11 && p[1] > y - 10 && p[1] < y + 6) feat('construct_beacon', { n }); };
-Menu.crafted = (it, grid) => { if (it.id === 'minecraft:decorated_pot') feat('recipe_crafted', { name: 'decorated_pot', grid }); };
+Menu.crafted = (it, grid) => { item('crafted', it, it.count); if (it.id === 'minecraft:decorated_pot') feat('recipe_crafted', { name: 'decorated_pot', grid }); };
 coreHooks.feat = (t, f) => { const p = f.entity?.away && me.w ? [me.w.x + .5, me.w.y + .5, me.w.z + .5].map((v, i) => f.entity!.away![i] - v) : undefined; feat(t, p ? { ...f, entity: { ...f.entity!, away: p } } : f); }; // ядро шлёт место моба, а правилам нужно расстояние
 
 // ─── СМОТРИМ САМИ ───
