@@ -118,3 +118,16 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   const p = on((_x, y) => y < 0 ? 'minecraft:stone' : y === 0 ? 'minecraft:sweet_berry_bush[age=3]' : null); p.life = new Life(); p.place(0, -.5, 0); p.tick(idle); for (let i = 0; i < 20; i++) p.tick({ ...idle, fwd: 1 }); assert(p.life.hp < 20 && Math.abs(p.z) < 2.2, 'куст колет и держит: ' + p.z);
   const r = on((_x, y) => y < 0 ? 'minecraft:stone' : y === 0 ? 'minecraft:wither_rose' : null); r.life = new Life(); r.place(0, -.5, 0); for (let i = 0; i < 45; i++) r.tick(idle); assert(r.life.fx.has('wither') && r.life.hp < 20, 'роза травит');
 }
+// автопрыжок (LocalPlayer.updateAutoJump)
+{
+  const go = (at: string[], auto = true, o: { side?: number, fwd?: number, sneak?: boolean, yaw?: number, form?: number } = {}) => {
+    const set = new Set(at), h = o.form ?? 1, w = new Walker((x, y, z) => set.has(`${x},${y},${z}`) ? [[x - .5, y - .5, z - .5, x + .5, y - .5 + h, z + .5]] : null); w.place(0, -.5, 0); w.yaw = o.yaw ?? 0; let air = 0;
+    for (let n = 0; n < 40; n++) { w.tick({ fwd: o.fwd ?? 1, side: o.side ?? 0, jump: false, sprint: false, auto, sneak: o.sneak }); if (w.y > -.49) air++; } return { w, air };
+  };
+  const wide = (y: number, z = 3) => [-1, 0, 1].map(x => `${x},${y},${z}`);
+  assert(go(wide(0)).w.z > 4, 'сам запрыгнул и пошёл дальше'); assert(go(wide(0), false).w.z < 2.5, 'выключен — упёрся');
+  assert(go([...wide(0), ...wide(1)]).air === 0, 'на два блока не прыгает'); assert(go([...wide(0), '0,3,2', '0,3,1', '0,3,0']).air > 0, 'высокий потолок не мешает'); assert(go([...wide(0), '0,2,2', '0,2,1', '0,2,0']).w.z < 2.5, 'низкий потолок — не прыгает');
+  assert(go(wide(0), true, { sneak: true }).air === 0, 'крадётся — не прыгает'); assert(go(wide(0), true, { form: 1.5 }).air === 0, 'забор — не прыгает'); assert(go(wide(0, -3), true, { fwd: -1 }).air === 0, 'пятится — не прыгает');
+  assert(go([...wide(0), ...wide(0, 4), ...wide(1, 4), ...wide(0, 5), ...wide(1, 5), ...wide(0, 6), ...wide(1, 6)]).w.y > .9, 'лесенкой — дважды');
+  const c = go(wide(0)).w; assert(!c.flying, 'в творческом не взлетает от своих прыжков');
+}
