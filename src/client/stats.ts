@@ -17,7 +17,7 @@ const add = (k: string, n = 1) => { if (!SOLO || !live) return; stats().add(k, n
 /** общий счётчик */ export const stat = (k: string, n = 1) => add('custom:' + k, n);
 /** вещь: used, broken, crafted, picked_up, dropped */ export const item = (kind: string, it: { id: string } | null | undefined, n = 1) => { if (it) add(`${kind}:${bare(it.id)}`, n); };
 /** урон — в десятых */ const tenths = (k: string, v: number) => stat(k, Math.round(v * 10));
-/** открыл окно блока */ export const look = (block: string) => { const k = opened(block); if (k) stat(k); };
+/** открыл окно блока; наблюдатель только смотрит — не в счёт */ export const look = (block: string) => { const k = spy ? null : opened(block); if (k) stat(k); }; let spy = false;
 /** сломал блок в выживании: вещью, что его берёт, — в зачёт; инструментом — он использован */
 export function dug(s: string, tool: It | null, fit: boolean, isTool: boolean) { if (isTool) item('used', tool); if (fit) add('mined:' + bare(s).split('[')[0]); }
 /** выбросил из рук */ export const threw = (it: { id: string, count: number }) => { item('dropped', it, it.count); stat('drop'); };
@@ -48,7 +48,7 @@ let was = [0, 0, 0], ticks = 0, seat = false;
 /** каждый тик игрока; ride — на чём едет */
 export function statTick(w: Walker, ride?: string, asleep = false) {
   if (!SOLO) return; if (!live) { live = true; was = [w.x, w.y, w.z]; seat = !!ride; }
-  const dead = !!w.life?.dead; stat('play_time'); stat('total_world_time'); if (!dead) stat('time_since_death'); if (w.sneaking) stat('sneak_time'); if (!asleep) stat('time_since_rest');
+  spy = w.ghost; const dead = !!w.life?.dead; stat('play_time'); stat('total_world_time'); if (!dead) stat('time_since_death'); if (w.sneaking) stat('sneak_time'); if (!asleep) stat('time_since_rest');
   const at = [w.x, w.y, w.z]; if (seat !== !!ride || asleep) { seat = !!ride; was = at; return; } // сел, слез — не путь
   const [dx, dy, dz] = ride ? at.map((v, i) => v - was[i]) : [w.x - w.px, w.y - w.py, w.z - w.pz]; was = at;
   if (ride) { const k = rode(ride); if (k) stat(k, Math.round(Math.hypot(dx, dy, dz) * 100)); }

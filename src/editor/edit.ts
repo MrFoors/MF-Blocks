@@ -181,7 +181,7 @@ export const hasCart = (id: number) => cars.has(id);
 /** вагонетка пропала — окно закрыть, седоку слезть */
 export const cartGone = new Set<(id: number) => void>();
 /** вагонетка: где её модель сейчас (центр низа, координаты редактора: игра − 0.5) — камера седока */
-export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z } : null; };
+export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z, yaw: c.turn[0], pitch: c.turn[1] } : null; };
 /** игрок шумнул — вибрация (ядро решит, кто слышит); at — где, координаты игры */
 export const sendNoise = (ev: Extract<Action, { t: 'noise' }>['ev'], state?: string, at?: number[]) => send({ t: 'noise', ev, state, at });
 export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
@@ -364,20 +364,20 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=north,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
 /** падающие блоки, TNT и вагонетки: низ и размер — для хитбоксов (F3+B) */
 export function* simBoxes(): Generator<[THREE.Vector3, number, number, number]> { for (const f of flying.values()) if (!f.done) yield [f.obj.position, -.5, .98, .98]; for (const l of lit.values()) yield [l.obj.position, -.5, .98, .98]; for (const c of cars.values()) yield [c.obj.position, -.375, .98, .7]; }
-type Car = { /** номер моба, который сидит */ full?: number, obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string, /** удар: когда, накопленный урон, в какую сторону качнулась */ hurt?: { t: number, dmg: number, dir: number } };
+type Car = { /** номер моба, который сидит */ full?: number, obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string, /** поворот и наклон, градусы */ turn: [number, number], /** удар: когда, накопленный урон, в какую сторону качнулась */ hurt?: { t: number, dmg: number, dir: number } };
 const cars = new Map<number, Car>(); let carT = 0;
 function carts(set: [number, number, number, number, number, number, string, number][], gone: number[]) {
   const now = performance.now();
   for (const [id, x, y, z, rot, tilt, type, full] of set) {
     const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (180 - rot) * Math.PI / 180, -tilt * Math.PI / 180, 'YZX')); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
-    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, q0: turn, q1: turn, t: now, type }; obj.quaternion.copy(turn); cars.set(id, c);
+    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, q0: turn, q1: turn, t: now, type, turn: [rot, tilt] }; obj.quaternion.copy(turn); cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } obj.add(g); wake(); }).catch(() => { });
       const [st, off] = SHOWN[type] ?? []; // блок внутри: × 0.75, низ на (смещение − 8)/16 от центра вагонетки (AbstractMinecartRenderer)
       if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.rotation.y = Math.PI / 2; inner.position.y = .75 * ((off! - 8) / 16 + .5); obj.add(inner);
         const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } inner.add(new THREE.Mesh(p.geo, p.mat)); } wake(); };
         const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
-    } else { c.from.copy(c.obj.position); c.to = to; c.t = now; c.q0 = c.obj.quaternion.angleTo(turn) > Math.PI / 2 ? turn : c.obj.quaternion.clone(); c.q1 = turn; } // развернулась на 180° (стык рельсов) — сразу, не крутится
+    } else { c.from.copy(c.obj.position); c.to = to; c.t = now; c.q0 = c.obj.quaternion.angleTo(turn) > Math.PI / 2 ? turn : c.obj.quaternion.clone(); c.q1 = turn; c.turn = [rot, tilt]; } // развернулась на 180° (стык рельсов) — сразу, не крутится
     if (c.full && c.full !== full) hold(c.full, null); c.full = full;
   }
   for (const id of gone) { const c = cars.get(id); if (c) { if (c.full) hold(c.full, null); scene.remove(c.obj); cars.delete(id); } stopLoop('cart' + id); stopLoop('in' + id); pitches.delete(id); setBe('cart:' + id, null); for (const f of cartGone) f(id); }

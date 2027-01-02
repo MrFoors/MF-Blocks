@@ -544,7 +544,10 @@ body.f3 #fps { visibility: hidden !important; } body.f3x #cross::before, body.f3
 #f3O .ft { display: flex; gap: 4px; } #f3O button { box-sizing: border-box; height: 20px; min-width: 0; min-height: 0; padding: 0; border: 3px solid transparent; border-radius: 0; background: none; border-image: var(--b) 3 fill stretch; image-rendering: pixelated; white-space: nowrap; overflow: hidden; flex: none; } #f3O .ls button { height: 16px; }
 #f3O button:disabled { border-image-source: var(--b_disabled); color: #a0a0a0; } @media (hover: hover) { #f3O button:hover:enabled { border-image-source: var(--b_highlighted); } }
 /* наблюдатель: ни рук, ни предметов (Hud.extractHotbarAndDecorations) */
-body.ghost #hud > *, body.ghost #hudW > :not(#hud), body.ghost #cross::before, body.ghost #cross::after, body.ghost #lmbB, body.ghost #rmbB, body.ghost #atkB, body.ghost #more { visibility: hidden; pointer-events: none; } body.ghost #hud { pointer-events: none; background: none; }
+body.ghost #hud > *, body.ghost #hudW > :not(#hud, #spyM), body.ghost #cross:not(.can)::before, body.ghost #cross:not(.can)::after, body.ghost #lmbB, body.ghost #rmbB, body.ghost #atkB, body.ghost #more { visibility: hidden; pointer-events: none; }body.ghost #hud { background: none; }
+/* меню наблюдателя (spectate.ts) */
+#spyM { position: absolute; left: 0; top: 0; width: 182px; transform-origin: 0 0; pointer-events: none; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #fff; text-shadow: 1px 1px #3f3f3f; } #spyM[hidden] { display: none; }
+#spyM .in { position: absolute; left: 0; } #spyM img { position: absolute; left: 0; top: 0; } #spyM b { position: absolute; top: 12px; width: 17px; text-align: right; font-weight: normal; } #spyM p { position: absolute; left: -200px; right: -200px; top: -13px; margin: 0; text-align: center; white-space: nowrap; }
 /* достижения (ui/feats.ts) */
 #featW { position: fixed; inset: 0; z-index: 28; overflow: hidden; background: var(--bg) 0 0 / calc(32px * var(--s)) calc(32px * var(--s)); image-rendering: pixelated; backdrop-filter: blur(var(--mb, 5px)); -webkit-backdrop-filter: blur(var(--mb, 5px)); user-select: none; -webkit-user-select: none; touch-action: none; }
 #featW[hidden] { display: none; }

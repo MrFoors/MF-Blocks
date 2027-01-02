@@ -40,6 +40,7 @@ import { act, cast, aimHook, hooks, potUse, thruFluid, ray, canvasBox } from './
 import { signUse } from './ui/sign.ts';
 import { ambience } from './ambience.ts';
 import { gateTick, goThere, trip } from './gate.ts';
+import { inviting, menuFrame, menuKey, menuOn, menuWheel, peek, spy, spyTick, spyView, watch } from './spectate.ts';
 import { bedUse, getUp, goHome, homeAt, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
 import { lying } from '../render/player.ts';
 import { sendLeap } from '../editor/edit.ts';
@@ -70,7 +71,7 @@ import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
 import '../render/glow.ts';
 import '../render/rain.ts'; // дождь и снег: рисует сам, спрашивать у него некому — без этой строки его нет в игре
-import { aimName, anyMobs, mobView, mobAt, mobSpot, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
+import { seeAll, aimName, anyMobs, mobView, mobAt, mobSpot, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -161,7 +162,7 @@ function stickZone() {
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName(); napEnd();
-  if (!walker) return; f3Off(); document.body.classList.remove('ghost'); const was = walker; saveLife(); statEnd(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; f3Off(); document.body.classList.remove('ghost'); seeAll(false); watch(null); const was = walker; saveLife(); statEnd(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); closeChat(); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -211,12 +212,13 @@ export function walkFrame(now: number) {
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
   while (walkAcc >= TICK && nap.side) { walkInput(); wPress.clear(); walkAcc -= TICK; animTick(); rest(); }
   if (nap.side) walkAcc = Math.min(walkAcc, TICK);
+  while (walkAcc >= TICK && spy.id !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; spyTick(walker, !!(i as any).sneak || !!i.down); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + 2.3, walker.z + .8], null); } // смотрит глазами моба
   while (walkAcc >= TICK && riding === null && !nap.side) { stepFx(); napTick(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
-  const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
+  const v = walker.view(walkAcc / TICK), R = Math.PI / 180, other = spyView(walkAcc / TICK, !view), face = other ?? walker; if (other) Object.assign(v, { x: other.x, y: other.y, z: other.z, fov: 1, bobX: 0, bobY: 0, bobPitch: 0, bobRoll: 0 });
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
-  cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
-  drawScope(); if (walker.ghost) { if (view) thirdPerson(v); placePlayer(null); placeHand(null); } else if (view) { thirdPerson(v); placeHand(null); }
+  cam.rotation.set(-(face.pitch + v.bobPitch) * R, (180 - face.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
+  drawScope(); if (walker.ghost) { if (!view) placePlayer(null); else if (other) { placePlayer(null); stepBack(other.yaw, other.pitch, other.far); } else thirdPerson(v); placeHand(null); ghostAim(); } else if (view) { thirdPerson(v); placeHand(null); }
   else { placePlayer(null); placeHand(walker.life?.dead || scoping() ? null : { hidden: walker.fx.has('invisibility'), a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
@@ -224,8 +226,11 @@ export function walkFrame(now: number) {
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan((gfx.fov ?? 70) / 2 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
   fireOverlay(walker.fire > 0 && !walker.ghost); wallOverlay(nap.side || walker.ghost ? undefined : walker.blinds(v.x, v.y, v.z));
-  lifeHud(); napFrame(guiS());
+  lifeHud(); napFrame(guiS()); menuFrame(walker.ghost);
 }
+/** наблюдатель: прицел — только на том, что нажимается (Hud.canRenderCrosshairForSpectator) */
+let aimT = 0; function ghostAim() { const t = performance.now(); if (t - aimT < 50) return; aimT = t; $('cross').classList.toggle('can', !view && inviting(ghostHit())); }
+const ghostHit = () => { const mob = mobAim(), cart = mob ? null : cartAim(); return { mob: mob ?? cart, key: mob || cart ? undefined : reach()?.key }; };
 /** тик лёжа: эффекты, голод и урон идут; ранен — просыпается */
 function rest() {
   const w = walker!, hp = w.life?.hp ?? 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.eye = w.oEye = .2; w.ride(); w.eye = w.oEye = .2; napTick(); statTick(w, undefined, true); sendPlayer([w.x + .4, w.y + .5, w.z + .4, w.x + .6, w.y + .7, w.z + .6], guarded());
@@ -303,7 +308,7 @@ function lifeHud() {
 }
 // ─── РЕЖИМ ИГРЫ: F3+F4 (GameModeSwitcherScreen) ─────────────────────────
 // держишь F3, жмёшь F4 — окно выбора (сначала — прошлый режим), F4 ещё раз — следующий, отпустил F3 — режим меняется.
-// Режимы: творческий (летать, неуязвим), выживание (здоровье и урон), наблюдатель (летит сквозь блоки, ничего не трогает, его не видят). ponytail: приключения нет; наблюдатель не смотрит глазами мобов и не открывает сундуки
+// Режимы: творческий (летать, неуязвим), выживание (здоровье и урон), наблюдатель (летит сквозь блоки, ничего не трогает, его не видят). ponytail: приключения нет; наблюдатель — spectate.ts
 export type Mode = 'creative' | 'survival' | 'spectator';
 export const modeNow = (): Mode => walker?.ghost ? 'spectator' : walker?.life ? 'survival' : 'creative';
 const GM: [Mode, string, string][] = [['creative', 'gameMode.creative', 'grass_block'], ['survival', 'gameMode.survival', 'iron_sword'], ['spectator', 'gameMode.spectator', 'ender_eye']];
@@ -323,7 +328,8 @@ export function setMode(m: Mode, say = true) {
   const w = walker; if (!w) return; const was = modeNow();
   if (say && m !== was) prevMode = was;
   if (m === 'survival' && !w.life) { w.life = oldLife(); if (SOLO?.over) w.life.hp = 0; /* хардкор: жизнь была одна */ w.mayfly = false; w.flying = false; lastHp = shownHp = Math.ceil(w.life.hp); blinkT = lastHpT = 0; } // в выживании не летают: падаешь; мигание сердец — с нуля (у новой жизни тики с 0, старый срок мигал до его конца)
-  if (w.ghost !== (m === 'spectator')) { w.ghost = !w.ghost; if (w.ghost) { me.alight(); breakOff(); useOff(); w.vy = 0; w.flying = true; w.gliding = false; } document.body.classList.toggle('ghost', w.ghost); }
+  if (w.ghost !== (m === 'spectator')) { w.ghost = !w.ghost; if (w.ghost) { me.alight(); breakOff(); useOff(); w.vy = 0; w.flying = true; w.gliding = false; } document.body.classList.toggle('ghost', w.ghost); seeAll(w.ghost); watch(null); }
+  if (was === 'spectator' && m === 'creative') { const X = [w.x - .3, w.x + .3], Z = [w.z - .3, w.z + .3], hits = (lo: number, hi: number) => { for (let x = Math.round(X[0]); x <= Math.round(X[1]); x++) for (let z = Math.round(Z[0]); z <= Math.round(Z[1]); z++) for (let y = Math.floor(lo); y <= Math.ceil(hi); y++) if (boxesAt(x, y, z)?.some(b => b[0] < X[1] && b[3] > X[0] && b[2] < Z[1] && b[5] > Z[0] && b[1] < hi && b[4] > lo)) return true; return false; }; if (!hits(w.y + 1e-4, w.y + 1.8) && hits(w.y - 1, w.y + 1e-4)) w.flying = false; } // ServerPlayerGameMode.isInRangeOfGround: до земли меньше блока — встал
   if (m !== 'survival') { saveLife(); w.life = null; w.mayfly = true; deathEl.hidden = true; }
   if (own.survival !== (m === 'survival')) { if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); if (!inv.hidden) closeInv(); own.survival = m === 'survival'; toBar(); } // в выживании предметы тратятся
   lifeKey = '';
@@ -430,12 +436,13 @@ own.drop = (it, random) => {
   const w = walker; if (!w) return; const D = Math.PI / 180, r = Math.random, a = r() * Math.PI * 2, p = r() * .5, q = .02 * r(), sx = Math.sin(w.pitch * D), cx = Math.cos(w.pitch * D), sy = Math.sin(w.yaw * D), cy = Math.cos(w.yaw * D);
   sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
 };
+/** на ком едет или чьими глазами смотрит: его самого луч не видит */ const self = () => spy.id ?? riding;
 const center = () => { const r = canvasBox(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
 /** докуда достаёт (block_interaction_range, entity_interaction_range): в творческом — 5 и 5, в выживании — 4.5 и 3 */
-const arm = () => walker?.life ? { block: 4.5, mob: 3 } : { block: 5, mob: 5 };
+const arm = () => walker?.life || walker?.ghost ? { block: 4.5, mob: 3 } : { block: 5, mob: 5 };
 const seen = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= arm().block ? h : null; };
 /** блок под прицелом; заслонил моб или вагонетка — блока нет, даже если до них не достать (LocalPlayer.pick) */
-const reach = () => { const h = seen(), d = h?.dist ?? 0; return h && !cartAt(ray.ray, d, riding) && !mobAt(ray.ray, d, riding) ? h : null; }; // сквозь воду и лаву, как в игре
+const reach = () => { const h = seen(), d = h?.dist ?? 0; return h && !cartAt(ray.ray, d, self()) && !mobAt(ray.ray, d, self()) ? h : null; }; // сквозь воду и лаву, как в игре
 // поставить в себя нельзя — как в игре (BlockItem.canPlace → Level.isUnobstructed): мешает только столкновение ставимого блока
 // (провод, факел, кнопка, ковёр под ногами — можно; целый блок впритык — тоже: касание не пересечение)
 hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.height();
@@ -448,7 +455,7 @@ let asking = false; me.ask = q => { wKeys.clear(); useOff(); asking = true; cons
 me.spawn = () => [spawn[0], spawn[2]]; me.setSpawn = p => { spawn = p; };
 /** снова верхом после портала */ export function remount(id: number) { const w = walker; if (!w || !mobSeat(id) && !cartView(id)) return false; riding = id; rideSent = ''; if (mobSeat(id)) mounted(id, w); rideSeat(); return true; }
 me.riding = () => riding !== null; me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
-coreHooks.teleport = (p, dmg, fruit) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (fruit) sound('item.chorus_fruit.teleport'); if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
+coreHooks.teleport = (p, dmg, fruit) => { const w = walker; if (!w) return; watch(null); if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (fruit) sound('item.chorus_fruit.teleport'); if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
 coreHooks.xp = n => { const L = walker?.life; if (!L) return; const all = n; n = mend(pinv.items, [st.slot, OFFHAND, 36, 37, 38, 39], n); if (n !== all) toBar(); if (!n) return; // сначала «Починка»
   const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
@@ -480,7 +487,7 @@ function weaponTick() {
 const crouched = () => !!(wIn as any).sneak;
 /** нажать ПКМ: сначала блок, потом предмет в руке; сработало — взмах (InteractionResult.Success) */
 export function wUse() {
-  if (walker?.ghost) return false;
+  if (walker?.ghost) { const h = ghostHit(); if (left0(h)) return true; peek(h); return false; }
   if (nap.side) return false; const n = asks, r = riding, it = pinv.items[st.slot], c = it?.count, worked = (v: unknown) => v === true || asks !== n || riding !== r || anyWin(); left = false;
   if (worked(use()) || pinv.items[st.slot] !== it) { swingArm(); return true; }
   const off = inOff(), h = reach(); if (!pinv.items[OFFHAND] || off.hold || c && h && mc.blockOf(st.cur) && !inHand().use || h?.key && /^minecraft:decorated_pot\b/.test(world.get(h.key) ?? '')) return false; // то, что держат (щит, еда), — в useOn; блок в правой не встал — левая не пробует (InteractionResult.Fail). ponytail: лук, трезубец, рог, кисть, мешок и расписной горшок — только правой
@@ -525,16 +532,17 @@ function use(): unknown {
   if (h) act(center(), 'place');
 }
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
-const useOn = () => { if (walker?.ghost) return;
+/** касание: по мобу — его глазами; на ПК для этого левая кнопка (Minecraft.startAttack) */ const left0 = (h: ReturnType<typeof ghostHit>) => { if (DESK.matches || !h.mob || inviting(h)) return false; watch(h.mob.id); return true; };
+const useOn = () => { if (walker?.ghost) return void wUse();
   useOff(); const it = inHand(), off = inOff(); if (it.aims) { if (!reachUses()) it.hold!(false); return; }
   if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || (left ? inOff() : itemOf(held())).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
 }, useOff = () => { if (useT) clearInterval(useT); useT = null; releaseAll(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name) || /respawn_anchor\[charges=[1-4]/.test(s)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
-const mobAim = () => { const h = seen(), m = arm().mob, d = Math.min(h?.dist ?? m, m), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d, riding); };
+const mobAim = () => { const h = seen(), m = arm().mob, d = Math.min(h?.dist ?? m, m), c = cartAt(ray.ray, d, self()); return mobAt(ray.ray, c?.dist ?? d, self()); };
 /** вагонетка под прицелом ближе блока, докуда достаёт игрок */
-const cartAim = () => { const h = seen(), m = arm().mob; return cartAt(ray.ray, Math.min(h?.dist ?? m, m), riding); }; // свою вагонетку не видно
+const cartAim = () => { const h = seen(), m = arm().mob; return cartAt(ray.ray, Math.min(h?.dist ?? m, m), self()); }; // свою вагонетку не видно
 // ─── ЕЗДА В ВАГОНЕТКЕ ───────────────────────────────────────────────────
 // Minecart.interact: нажал по обычной вагонетке (не присев) — сел. Седок — на 0.1875 выше её низа минус 0.6 (точка посадки игрока), камера едет с моделью
 // вагонетки. Кнопки вперёд/назад/вбок уходят ядру: почти стоящую вагонетку они подталкивают по взгляду (OldMinecartBehavior). Присел — слез: место
@@ -595,8 +603,8 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
   if (++mTicks % 4 === 0) blockSound('hit', s, [x, y, z]); // ServerPlayerGameMode.tick: раз в 4 тика
   setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
-const breakOn = () => { if (walker?.ghost) return; { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
-const slot = (i: number) => { if (walker?.ghost) return; st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
+const breakOn = () => { if (walker?.ghost) { const m = ghostHit().mob; if (m) watch(m.id); return; } { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
+const slot = (i: number) => { if (walker?.ghost) return menuKey(i); st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { if (scoping()) k /= 8; /* MouseHandler.turnPlayer */ walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = () => enterWalk();
 $('viewB').onclick = () => setView((view + 1) % 3);
@@ -611,7 +619,7 @@ export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'sl
 function setView(n: number) {
   me.view = view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
   aimHook.f = n ? () => { const w = walker; if (!w) return false; const v = w.view(walkAcc / TICK), R = Math.PI / 180;
-    ray.ray.origin.set(v.x, v.y, v.z); ray.ray.direction.set(0, 0, -1).applyEuler(new THREE.Euler(-w.pitch * R, (180 - w.yaw) * R, 0, 'YXZ')); return true; } : null;
+    const q = spy.id === null ? null : spyView(walkAcc / TICK, false), f = q ?? w; ray.ray.origin.set(q?.x ?? v.x, q?.y ?? v.y, q?.z ?? v.z); ray.ray.direction.set(0, 0, -1).applyEuler(new THREE.Euler(-f.pitch * R, (180 - f.yaw) * R, 0, 'YXZ')); return true; } : null;
   if (!n) placePlayer(null);
 }
 const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
@@ -626,12 +634,15 @@ function visualAt(x: number, y: number, z: number): number[][] {
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
-  placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: inMain(), off: offHeld(), armor: pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
+  placePlayer({ ghost: w.ghost, hidden: w.fx.has('invisibility') && !w.ghost, x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: w.ghost ? null : inMain(), off: w.ghost ? null : offHeld(), armor: w.ghost ? [] : pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
     inWater: w.inWater, swimming, spin: w.spin > 0 ? 20 - w.spin + a : undefined, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
-  if (!view) return;
-  if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
+  if (view) stepBack(w.yaw, w.pitch);
+}
+/** камера отходит назад, пока не упрётся (Camera.getMaxZoom); far — camera_distance того, кем смотрим */
+function stepBack(yaw: number, pitch: number, d0 = 4) {
+  const R = Math.PI / 180; if (view === 2) cam.rotation.set(pitch * R, -yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = SOLO ? [] : [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const bs: THREE.Box3[] = SOLO ? [] : [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round();
   for (let x = lo.x; x <= hi.x; x++) for (let y = lo.y; y <= hi.y; y++) for (let z = lo.z; z <= hi.z; z++) for (const b of visualAt(x, y, z)) bs.push(new THREE.Box3(new THREE.Vector3(b[0] + x, b[1] + y, b[2] + z), new THREE.Vector3(b[3] + x, b[4] + y, b[5] + z)));
   let d = d0; const hit = new THREE.Vector3(), line = new THREE.Ray(jit, back);
   for (let i = 0; i < 8; i++) {
@@ -651,6 +662,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!walker || trip.roll) return; // титры — credits.ts
   if (f3Key(e)) return void e.stopImmediatePropagation(); if (!optEl.hidden) return optKey(e); // F3 и всё, что с ней, — ui/debug.ts
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
+  if ((!ownEl.hidden || !cont.hidden) && /^(Digit\d|KeyQ|KeyF)$/.test(e.code) && !/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return e.stopImmediatePropagation(); // над пустым местом окна цифра доставалась редактору
   if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
   if (!pauseEl.hidden) return pauseKey(e);
   if (!cont.hidden || !chatEl.hidden) return; // сундук, печь — container.ts, чат — ui/chat.ts
@@ -658,8 +670,8 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return walker.life?.dead ? exitWalk() : openPause(); }
-  if (walker.ghost && /^(Key[QFE]|Digit\d)$/.test(e.code)) return; // наблюдатель: предметов нет
-  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } toss({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
+  if (walker.ghost) { if (/^Key[QF]$/.test(e.code)) return; if (e.code === 'KeyE') return void (e.repeat || own.table(null)); } // наблюдатель: вещи не трогает, а свой инвентарь открыть может
+  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
   if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); wKeys.clear(); return openChat(e.code === 'Slash' ? '/' : ''); }
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
@@ -687,7 +699,7 @@ function stickFwd() {
 }
 export const wui = $('walkUI'), taps = new Map<number, any>();
 wui.addEventListener('contextmenu', e => e.preventDefault());
-wui.addEventListener('wheel', e => { if (!walker || gmSel) return; if (walker.ghost) walker.flyK = Math.max(0, Math.min(4, walker.flyK - Math.sign(e.deltaY) * .1)); /* MouseHandler.onScroll */ else slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
+wui.addEventListener('wheel', e => { if (!walker || gmSel) return; if (walker.ghost && menuOn()) menuWheel(Math.sign(e.deltaY)); else if (walker.ghost) walker.flyK = Math.max(0, Math.min(4, walker.flyK - Math.sign(e.deltaY) * .1)); /* MouseHandler.onScroll */ else slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
 wui.addEventListener('pointerdown', e => { if (gmSel) { if (e.pointerType === 'touch') { const on = [...gmEl.querySelectorAll<HTMLElement>('i')].find(i => { const r = i.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; }); if (on) gmSel = on.dataset.gm as Mode; gmClose(!!on); } return; } // на телефоне режим выбирают касанием
   const tg = e.target as HTMLElement;
   if (tg.closest('#topB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
@@ -698,7 +710,7 @@ wui.addEventListener('pointerdown', e => { if (gmSel) { if (e.pointerType === 't
   const mb = tg.closest<HTMLElement>('.mb'); if (mb) { // кнопка мыши: нажал — щелчок, держишь — зажата; ведёшь — поворот камеры
     if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1 && !walker?.ghost) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { if (walker?.ghost) return menuKey(-1); const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const z = stick.id < 0 && stickZone(); if (z && e.clientX >= z.x0 && e.clientX <= z.x1 && e.clientY >= z.y0 && e.clientY <= z.y1) {
     const s = $('stick'), hb = document.querySelector('footer')!.getBoundingClientRect(), r = z.r, fit = (v: number, a: number, b: number) => Math.min(Math.max(v, a + r), b - r), x = fit(e.clientX, z.x0, z.x1), y = fit(e.clientY, z.y0, x + r < hb.left ? z.y1 : Math.min(z.y1, hb.top)); // круг целиком внутри зоны и не залезает на хотбар
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); // ведём от места касания, а не от середины круга: у края зоны персонаж не срывается с места сам
@@ -733,4 +745,4 @@ export const wEnd = (e: PointerEvent) => {
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.target instanceof Node && !wui.contains(e.target)) { if (e.button === 0) breakOff(); if (e.button === 2) useOff(); } }, true);
 wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); if (e.pointerType === 'mouse' && e.button === 2) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = () => walker; // для проверки в браузере (только npm run dev)
-if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = { breakOn, breakOff, walker: () => walker, mode: (m: Mode) => setMode(m, false), mine: () => [mining, mk, mProg, mDelay] }; // для проверки в браузере
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = { use: wUse, breakOn, breakOff, walker: () => walker, mode: (m: Mode) => setMode(m, false), mine: () => [mining, mk, mProg, mDelay] }; // для проверки в браузере

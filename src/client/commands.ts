@@ -22,13 +22,14 @@ import { SOLO, soloPatch, store } from './state.ts';
 import { t } from './text.ts';
 import { me } from './item/item.ts';
 import { st } from './state.ts';
+import { watch } from './spectate.ts';
 import { modeNow, setMode, type Mode } from './walk.ts';
 
 type Say = (text: string | [string, string?][], bad?: boolean) => void; type Word = (k: string, d: string, ...v: unknown[]) => string;
 const LEVELS = ['peaceful', 'easy', 'normal', 'hard'], CLOCK = 'minecraft:overworld', MARK = { day: 'morning', noon: 'noon', night: 'night', midnight: 'midnight' } as const;
 const ME = () => t('chatMe');
 /** игрок глазами селектора */
-const self = (): Who => { const w = me.w!; return { id: -1, type: 'player', name: ME(), x: w.x + .5, y: w.y + .5, z: w.z + .5, wide: .6, tall: w.height(), yaw: w.yaw, pitch: w.pitch, level: w.life?.lvl ?? 0, mode: w.life ? 'survival' : 'creative' }; };
+const self = (): Who => { const w = me.w!; return { id: -1, type: 'player', name: ME(), x: w.x + .5, y: w.y + .5, z: w.z + .5, wide: .6, tall: w.height(), yaw: w.yaw, pitch: w.pitch, level: w.life?.lvl ?? 0, mode: modeNow() }; };
 /** команде нужны только игроки, а он у нас один: подошёл или нет */
 function folk(s: Selector) { const w = self(); if (!select(s, [w], w).length) throw new Err('argument.entity.notfound.player', 'No player was found'); }
 /** args — аргументы по именам, path — слова команды по порядку */
@@ -38,6 +39,7 @@ export function command(run: string, args: Record<string, any>, path: string[], 
     case 'seed': return tell(N('commands.seed.success', 'Seed: %s', '[' + SOLO!.seed + ']'));
     case 'tp': if (!args.targets) return teleport(args.location, tell, N); case 'tpTo': case 'kill': case 'summon': case 'setblock': case 'fill': case 'fxGive': case 'fxClear': // eslint-disable-line no-fallthrough
       return sendOrder({ run, args, path, me: self(), limit: +rule('max_block_modifications') });
+    case 'spectate': { if (!me.w!.ghost) throw new Err('commands.spectate.not_spectator', '%s is not in spectator mode', ME()); if (args.player) folk(args.player); if (args.target) return sendOrder({ run, args, path, me: self(), limit: 0 }); watch(null); return tell(N('commands.spectate.success.stopped', 'No longer spectating an entity')); }
     case 'help': { const all = tree(!!SOLO, SOLO?.cmds !== false); if (args.command === undefined) { for (const k of all.kids) tell('/' + smart(k)); return; }
       const p = parse(all, args.command, 0), last = p.steps.at(-1); if (!last) throw new Err('commands.help.failed', 'Unknown command or insufficient permissions'); for (const k of last.node.same ? [last.node] : last.node.kids) tell(`/${args.command}${last.node.same ? '' : ' ' + smart(k, !!last.node.run)}${last.node.same ? ' -> ' + last.node.same : ''}`); return; }
     case 'give': { folk(args.targets); const it: It = { id: 'minecraft:' + args.item, count: 1 }, n = args.count ?? 1, m = STACK[args.item] ?? 64, name = `[${wordOf(args.item)}]`; if (n > m * 100) throw new Err('commands.give.failed.toomanyitems', "Can't give more than %s of %s", m * 100, name);
@@ -88,6 +90,7 @@ export function done(e: Done, tell: Say, N: Word) {
   const w = me.w; if (!w) return; if (e.wrong) return tell(N(e.wrong[0], e.wrong[1], ...e.wrong.slice(2)), true); const { args, run } = e, list = [...e.done], L = w.life;
   if (run === 'setblock') { const p = point(args.pos, [w.x + .5, w.y + .5, w.z + .5], [w.yaw, w.pitch]).map(Math.floor); return tell(N('commands.setblock.success', 'Changed the block at %s, %s, %s', ...p)); }
   if (run === 'fill') return tell(N('commands.fill.success', 'Successfully filled %s block(s)', e.n)); if (run === 'summon') return tell(N('commands.summon.success', 'Summoned new %s', calls(list[0], N)));
+  if (run === 'spectate') { watch(e.id!); return tell(N('commands.spectate.success.started', 'Now spectating %s', calls(list[0], N))); }
   const id = args.effect as string, fx = () => N('effect.minecraft.' + id, id); let secs = 0;
   if (e.self) { let ok = true;
     if (run === 'kill') { if (L) L.slay(); else ok = false; } // ponytail: в творческом у нас не умирают — здоровья нет

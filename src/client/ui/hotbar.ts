@@ -69,7 +69,7 @@ export const swapOff = () => { const a = pinv.items, i = st.slot; [a[i], a[OFFHA
 type Hold = { id: number, slot: number, x: number, timer: any, cnt?: Count }; let hold: Hold | null = null, lastTap = { i: -1, t: 0 };
 const endHold = () => { if (hold) clearTimeout(hold.timer); hold?.cnt?.end(); hold = null; };
 $('hud').addEventListener('contextmenu', e => e.preventDefault());
-$('hud').addEventListener('pointerdown', e => {
+$('hud').addEventListener('pointerdown', e => { if (document.body.classList.contains('ghost')) return; // там меню наблюдателя (spectate.ts)
   const r = $('hud').getBoundingClientRect(), i = Math.min(8, Math.max(0, Math.floor(((e.clientX - r.left) / r.width * 182 - 1) / 20)));
   st.slot = i; st.cur = st.hotbar[i]; if (/break|pick/.test(st.tool)) setTool(lastBuild); else ui();
   if (!walks() || e.pointerType === 'mouse') return; e.preventDefault(); endHold();

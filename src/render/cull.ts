@@ -201,7 +201,7 @@ function* look(whole: boolean, cx: number, cy: number, cz: number, slow: boolean
 /** перед кадром; whole — показать всё (снимок постройки с другого места) */
 export function cull(whole = false) {
   const t0 = performance.now(), p = cam.position, x = Math.floor(p.x + .5), y = Math.floor(p.y + .5), z = Math.floor(p.z + .5), at = world.at(x, y, z), shot = whole;
-  whole ||= cullOff.on || !me.w && !!at && !!mc.READY.get(at)?.opaque; // редактор: камера внутри блока — видно насквозь. В «Прогулке» обзор тогда закрыт самим блоком (walk.ts, wallOverlay), и открывать все пещеры не нужно
+  whole ||= cullOff.on || (!me.w || me.w.ghost) && !!at && !!mc.READY.get(at)?.opaque; // редактор и наблюдатель (Camera: smartCull = false): камера внутри блока — видно насквозь. В «Прогулке» обзор тогда закрыт самим блоком (walk.ts, wallOverlay), и открывать все пещеры не нужно
   const k = whole ? 'all' : `${x >> 4},${Math.floor(y / SLAB)},${z >> 4}`, cx = x >> 4, cy = Math.floor(y / SLAB), cz = z >> 4, news = fresh.size > 0 && (hurry || t0 - lastLook > 250);
   // ОБХОД ПОРЦИЯМИ. При 32 чанках он и список видимого клеток — 20–45 мс разом, и в полёте это рывок по нескольку раз в секунду (ноутбук пользователя, 2027-01-02). Перешли в соседнюю клетку или пришло дальнее — считаем по SLICE мс за кадр, а видно пока прежнее (у игры это тоже отдельная работа, SectionOcclusionGraph).
   // Сразу, как раньше: первый раз, прыжок далеко, снимок, сборка или правка рядом (hurry)
