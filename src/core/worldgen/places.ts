@@ -8,7 +8,10 @@ import type { Box, Land } from '../structure/site.ts';
 import { cold } from '../world/cold.ts';
 import { AIR, LAVA, STONE } from './aquifer.ts';
 import { mansionFloor } from '../structure/mansion.ts';
+import type { WorldOpts } from '../world/opts.ts';
 import { Climate } from './climate.ts';
+import { FlatTerrain, type Ground } from './flat.ts';
+import { OneBiome, planOf } from './plan.ts';
 import { climateTable } from './climateTable.ts';
 import { DIMS, ownClimate, type Dim, type OwnClimate } from './dims.ts';
 import { REACH, type Beard } from './beard.ts';
@@ -62,17 +65,17 @@ function lucky(p: Spread, seed: bigint, x: number, z: number) {
 /** отпустить поток: ждавшие сообщения — вперёд. Не setTimeout: его браузер растягивает до 4 мс, а передышек на деревню десятки */
 const breath = () => new Promise<void>(ok => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); ok(); }; port2.postMessage(0); });
 export class Places {
-  private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Terrain; private climate: Climate | OwnClimate; private dim: typeof DIMS[Dim]; private warm: Record<string, Warm>; private get: AnyFile;
+  private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Ground; private climate: Climate | OwnClimate | OneBiome; private dim: typeof DIMS[Dim]; private warm: Record<string, Warm>; private get: AnyFile;
   private parts = new Map<string, Promise<Parts>>(); private columns = new Map<string, Uint8Array>(); private tops = new Map<string, number>(); private known = new Map<string, Promise<Start[]>>();
-  private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Terrain, warm: Record<string, Warm>, get: AnyFile, climate: Places['climate'], dim: Dim) { this.climate = climate; this.dim = DIMS[dim]; this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
-  static async load(seed: bigint, get: AnyFile, gen = Infinity, dim: Dim = 'overworld') {
+  private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Ground, warm: Record<string, Warm>, get: AnyFile, climate: Places['climate'], dim: Dim, sea: number) { this.climate = climate; this.dim = { ...DIMS[dim], sea }; this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
+  static async load(seed: bigint, get: AnyFile, gen = Infinity, dim: Dim = 'overworld', opts?: WorldOpts) { const plan = planOf(opts, dim);
     const tags = new Map<string, Promise<string[]>>(), tag = (n: string): Promise<string[]> => { let p = tags.get(n); if (!p) tags.set(n, p = get(`tags/worldgen/biome/${n}.json`).then(async j => (await Promise.all((j.values as string[]).map(v => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); return p; };
-    const allowed = new Map<string, Set<string>>(), spread = async (p: any): Promise<Spread> => ({ salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default', ...p.count && { rings: rings(p, seed, new Set(await tag(bare(p.preferred_biomes.slice(1))))) }, ...p.exclusion_zone && { away: { chunks: p.exclusion_zone.chunk_count, at: await spread((await get(`worldgen/structure_set/${bare(p.exclusion_zone.other_set)}.json`)).placement) } } });
-    const groups = await Promise.all(SETS(gen, dim).map(async (n, nth): Promise<Group> => { let bends = false; const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
+    const allowed = new Map<string, Set<string>>(), spread = async (p: any): Promise<Spread> => ({ salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default', ...p.count && { rings: rings(p, plan.flat ? 0n : seed, new Set(await tag(bare(p.preferred_biomes.slice(1))))) }, ...p.exclusion_zone && { away: { chunks: p.exclusion_zone.chunk_count, at: await spread((await get(`worldgen/structure_set/${bare(p.exclusion_zone.other_set)}.json`)).placement) } } });
+    const groups = await Promise.all((!plan.structures ? [] : plan.flat?.sets ?? SETS(gen, dim)).map(async (n, nth): Promise<Group> => { let bends = false; const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
       await Promise.all(list.map(async ({ kind }) => { const j = await get(`worldgen/structure/${kind}.json`), b = j.biomes; if (/jigsaw|stronghold/.test(j.type) && !LOOSE.has(kind) || kind === 'nether_fossil') bends = true; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
       return { nth, bends, list, at: await spread(p) }; }));
-    const files: Files = p => get('worldgen/' + p), { settings } = DIMS[dim], climate = ownClimate(dim, (await files(`noise_settings/${settings}.json`)).noise_router) ?? new Climate(climateTable()), warm = Object.fromEntries(await Promise.all(climate.biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
-    return new Places(seed, groups, allowed, await Terrain.load(seed, files, climate instanceof Climate ? Climate.parts as unknown as any[] : climate.parts, [], settings), warm, get, climate, dim);
+    const files: Files = p => get('worldgen/' + p), router = (await files(`noise_settings/${plan.settings}.json`)).noise_router, climate = plan.biome ? new OneBiome(plan.biome) : ownClimate(dim, router) ?? new Climate(climateTable(), router), warm = Object.fromEntries(await Promise.all(climate.biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
+    return new Places(seed, groups, allowed, plan.flat ? new FlatTerrain(plan.flat) : await Terrain.load(seed, files, climate.parts, [], plan.settings), warm, get, climate, dim, plan.sea);
   }
 
   /** чанк клетки сетки, где может быть постройка (getPotentialStructureChunk) */

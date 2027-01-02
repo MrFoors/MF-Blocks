@@ -20,6 +20,7 @@ import { BlueIce, Blob, Branches, Claw, Iceberg, IceSpike, Magma } from './sea.t
 import { Chance, Choice, Column, Disk, Freeze, One, Pile, Several, Spring, Vines, type Warm } from './plants.ts';
 import { patch } from '../world/cold.ts';
 import type { HeightMap } from './chunk.ts';
+import { Plate } from './flat.ts';
 
 type Pos = [number, number, number];
 /** украшение: ставит себя в точке */
@@ -45,6 +46,7 @@ const KINDS: Record<string, (o: Json, k: Kit) => Feature> = {
   delta_feature: o => new Delta(o), stepped_column_cluster: (o, k) => new Steps(o, k.tags), single_block_pillar: (o, k) => new Post(o, k.tags, o.cap_feature && k.nested(o.cap_feature)), projected_random_patchy_square: (o, k) => new Skirt(o, k.tags),
   netherrack_replace_blobs: (o, k) => new Stain(o, k.tags), random_neighbor_spread: (o, k) => new Spread(o, k.tags), scattered_ore: (o, k) => new Crumbs(o, k.tags), huge_fungus: (o, k) => new Fungus(o, k.tags),
   end_island: () => new Islet(), end_gateway: () => new Gate(), chorus_plant: () => new Chorus(), end_spike: () => new Spikes(), end_platform: () => new Landing(),
+  void_start_platform: () => new Plate(),
   template: (o, k) => new Stamp(o, k.tags, k.stock), fossil: (o, k) => new Fossil(o, k.tags, k.stock),
 };
 /** что растёт и лежит между домами деревень (feature_pool_element) */ export const YARD = ['oak', 'flower_plain', 'pile_hay', 'patch_cactus', 'acacia', 'pile_melon', 'spruce', 'pile_snow', 'pile_ice', 'pine', 'pile_pumpkin', 'patch_taiga_grass', 'patch_berry_bush'];
@@ -62,7 +64,7 @@ export class Decorator {
   constructor(list: Placed[], byBiome: Map<string, Set<string>>) { this.list = list; this.byBiome = byBiome; }
   /** get — прочитать файл данных игры (json); biomes — какие биомы бывают в мире; kinds — какие виды ставить (для сверки по одному) */
   static async load(biomes: string[], get: (path: string) => Promise<any>, kinds = Object.keys(KINDS), /** украшения не от биомов, а для построек */ extra: string[] = [], /** порядок украшений измерения */ order = ORDER): Promise<Decorator> {
-    const byBiome = new Map(await Promise.all(biomes.map(async b => [b, new Set((await get(`worldgen/biome/${b}.json`)).features.flat().map(bare) as string[])] as const)));
+    const byBiome = new Map(await Promise.all(biomes.map(async b => [b, new Set<string>(order !== ORDER && biomes.length === 1 ? order.flat() /* один биом: украшения уже отобраны (plan.ts) */ : (await get(`worldgen/biome/${b}.json`)).features.flat().map(bare))] as const)));
     const tags: Tags = {}, tag = async (n: string): Promise<string[]> => (await Promise.all((await get(`tags/block/${n}.json`)).values.map((v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat();
     const warm = Object.fromEntries(await Promise.all(biomes.map(async b => { const o = await get(`worldgen/biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen', wet: o.has_precipitation }] as [string, Warm]; })));
     // файлы ссылаются друг на друга: украшение → вложенные украшения → выбор блока. Собираем всё в одно дерево, теги — по пути
