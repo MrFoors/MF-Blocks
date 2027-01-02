@@ -89,7 +89,7 @@ async function fall(w: Walker, kin?: [number, number, number]) {
 export async function goThere(w: Walker, to: Dim, at: number[], plan?: () => Promise<Due>) {
   if (trip.on) return; trip.on = true; time = 0; veil.hidden = true; // качка проходит уже на той стороне, как в игре
   try {
-    const left = DIM; openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
+    const left = DIM; openLoading(); if (plan) sendDepart(to, at.map(Math.floor) as [number, number, number]); sendPlayer(null); sendPause(true); const { day, skies, hunt, rest: awake, trader, gone } = await liveDump(); await sendOff(to, (gone ?? []).filter(g => g.to === to)); const carry = { day, skies, hunt, rest: awake, trader }, task = (await flushWorld(), plan ? { ...await plan(), carry } : null), p = task?.gate ?? at;
     leaveDim(to); store.set('mfb-gate', task ? JSON.stringify(task) : ''); w.place(p[0], p[1] - .5, p[2]); w.vx = w.vy = w.vz = 0; w.fallDist = 0; store.set('mfb-pos', JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); // одним махом: закрыли вкладку — откроется уже здесь
     sendPause(false); await loadWorld(done => loadStep('land', done), carry); w.min = world.min; shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499; lookHome();
     await arrive(w); await landDrawn(k => loadStep('draw', k)); await viewReady(); $('load').hidden = true; featTrip(left);

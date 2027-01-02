@@ -6,7 +6,7 @@ import { GameRandom } from '../core/random.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { CLOUD_Y, END_LOOK, endFlash, FOG_COLOR, look, moonPhase, skyColor, skyShine } from '../core/world/day.ts';
 import { me } from '../client/item/item.ts';
-import { DIM } from '../client/state.ts';
+import { DIM, SOLO } from '../client/state.ts';
 import { dayTime } from '../client/day.ts';
 import { levels } from '../client/weather.ts';
 import { world } from '../editor/edit.ts';
@@ -17,7 +17,7 @@ import { flashing } from './lightning.ts';
 import { early, lit, mood } from './lit.ts';
 
 /** фон сцены: в редакторе — ровный, в прогулке — цвет дымки у горизонта. Его же гасит «Тьма» (client/darkness.ts) */
-export const backdrop = (scene.background as THREE.Color).clone(); const plain = backdrop.clone();
+export const backdrop = (scene.background as THREE.Color).clone(); const plain = backdrop.clone(), bare = (c => [c.r, c.g, c.b])(plain.clone().convertLinearToSRGB());
 /** «Тьма» и дракон: во сколько раз темнее небо, где кончается туман */
 export const tone = { /** под водой — цвет тумана */ water: null as number[] | null, k: 1, end: Infinity };
 const FAR = 'gl_Position.z = gl_Position.w;', root = new THREE.Group(); root.name = 'sky'; root.visible = false; scene.add(root);
@@ -122,9 +122,10 @@ frameHooks.push(Object.assign(now => {
     if (!endU.map.value) { const m = endU.map.value = pic('environment/end_sky'); m.wrapS = m.wrapT = THREE.RepeatWrapping; } endU.k.value = dim;
     if (f.k > 1e-5 && endSky.visible) { flare.o.visible = true; flare.u.map.value = pic('environment/celestial/end_flash'); flare.u.a.value = f.k * f.k * dim; flare.o.rotation.set((-90 - f.pitch) * D, (180 - f.yaw) * D, 0); }
     if (boomed !== f.start && t >= f.start + 30 && t < f.start + f.long) { boomed = f.start; const a = f.pitch * D, b = f.yaw * D; void sound('weather.end_flash', 20, 1, [p.x - Math.sin(b) * Math.cos(a) * 10, p.y - Math.sin(a) * 10, p.z + Math.cos(b) * Math.cos(a) * 10]); } } // громкость 20 — чтобы не глохло: в игре этот звук от расстояния не зависит
-  const deep = tone.water ?? (hell || end ? F : null); if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
+  const flat = !SOLO && !tone.water; if (flat) F = bare; root.visible = !flat; // прогулка по постройке — на том же ровном фоне, что и редактор (просил пользователь 2027-01-02); свет — по часам, как был
+  const deep = tone.water ?? (flat || hell || end ? F : null); if (deep) F = deep; // под водой вокруг один туман: ни неба, ни солнца, ни облаков
   backdrop.setRGB(F[0], F[1], F[2], THREE.SRGBColorSpace); (scene.background as THREE.Color).copy(backdrop); scene.fog?.color.copy(backdrop);
-  dome.sky.value.set(l.sky[0], l.sky[1], l.sky[2]).multiplyScalar(dim); dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
+  { const s = flat ? F : l.sky; dome.sky.value.set(s[0], s[1], s[2]).multiplyScalar(dim); } dome.fog.value.set(F[0], F[1], F[2]).multiplyScalar(dim); dome.end.value = deep ? 1 : far;
   const g = l.glow[3] * dim; sunset.visible = g > .001; if (sunset.visible) { glow.color.value.set(l.glow[0], l.glow[1], l.glow[2], g); sunset.rotation.set(Math.PI / 2, 0, (Math.sin(l.sun * D) < 0 ? 270 : 90) * D); sunset.scale.z = g; }
   sun.o.rotation.x = stars.rotation.x = l.sun * D; moon.o.rotation.x = l.moon * D; sun.u.a.value = moon.u.a.value = (1 - wet) * dim; sun.o.visible = moon.o.visible = wet < 1; sun.u.map.value = pic('environment/celestial/sun'); moon.u.map.value = pic('environment/celestial/moon/' + PHASES[moonPhase(t)]);
   starU.a.value = l.stars * dim; stars.visible = starU.a.value > 0;
