@@ -91,8 +91,8 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && path().length && !g
 
 // щелчок кнопок — как в игре; звук скачивается один раз, при первом нажатии
 let click: Promise<string | null> | null = null;
-main.addEventListener('click', e => { if (!gfx.vol || !(e.target as HTMLElement).closest('button')) return;
-  (click ??= mc.soundFile('random/click_stereo').then(b => b && URL.createObjectURL(new Blob([b], { type: 'audio/ogg' })), () => null)).then(u => { if (!u) return; const a = new Audio(u); a.volume = Math.min(1, gfx.vol * .25); a.play().catch(() => {}); }); }, true);
+main.addEventListener('click', e => { const loud = (gfx.vol ?? 1) * (gfx.v_ui ?? 1); if (!loud || !(e.target as HTMLElement).closest('button')) return;
+  (click ??= mc.soundFile('random/click_stereo').then(b => b && URL.createObjectURL(new Blob([b], { type: 'audio/ogg' })), () => null)).then(u => { if (!u) return; const a = new Audio(u); a.volume = Math.min(1, loud * .25); a.play().catch(() => {}); }); }, true);
 
 // сразу — пейзаж и логотип; кнопки — только с настоящими картинками. Запасных, серых, нет: люди принимали их за поломку (решил пользователь 2026-12-30).
 // Картинки берутся с устройства (public/sw.js); нет их там и нет сети — так и пишем, и пробуем снова
