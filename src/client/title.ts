@@ -11,7 +11,7 @@ import { $, t, version } from './text.ts';
 import { G, makeDark } from './ui/dark.ts';
 import { loadFont, quickFont } from './ui/font.ts';
 import { frame } from './ui/grid.ts';
-import './ui/rotate.ts';
+import { lay } from './ui/rotate.ts';
 import { dear, full, grab, halt, later, look as sizes, work, type Kind } from './offline.ts';
 import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options.ts';
 import { plain, put } from './ui/rows.ts';
@@ -67,7 +67,7 @@ function seize() {
 async function leave(query: string) {
   if (going.on) return; halt(true); if (query.startsWith('?world') && matchMedia('(min-width:900px) and (pointer:fine)').matches) seize();
   if (query.startsWith('?world')) openLoading(); else { document.documentElement.classList.remove('quiet'); $('loadT').textContent = t('loading') + version + '…'; $('load').hidden = false; $('load').style.zIndex = '50'; }
-  if (!await moveTo(query)) return;
+  if (!await moveTo(query)) return; lay();
   try { gone = true; stage.now = () => null; stage.cut(); set.hidden = true; set.innerHTML = ''; home.replaceWith(set); main.remove(); openHere(); worldGfx(); going.on = false; await import('./boot.ts'); $('load').style.zIndex = ''; } catch (e) { mc.noteErr(e); location.reload(); }
 }
 face.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!id) return;
