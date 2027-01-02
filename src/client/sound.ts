@@ -4,9 +4,9 @@ import * as mc from '../core/assets/mc.ts';
 import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
 import { cam, controls, gfx } from '../render/scene.ts';
 import { pick, sounds, type Snd } from './soundList.ts';
-import { kindOf, volKey, type SoundKind } from './soundKind.ts';
+import { kindOf, mobOf, volKey } from './soundKind.ts';
 
-/** громкость вида вместе с общей */ const loud = (k: SoundKind) => (gfx.vol ?? 1) * ((gfx as unknown as Record<string, number | undefined>)[volKey(k)] ?? 1);
+/** громкость этого звука по настройкам: общая, его вида и моба */ const loud = (ev: string) => { const g = gfx as unknown as Record<string, number | undefined>, m = mobOf(ev); return (gfx.vol ?? 1) * (g[volKey(kindOf(ev))] ?? 1) * (m ? g['m_' + m] ?? 1 : 1); };
 
 let ctx: AudioContext | null = null;
 // звук браузер разрешает только после касания или клавиши; свернул — молчим
@@ -31,7 +31,7 @@ let voices = 0; const VOICES = 48; // ponytail: одновременно не б
 export const tri = () => Math.random() - Math.random();
 /** звук: событие, громкость, высота, где (координаты сцены; нет — у самого игрока, без затухания) */
 export async function sound(ev: string, volume = 1, pitch = 1, at?: number[]) {
-  const master = loud(kindOf(ev)); if (!ctx || still && at || !master || document.hidden || voices >= VOICES || ev === 'intentionally_empty' || at && !hear(at, Math.max(volume, 1) * 16)[0]) return; // далеко — и не качаем
+  const master = loud(ev); if (!ctx || still && at || !master || document.hidden || voices >= VOICES || ev === 'intentionally_empty' || at && !hear(at, Math.max(volume, 1) * 16)[0]) return; // далеко — и не качаем
   const t0 = performance.now();
   try {
     const l = await sounds(ev); if (!l.length) return;
@@ -53,7 +53,7 @@ type Loop = { src: AudioBufferSourceNode, g: GainNode, p: StereoPannerNode, s: S
 const loops = new Map<unknown, Loop | symbol>(); // метка — качается: пока качался, звук могли выключить и включить снова — тогда этот уже лишний
 /** звук по кругу: зовётся каждый тик, громкость 0 — молчит, секунду молчит — выключить */
 export function loopSound(key: unknown, ev: string, volume: number, pitch: number, at?: number[]) {
-  const l = loops.get(key), master = loud(kindOf(ev)), [k, side] = at ? hear(at, 16) : [1, 0], v = Math.min(1, volume) * master * k;
+  const l = loops.get(key), master = loud(ev), [k, side] = at ? hear(at, 16) : [1, 0], v = Math.min(1, volume) * master * k;
   if (typeof l === 'object') { l.g.gain.value = Math.min(1, v * l.s.volume); l.p.pan.value = side; l.src.playbackRate.value = Math.max(.5, Math.min(2, pitch * l.s.pitch)); l.idle = v ? 0 : l.idle + 1; if (l.idle > 20) stopLoop(key); return; }
   if (l || !v || !ctx) return; const mine = Symbol(); loops.set(key, mine);
   sounds(ev).then(async s => { const b = s[0] && await load(s[0][0].name); if (loops.get(key) !== mine) return; if (!b || !ctx) { loops.delete(key); return; }
@@ -62,7 +62,7 @@ export function loopSound(key: unknown, ev: string, volume: number, pitch: numbe
 export function stopLoop(key: unknown) { const l = loops.get(key); loops.delete(key); try { if (typeof l === 'object') l.src.stop(); } catch { } }
 // пластинка — минуты музыки: тегом audio (читает файл по ходу), а не целиком в памяти. Слышно на 64 блока (JukeboxSongPlayer: громкость 4)
 const discs = new Map<string, { el: HTMLAudioElement, url: string, vol: number, at: number[] } | null>(); let discT: ReturnType<typeof setInterval> | 0 = 0;
-const discVol = () => { for (const d of discs.values()) if (d) d.el.volume = Math.min(1, d.vol * loud('record') * hear(d.at, 64)[0]); if (!discs.size) { clearInterval(discT); discT = 0; } };
+const discVol = () => { for (const d of discs.values()) if (d) d.el.volume = Math.min(1, d.vol * loud('music_disc.') * hear(d.at, 64)[0]); if (!discs.size) { clearInterval(discT); discT = 0; } };
 export function stopDisc(k: string) { const d = discs.get(k); discs.delete(k); if (d) { d.el.pause(); URL.revokeObjectURL(d.url); } }
 export async function playDisc(k: string, ev: string, at: number[]) {
   stopDisc(k); discs.set(k, null); const mine = {}; turn.set(k, mine);
