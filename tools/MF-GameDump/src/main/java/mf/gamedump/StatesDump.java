@@ -103,6 +103,7 @@ public class StatesDump implements ModInitializer {
 			so.add(snd.getVolume()); so.add(snd.getPitch());
 			for (SoundEvent e : new SoundEvent[] { snd.getBreakSound(), snd.getStepSound(), snd.getPlaceSound(), snd.getHitSound(), snd.getFallSound() }) so.add(e.location().getPath());
 			o.add("sound", so);
+			o.addProperty("instrument", b.defaultBlockState().instrument().getSerializedName()); // чем играет нотный блок над ним (головы — под ними)
 			bidx.put(b, blocks.size()); blocks.add(o);
 		}
 		root.add("blocks", blocks);
