@@ -9,10 +9,10 @@ const S = 4, SIDE = 256; // кусков по стороне участка; б�
 const KIND: [name: string, items: number, size: number, type: 'UNSIGNED_SHORT' | 'UNSIGNED_BYTE' | 'BYTE'][] = [['vp', 4, 2, 'UNSIGNED_SHORT'], ['vt', 2, 2, 'UNSIGNED_SHORT'], ['vc', 4, 1, 'UNSIGNED_BYTE'], ['vn', 4, 1, 'BYTE']];
 /** место детали: участок, первая грань, сколько граней */ export type Slot = { r: Region, q: number, n: number };
 /** что рисовать: пары «сколько номеров, с какого байта» */ type Strips = { c: Int32Array, o: Int32Array, n: number, total: number };
-const strips = (): Strips => ({ c: new Int32Array(64), o: new Int32Array(64), n: 0, total: 0 });
+const empty = (): Strips => ({ c: new Int32Array(64), o: new Int32Array(64), n: 0, total: 0 });
 
 export class Region {
-  mesh: THREE.Mesh; pieces = new Set<THREE.Mesh>(); draw = strips(); shade = strips(); /** угол участка в блоках */ x: number; z: number;
+  mesh: THREE.Mesh; pieces = new Set<THREE.Mesh>(); draw = empty(); shade = empty(); /** угол участка в блоках */ x: number; z: number;
   private cap = 0; /** вершины (KIND) и последним — порядок граней */ private bufs: WebGLBuffer[] = []; private holes: [at: number, n: number][] = []; key: string;
   constructor(key: string, mat: THREE.Material, rx: number, rz: number, /** который буфер участка */ readonly nth: number) {
     this.key = key; this.x = rx * SIDE; this.z = rz * SIDE; const m = this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.geometry.boundingSphere = new THREE.Sphere(); m.position.set(this.x, 0, this.z); m.updateMatrixWorld(); m.userData.still = true; m.userData.land = true; m.frustumCulled = false; m.receiveShadow = true; m.visible = false;
@@ -113,6 +113,10 @@ export function strip(s: Strips, count: number, first: number) { // first — н
   if (s.n === s.c.length) { const c = new Int32Array(s.n * 2), o = new Int32Array(s.n * 2); c.set(s.c); o.set(s.o); s.c = c; s.o = o; } s.c[s.n] = count; s.o[s.n++] = at;
 }
 
+/** много отрезков разом; total — сколько в них номеров вершин */
+export function strips(s: Strips, c: Int32Array, o: Int32Array, total: number) {
+  const n = s.n + c.length; if (n > s.c.length) { const k = Math.max(n, s.c.length * 2), a = new Int32Array(k), b = new Int32Array(k); a.set(s.c); b.set(s.o); s.c = a; s.o = b; } s.c.set(c, s.n); s.o.set(o, s.n); s.n = n; s.total += total;
+}
 let hooked = false, multi: any = null, next: Strips | null = null; /** картинку надо разложить заново: видеокарта всё забыла */ export const onLost: { f?: () => void } = {};
 /** three.js умеет multi draw только в BatchedMesh со своим шейдером, поэтому подменяем саму команду. Расширения нет — те же полосы по одной */
 function hook() {

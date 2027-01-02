@@ -25,7 +25,7 @@ function collect(now: number) {
   const w = me.w, at = takeTo.f?.();
   if (w && at) { const water = w.eyeInWater(); put('me', at, .3, w.fire > 0 ? 15 : Math.max(itemGlow(held(), water), itemGlow(offHeld(), water))); }
   for (const [id, d] of drops) if (d.item) { const p = d.o.position, fly = d.item === 'minecraft:fire_charge' && d.dir; put('i' + id, p, .3, fly ? 15 : itemGlow(d.item, wet(p, .2))); }
-  for (const [id, v] of mobs) { const p = v.obj.position, g = v.act & 2 && v.flame ? 15 : v.coat ? coatGlow(v.coat, wet(p, .5)) : 0; put('m' + id, p, v.baby ? .5 : 1, g); }
+  for (const [id, v] of mobs) { const p = v.obj.position, g = v.act & 2 && v.flame ? 15 : v.coat && coatGlow(v.coat, false) + coatGlow(v.coat, true) ? coatGlow(v.coat, wet(p, .5)) : 0; /* воду ищем, только если есть чему светить */ put('m' + id, p, v.baby ? .5 : 1, g); }
   if (now - framesAt > 500) { framesAt = now; frames = []; for (const e of ents.values()) if (e.item) { const d = DIR[e.facing], g = itemGlow(e.item, wet(new THREE.Vector3(...e.pos))); if (g) frames.push(['f' + e.id, e.pos.map((c, i) => c - d[i] * .4), g]); } }
   for (const [k, p, g] of frames) put(k, V.set(p[0], p[1], p[2]), 0, g);
 }

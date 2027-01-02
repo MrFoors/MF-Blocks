@@ -33,12 +33,12 @@ const straight = (a: number, b: number, c: number) => (b > a + 2 || c > a + 2 ? 
 
 /** сетка клеток вокруг загруженных кусков: номера клеток — x/16, y/8, z/16 */
 export class Sight {
-  private x0 = 0; private y0 = 0; private z0 = 0; private nx = 0; private ny = 0; private nz = 0; private m = new Uint16Array(0); private from = new Uint8Array(0); private q = new Int32Array(0);
+  private x0 = 0; private y0 = 0; private z0 = 0; private nx = 0; private ny = 0; private nz = 0; private m = new Uint16Array(0); private from = new Uint8Array(0); /** сюда пишет идущий обход; дошёл до конца — меняются местами */ private next = new Uint8Array(0); private h = 0; private t = 0; private c = [0, 0, 0]; /** обход ещё идёт */ busy = false; private q = new Int32Array(0);
   /** клетка, из которой смотрели; −1 — карта с тех пор другая */ private eye = -1;
   /** границы — клетками, включительно; ложь — слишком велика, видно всё */
   size(a: number[], b: number[]) {
     [this.x0, this.y0, this.z0] = a; this.nx = b[0] - a[0] + 1; this.ny = b[1] - a[1] + 1; this.nz = b[2] - a[2] + 1; const n = this.nx * this.ny * this.nz; if (n > 2e6) return false;
-    if (this.m.length < n) { this.m = new Uint16Array(n); this.from = new Uint8Array(n); this.q = new Int32Array(n); } this.m.fill(OPEN, 0, n); this.eye = -1; return true;
+    if (this.m.length < n) { this.m = new Uint16Array(n); this.from = new Uint8Array(n); this.next = new Uint8Array(n); this.q = new Int32Array(n); } this.m.fill(OPEN, 0, n); this.from.fill(0, 0, n); this.eye = -1; this.busy = false; return true;
   }
   private at(x: number, y: number, z: number) { return ((y - this.y0) * this.nz + z - this.z0) * this.nx + x - this.x0; }
   set(x: number, y: number, z: number, links: number) { const i = this.at(x, y, z); if (this.m[i] !== links) { this.m[i] = links; this.eye = -1; } }
@@ -56,21 +56,27 @@ export class Sight {
   /** ЛУЧ НАЗАД (как в игре, SectionOcclusionGraph: от дальней клетки к камере, и на пути должны быть только увиденные). Обход идёт по клеткам коленами, а луч — прямой: пещера, до которой можно дойти змейкой, глазу не видна.
    *  У игры луч один и только дальше 60 блоков; у нас — от каждого из восьми углов, хватит одного дошедшего. Всё ближнее к этому времени уже решено: обход идёт только от камеры */
   private ray(X: number, Y: number, Z: number, cx: number, cy: number, cz: number) {
-    const { nx, nz, from } = this, n = Math.max(Math.abs(X - cx), Math.abs(Y - cy), Math.abs(Z - cz)); if (n < 3) return true; // рядом — без луча
+    const { nx, nz, next: from } = this, n = Math.max(Math.abs(X - cx), Math.abs(Y - cy), Math.abs(Z - cz)); if (n < 3) return true; // рядом — без луча
     for (let c = 0; c < 8; c++) { let x = X + (c & 1 ? .95 : .05), y = Y + (c & 2 ? .05 : .95), z = Z + (c & 4 ? .95 : .05), k = 1; const a = (cx + .5 - x) / n, b = (cy + .5 - y) / n, d = (cz + .5 - z) / n;
       for (; k < n - 1; k++) { x += a; y += b; z += d; if (!from[((y | 0) * nz + (z | 0)) * nx + (x | 0)]) break; } if (k >= n - 1) return true; }
     return false;
   }
   /** камера — в клетке (x, y, z); снаружи сетки — у её края. Ни карта, ни клетка не сменились — ответ прежний, обход не нужен */
-  look(x: number, y: number, z: number): boolean {
-    const { nx, ny, nz, m, from, q } = this, n = nx * ny * nz, cl = (v: number, l: number) => Math.max(0, Math.min(l - 1, v)), cx = cl(x - this.x0, nx), cy = cl(y - this.y0, ny), cz = cl(z - this.z0, nz), L = nx * nz;
-    const s = (cy * nz + cz) * nx + cx; if (s === this.eye) return false; this.eye = s; from.fill(0, 0, n); let h = 0, t = 0; q[t++] = s; from[s] = 128; // из своей клетки — во все стороны
-    while (h < t) { const i = q[h++], f = from[i], Y = i / L | 0, r = i - Y * L, Z = r / nx | 0, X = r - Z * nx, k = m[i] & (straight(Math.abs(X - cx), Math.abs(Y - cy), Math.abs(Z - cz)));
+  look(x: number, y: number, z: number): boolean { if (!this.begin(x, y, z)) return false; this.step(Infinity); return true; }
+  /** то же порциями (step), чтобы кадр не ждал: до конца обхода видимым остаётся прежнее. false — ответ уже есть */
+  begin(x: number, y: number, z: number): boolean {
+    const { nx, ny, nz, next, q } = this, cl = (v: number, l: number) => Math.max(0, Math.min(l - 1, v)), c = this.c = [cl(x - this.x0, nx), cl(y - this.y0, ny), cl(z - this.z0, nz)];
+    const s = (c[1] * nz + c[2]) * nx + c[0]; if (s === this.eye) return this.busy; this.eye = s; next.fill(0, 0, nx * ny * nz); q[0] = s; next[s] = 128; this.h = 0; this.t = 1; return this.busy = true; // из своей клетки — во все стороны
+  }
+  /** ещё не больше most клеток; true — обход кончился */
+  step(most: number): boolean {
+    const { nx, ny, nz, m, next: from, q, c: [cx, cy, cz] } = this, L = nx * nz, end = this.h + most; let { h, t } = this;
+    while (h < t && h < end) { const i = q[h++], f = from[i], Y = i / L | 0, r = i - Y * L, Z = r / nx | 0, X = r - Z * nx, k = m[i] & (straight(Math.abs(X - cx), Math.abs(Y - cy), Math.abs(Z - cz)));
       if (!this.ray(X, Y, Z, cx, cy, cz)) { from[i] = 0; continue; }
       const all = f > 127, o = (f & 63) * 8; // вошли через d — у соседа это обратная грань. Без вызовов функций: обход — при каждом переходе камеры и каждом новом куске
       if (X >= cx && X < nx - 1 && (all || k & ONTO[o])) { const j = i + 1; if (!from[j]) q[t++] = j; from[j] |= 2; } if (X <= cx && X && (all || k & ONTO[o + 1])) { const j = i - 1; if (!from[j]) q[t++] = j; from[j] |= 1; }
       if (Y >= cy && Y < ny - 1 && (all || k & ONTO[o + 2])) { const j = i + L; if (!from[j]) q[t++] = j; from[j] |= 8; } if (Y <= cy && Y && (all || k & ONTO[o + 3])) { const j = i - L; if (!from[j]) q[t++] = j; from[j] |= 4; }
       if (Z >= cz && Z < nz - 1 && (all || k & ONTO[o + 4])) { const j = i + nx; if (!from[j]) q[t++] = j; from[j] |= 32; } if (Z <= cz && Z && (all || k & ONTO[o + 5])) { const j = i - nx; if (!from[j]) q[t++] = j; from[j] |= 16; } }
-    return true;
+    this.h = h; this.t = t; if (h < t) return false; this.next = this.from; this.from = from; return !(this.busy = false);
   }
 }
