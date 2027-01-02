@@ -358,7 +358,7 @@ function material(t, tint, two = true, kind: Tint | null = null) { // kind — �
   if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshLambertMaterial({
     map: t, color: tint, side: t.userData.alpha === 2 && two ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
-    polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
+    polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: 0, polygonOffsetUnits: -4, // накладка лежит прямо на грани — без сдвига они мерцают, споря за глубину. Сдвиг — без поправки на наклон: с ней бок соседней листвы вылезал поверх верха щелью в одну точку (заметил пользователь 2027-01-02)
   }), { userData: { kind } }));
   return mats.get(k);
 }
