@@ -77,7 +77,7 @@ function rulesHTML() {
 const pics = new Map<string, string>();
 /** значок предмета в рамке слота; рисуется после списка */
 const slot = (n: string) => `<div class="fi"><img data-pic="${n}" ${pics.has(n) ? `src="${pics.get(n)}"` : 'hidden'} alt=""></div>`;
-const showPics = () => { for (const i of el.querySelectorAll<HTMLImageElement>('[data-pic][hidden]')) void import('../../render/icons.ts').then(m => m.icon(i.dataset.pic)).then((u: string) => { if (u) { pics.set(i.dataset.pic!, u); i.src = u; i.hidden = false; } }, () => { }); };
+const showPics = () => { for (const i of el.querySelectorAll<HTMLImageElement>('[data-pic][hidden]')) void import('../../render/iconDraw.ts').then(m => m.icon(i.dataset.pic)).then((u: string) => { if (u) { pics.set(i.dataset.pic!, u); i.src = u; i.hidden = false; } }, () => { }); };
 const named = (n: string) => n === 'air' ? N('block.minecraft.air', 'Air') : N('block.minecraft.' + n, N('item.minecraft.' + n, n)), itemOf = (n: string) => /^(water|lava)$/.test(n) ? n + '_bucket' : n;
 /** слои суперплоского (CreateFlatWorldScreen) — сверху вниз */
 function flatHTML() {
