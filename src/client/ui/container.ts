@@ -7,6 +7,7 @@ import { cap } from './scale.ts';
 import * as mc from '../../core/assets/mc.ts';
 import { st } from '../state.ts';
 import { $ } from '../text.ts';
+import { me } from '../item/item.ts';
 import { setIcon } from '../../render/icons.ts';
 import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
@@ -61,6 +62,8 @@ type Part = { k: string, size: number };
 const ENDER = 'ender'; let ender: Stack[] = []; try { const a = JSON.parse(store.get('mfb-ender') || '[]'); if (Array.isArray(a)) ender = a.filter(i => i?.id && i.count > 0 && i.Slot >= 0 && i.Slot < 27); } catch { }
 /** над клеткой — блок, что не даёт крышке открыться */
 const stuck = (k: string) => { const [x, y, z] = k.split(',').map(Number); return conductorOf(world.get(`${x},${y + 1},${z}`), s => !!mc.READY.get(s)?.full); };
+/** сундук, над которым (или над его второй половиной) — глухой блок, не открывается (ChestBlock.isChestBlockedAt). ponytail: сидящая на нём кошка не мешает */
+export const jammed = (k: string) => { const s = world.get(k), n = s ? mc.parse(s).name : ''; return n === 'ender_chest' ? stuck(k) : CHESTS.test(n) && partsOf(k).some(p => stuck(p.k)); };
 let open: { k: string, parts: Part[], kind: Kind, title: string } | null = null, S = 2;
 
 /** клетка с контейнером, у которого есть окно (печи, стойка, автокрафтер — шаг 5) */
@@ -78,13 +81,14 @@ const title = (n: string, double: boolean) => double ? mc.NAMES['container.chest
 /** сундук, бочка, шалкер открыт или закрыт — слышно (ContainerOpenersCounter) */
 const creak = (k: string, ev: 'container_open' | 'container_close') => { const s = world.get(k); if (s && /^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) sendNoise(ev, s, k.split(',').map(v => +v + .5)); };
 export function openContainer(k: string) {
-  { const from = (getBe(k) as { from?: string } | null | undefined)?.from; if (from) feat('player_generates_container_loot', { name: from }); }
+  const calm = !!me.w?.ghost; // наблюдатель: крышка не поднимается, никто не слышит (ContainerOpenersCounter)
+  for (const p of calm ? [] : partsOf(k)) { const was = getBe(p.k) as (BlockData & { from?: string }) | null | undefined; if (!was?.from) continue; feat('player_generates_container_loot', { name: was.from }); const { from: _, ...now } = was; beEdit(p.k, was, now as BlockData); setBe(p.k, now as BlockData); } // открыли — добыча уже не «из таблицы» (unpackLootTable)
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
-  if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
-  open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open'); sendOpen(k);
+  if (!mc.PALETTE.length) return false; if (me.w && jammed(k)) return true; // сверху блок — нажатие съедено, но не открывается
+  open = { k, parts, kind, title: title(n, parts.length > 1) }; if (!calm) { creak(k, 'container_open'); sendOpen(k); }
   document.exitPointerLock?.(); mc.loadTips();
-  cont.hidden = false; build(); lid(true); pique(s, true); return true;
+  cont.hidden = false; build(); if (!calm) { lid(true); pique(s, true); } return true;
 }
 /** крышка: сундук, бочка, шалкер */
 const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(lidSound(mc.parse(s).name.replace('minecraft:', ''), o), k.split(',').map(Number)); for (const q of k.startsWith('cart:') ? [] : open!.parts.map(p => p.k === ENDER ? k : p.k)) if (o ? !stuck(q) : raised.has(q)) { if (o) raised.add(q); else raised.delete(q); openLid(q, o); } };
@@ -93,7 +97,7 @@ const raised = new Set<string>(); // что открыли мы
  *  Предметы живут в ядре: просим прислать, правки — шагами истории с ключом «b:cart:<номер>» */
 export function openCart(id: number, type: string) {
   const size = type === 'hopper_minecart' ? 5 : 27, kind = kindOf(type === 'hopper_minecart' ? 'hopper' : 'chest', size); if (!kind || !mc.PALETTE.length) return false;
-  const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; sendCartOpen(id); pique('minecraft:chest', true);
+  const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; sendCartOpen(id); if (!me.w?.ghost) pique('minecraft:chest', true);
   document.exitPointerLock?.(); cont.hidden = false; build(); return true;
 }
 cartGone.add(id => { if (open?.k === 'cart:' + id) closeContainer(); });
@@ -152,7 +156,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
 }
 /** другое окно в том же слое (торговля — trade.ts) */
 export const guest = { close: () => { } };
-export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); if (!open.k.startsWith('cart:')) sendOpen(null); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return guest.close(); if (!me.w?.ghost) { creak(open.k, 'container_close'); if (!open.k.startsWith('cart:')) sendOpen(null); lid(false); } closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => p.k === ENDER ? ender : ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];

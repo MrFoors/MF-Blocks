@@ -35,7 +35,7 @@ function touched(w: Walker, end: false | 'pit' | 'rift' = false): [number, numbe
 }
 /** тик игрока: true — пора идти */
 export function gateTick(w: Walker) {
-  if (trip.on) return; const at = touched(w), pit = touched(w, 'pit'), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
+  if (trip.on) return; if (w.ghost) { time = 0; rest = Math.min(rest, 1); trip.haze = 0; veil.hidden = true; return; } /* сквозь блоки — порталы не действуют (Entity.isAffectedByBlocks), только по нажатию */ const at = touched(w), pit = touched(w, 'pit'), was = trip.haze; trip.haze = Math.max(0, Math.min(1, trip.haze + (at && !rest ? .0125 : -.05))); if (trip.haze && !was) { paint(); sound('block.portal.trigger', .25, Math.random() * .4 + .8); } if (trip.haze || was) { veil.hidden = !trip.haze; veil.style.opacity = String(trip.haze < 1 ? trip.haze ** 4 * .8 + .2 : 1); }
   if (rest) { if (at || pit) rest = 10; else rest--; return; } // getDimensionChangingDelay: у игрока 10 тиков, и они не идут, пока он в портале
   if (hush1) hush1--; else if (SOLO && DIM === 'the_end' && !me.riding() && !w.life?.dead) { const at = touched(w, 'rift'); if (at) { feat('enter_block', { name: 'end_gateway' }); hush1 = 10; sendRift(at); } }
   if (pit && SOLO && world.endless && !me.riding() && !w.life?.dead) return void fall(w);
@@ -51,6 +51,11 @@ coreHooks.rift = async e => {
   const pos = await new Promise<{ p: number[], dmg?: number }>(ok => { landed = ok; }); landed = null; put(pos.p); rest = 10;
   for (let i = 0; i < 300 && around(w.x, w.z) < 9; i++) { loadStep('draw', around(w.x, w.z) / 9); await new Promise(f => setTimeout(f, 50)); } await viewReady(); $('load').hidden = true; trip.on = false; if (pos.dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', pos.dmg); }
 };
+/** наблюдатель нажал на портал (ServerPlayerGameMode.useItemOn): сразу, без ожидания. false — вести некуда */
+export function clickGate(w: Walker, at: [number, number, number], s: string): boolean {
+  if (trip.on || !SOLO || !world.endless) return false; if (s === 'minecraft:end_gateway') { if (DIM !== 'the_end') return false; sendRift(at); return true; } if (s.startsWith('minecraft:end_portal')) { void fall(w); return true; }
+  if (DIM === 'the_end' || DIM === 'overworld' && !rule('allow_entering_nether_using_portals')) return false; void cross(w, at); return true;
+}
 /** портал на весь экран (Hud.extractPortalOverlay): картинка блока, кадры — как у него */
 function paint() { if (!veil.style.backgroundImage) veil.style.backgroundImage = `url("${mc.texUrl('block/nether_portal')}")`; }
 
