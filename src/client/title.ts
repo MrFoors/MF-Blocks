@@ -1,6 +1,6 @@
 // Главное меню, как в Minecraft (TitleScreen, 26.3): открывается без адреса мира. Лёгкое — ни ядра, ни земли, ни видеокарты: они поднимаются, только когда выбран мир или редактор (worlds.ts, goTo)
 // Чего у нас нет — серые кнопки. Экраны меню — записи истории браузера: «Назад» на Android закрывает верхний, а с самого меню выходит из приложения
-import { cap } from './ui/scale.ts';
+import { cap, most } from './ui/scale.ts';
 import './title.css';
 import * as mc from '../core/assets/mc.ts';
 import { gfx, saveGfx, worldGfx } from '../render/gfx.ts';
@@ -17,6 +17,7 @@ import { BUILD, N, PICS, drawOpts, esc, skinVars, type Host } from './ui/options
 import { plain, put } from './ui/rows.ts';
 import { blank, drawSaves, savesEl, type Saves } from './ui/saves.ts';
 import { stage } from './music.ts';
+import { advisable } from './ui/gpu.ts';
 import { going, moveTo } from './worlds.ts';
 
 const main = document.createElement('div'); main.id = 'main'; main.className = 'wait'; const bg = document.createElement('div'); bg.className = 'scn'; const face = document.createElement('div');
@@ -40,7 +41,7 @@ const theme = () => { document.documentElement.classList.toggle('light', !st.dar
 function draw() {
   if (gone) return; const [a] = path(); worlds.hidden = !a || a === 'set'; set.hidden = a !== 'set'; main.classList.toggle('sub', !!a);
   if (a && a !== 'set') return drawSaves(saves), void (face.innerHTML = ''); if (a === 'set') return drawOpts(host), void (face.innerHTML = '');
-  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
+  const D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(most()), innerWidth / 212, innerHeight / 196) * D)) / D, { W, H, x } = frame(S); // точка интерфейса — целое число точек экрана: иначе на кнопках швы
   const lw = 214, lh = 33 /* картинка — 428×66: по две точки на клеточку, без дробей */, y0 = Math.floor(Math.max(lh + 20, Math.min(H / 4 + 48, H - 136))), ly = Math.floor(Math.max(6, Math.min(30, (y0 - lh) / 2))), row = (n: number) => y0 + n * 24;
   main.style.setProperty('--s', String(S)); main.style.setProperty('--f', String(Math.max(1.25, S * .75)));
   skinVars(main);
@@ -99,14 +100,16 @@ const ready = () => { if (gone || !main.classList.contains('wait')) return; main
 // ─── ПЕРВЫЙ ЗАХОД ────────────────────────────────────────────────────────
 /** скачать всю игру один раз, вместе со звуками, одной полоской (просил пользователь 2026-12-29 и 30): дальше ничего не ждёт интернета, и играть можно без него. Можно не ждать: пока открыто меню, остальное докачается */
 let hid = false; /** окно первого захода уже было: скачалось (хотя бы почти) или его закрыли. Не хватает пары файлов — докачаем молча, а не мигаем окном на каждом входе (заметил пользователь 2027-01-02) */ const SEEN = 'mfb-got';
+/** один раз: игра идёт на встроенной видеокарте — как включить мощную (ui/gpu.ts). Потом — в настройках, «MF-Blocks» */
+function gpuTip() { if (gone || path().length || store.get('mfb-gpu') || !advisable()) return; store.set('mfb-gpu', '1'); push('set', 'gpu'); }
 function first() {
-  const need = (['game', 'sound'] as Kind[]).filter(k => !full(k) && (k === 'game' || !dear())); if (!need.length || !navigator.onLine || store.get(SEEN) === version) return void later(150); /** уже пройдено и всего: байт, файлов */ const was = [0, 0], all = [0, 0]; const box = document.createElement('div'); box.className = 'got'; let bad = false;
+  const need = (['game', 'sound'] as Kind[]).filter(k => !full(k) && (k === 'game' || !dear())); if (!need.length || !navigator.onLine || store.get(SEEN) === version) { gpuTip(); return void later(150); } /** уже пройдено и всего: байт, файлов */ const was = [0, 0], all = [0, 0]; const box = document.createElement('div'); box.className = 'got'; let bad = false;
   /** у давнего игрока почти всё уже есть, только пометки ещё нет — пять секунд смотрим молча */ const old = need.some(k => +(store.get((k === 'game' ? 'mfb-one-' : 'mfb-snd-') + k + '-' + version) || 0) > 100); setTimeout(() => { if (!hid) main.append(box); }, old ? 5000 : 0);
-  const show = () => { if (hid) return; const w = work.state ?? { got: 0, have: 0 }, s = all[0] ? { got: was[0] + w.got, all: all[0], have: was[1] + w.have, files: all[1] } : null, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(3), innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
+  const show = () => { if (hid) return; const w = work.state ?? { got: 0, have: 0 }, s = all[0] ? { got: was[0] + w.got, all: all[0], have: was[1] + w.have, files: all[1] } : null, D = devicePixelRatio || 1, S = Math.max(1, Math.floor(Math.min(cap(most()), innerWidth / 212, innerHeight / 150) * D)) / D, k = s ? (s.got / s.all + s.have / s.files) / 2 : 0 /* и по размеру, и по числу: мелких много, а весят они мало */, mb = (n: number) => (n / 1e6).toFixed(1); box.style.setProperty('--s', String(S)); skinVars(box);
     box.innerHTML = `<div class="ps"><p>${esc(t(bad ? 'fiBad' : 'fiGet'))}</p><div class="bar"><i style="width:${k * 100}%"></i></div><p class="dim">${s ? esc(t('fiOf').replace('%', mb(s.got)).replace('%', mb(s.all))) : esc(t(bad ? 'fiErr' : 'fiPrep'))}${s && !bad ? ' · ' + esc(t(work.kind === 'sound' ? 'fiSound' : 'fiGame')) : ''}${work.why ? '<br>' + esc(bad ? work.why : t('fiWait')) : ''}</p><p class="dim">${esc(t('fiWhy'))}</p><button class="mcB" data-skip><span>${esc(t(bad ? 'fiGo' : 'fiSkip'))}</span></button></div>`; };
   /** осталась горстка файлов, а сервер велит ждать (GitHub: «много запросов») — играть уже можно, их докачаем потом. Раньше окно стояло с полной полоской до нескольких минут (заметил пользователь 2027-01-01) */
   const nearly = () => all[1] > 0 && was[1] + (work.kind ? work.state?.have ?? 0 : 0) >= all[1] * .98, watch = setInterval(() => { if (work.why && nearly()) end(); }, 1000);
-  const end = () => { hid = true; store.set(SEEN, version); clearInterval(watch); box.remove(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
+  const end = () => { hid = true; store.set(SEEN, version); clearInterval(watch); box.remove(); gpuTip(); }; box.onclick = e => { if ((e.target as HTMLElement).closest('[data-skip]')) end(); }; addEventListener('resize', show); show();
   (async () => { const l = await sizes(); for (const k of need) { all[0] += l[k].all; all[1] += l[k].files; } for (const k of need) { await grab(k, show); was[0] += work.state?.got ?? 0; was[1] += work.state?.have ?? 0; } /* не хватило пары файлов — звуки всё равно качаем */ })().catch(mc.noteErr).then(() => { if (hid || need.every(full) || nearly()) { end(); setTimeout(() => { if (!gone) void later(150); }, need.every(full) ? 0 : 60000); } else { clearInterval(watch); bad = true; show(); } });
 }
 /** картинка скачана и разобрана — появится сразу, а не следом за кнопкой */

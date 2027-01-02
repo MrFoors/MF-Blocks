@@ -4,7 +4,7 @@ import * as mc from '../../core/assets/mc.ts';
 import { st } from '../state.ts';
 import { $ } from '../text.ts';
 import { decodePNG } from '../../core/assets/png.ts';
-import { LAND, gfx } from '../../render/scene.ts';
+import { DESK, LAND, gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
@@ -49,7 +49,7 @@ export function hud() {
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
   const land = LAND.matches, avail = innerWidth - (land ? 2 * 96 : 8) - 50 /* кнопка инвентаря */, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
-  const S = cap(autoBar(avail, 182 + (offOn ? 29 : 0), innerHeight, land, dpr));
+  const S = cap(DESK.matches ? avail / 211 : autoBar(avail, 182 + (offOn ? 29 : 0), innerHeight, land, dpr));
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.marginLeft = offOn ? 29 * S + 'px' : ''; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--gs', String(S)); // кнопки прогулки — в том же масштабе
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');

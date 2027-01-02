@@ -21,10 +21,14 @@ export function worldGfx() {
 /** правило открытого мира; в редакторе — как в игре по умолчанию (у него свои настройки) */
 export const rule = (id: string) => ruleOf(SOLO?.rules, id);
 export const setRule = (id: string, v: Rule) => soloPatch({ rules: changed({ ...SOLO?.rules, [id]: v } as RuleSet) });
+/** игра открыта в двух вкладках: пишем только то, что сменили здесь. Раньше вторая записывала все свои настройки поверх, и выключенная музыка включалась снова (пользователь 2027-01-02) */
+const saved = () => { try { return JSON.parse(store.get('mfb-gfx')) ?? {}; } catch { return {}; } }; let last: Record<string, unknown> = saved();
+function write(now: Record<string, unknown>) { const all = saved(); for (const k of new Set([...Object.keys(last), ...Object.keys(now)])) if (JSON.stringify(last[k]) !== JSON.stringify(now[k])) all[k] = now[k]; last = { ...now }; store.set('mfb-gfx', JSON.stringify(all)); }
+globalThis.addEventListener?.('storage', e => { if ((e as StorageEvent).key !== 'mfb-gfx') return; const s = saved(); for (const k of ['vol', 'music', 'often'] as const) last[k] = (gfx as Record<string, unknown>)[k] = s[k] ?? gfx[k]; }); // громкость — сразу во всех вкладках
 /** запомнить настройки */
 export function saveGfx() {
-  if (!SOLO) return store.set('mfb-gfx', JSON.stringify(gfx));
-  store.set('mfb-gfx', JSON.stringify({ ...gfx, ...common })); soloPatch({ mode: gfx.mode, diff: gfx.diff, rules: SOLO.rules, sky: SOLO.sky });
+  if (!SOLO) return write(gfx);
+  write({ ...gfx, ...common }); soloPatch({ mode: gfx.mode, diff: gfx.diff, rules: SOLO.rules, sky: SOLO.sky });
 }
 worldGfx();
 /** на сколько блоков вокруг видно осадки; 0 — выключены */

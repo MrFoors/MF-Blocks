@@ -1,6 +1,7 @@
 // Настройки, как в Minecraft (OptionsScreen, OptionsSubScreen, OptionsList, 26.3): кнопки «Название: значение» и ползунки, по две в ряд (на телефоне стоя — по одной). Одни и те же в главном меню и в игре;
 // что именно меняется — решает хозяин экрана (Host): меню — title.ts, мир и редактор — settings.ts. Чего у нас нет — серым
-import { cap as small, choices } from './scale.ts';
+import { gpuName, kindOf, system } from './gpu.ts';
+import { cap as small, choices, most } from './scale.ts';
 import '../options.css';
 import * as mc from '../../core/assets/mc.ts';
 import { conflicts, shifted, toggled, type PackInfo } from '../../core/assets/packs.ts';
@@ -86,7 +87,8 @@ function page(p: string): [string, string, string] {
       + title('options.video.quality.header', 'Quality') + item('pre', true) + items('blend', 'dist') + grey('options.prioritizeChunkUpdates', 'Chunk Builder', N('options.prioritizeChunkUpdates.nearby', 'Nearby')) + items('sim', 'ao', 'clouds', 'parts', 'mips', 'shades')
       + items('beasts', 'blur', 'cloudFar', 'cutout') + grey('options.improvedTransparency', 'Improved Transparency', off0()) + items('filter') + item('anis', false, !H.cur('filter')) + items('rain')
       + title('options.video.preferences.header', 'Preferences') + items('savei', 'vign', 'atk', 'fadeIn')];
-    case 'own': return ['MF-Blocks', '', items('res', 'sunShade', 'light', 'glow', 'leaves', 'deco', 'even', 'dyn', 'fps', 'anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
+    case 'own': return ['MF-Blocks', '', items('res', 'sunShade', 'light', 'glow', 'leaves', 'deco', 'even', 'dyn', 'fps', 'anim', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + (system() ? btn('data-go="gpu"', t('gpT') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
+    case 'gpu': { const n = gpuName(), k = kindOf(n), s = k && system(), line = (x: string) => x.split('|').map(v => `<p>${esc(v)}</p>`).join(''); return [t('gpT'), '', line(t('gpNow').replace('%', () => n || '?')) + (k ? line(t(k === 'soft' ? 'gpSoft' : 'gpWeak')) + (s ? line(t('gp' + s)) : '') + line(t('gpAcc')) : line(t('gpOk')))]; }
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
     case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('theme', 'anim')];
     case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
@@ -167,7 +169,7 @@ let was = '', drag: { b: HTMLElement, key: string, k: number, x: number, moved: 
 export function drawOpts(host: Host) {
   H = host; if (drag) return; el.hidden = false; const p = H.path().at(-1) ?? ''; if (!/^(packs|conf)$/.test(p) && chosen() !== loaded) { $('load').hidden = false; location.reload(); return; } // вышел из меню паков, выбор другой
   const two = innerWidth > innerHeight, D = devicePixelRatio || 1; // стоя — одна кнопка в ряд
-  const S = Math.max(1, Math.floor(Math.min(small(3), innerWidth / (two ? p === 'packs' ? 438 : 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? [...el.querySelectorAll('.ls, .pkL')].map(e => e.scrollTop) : [], tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
+  const S = Math.max(1, Math.floor(Math.min(small(most()), innerWidth / (two ? p === 'packs' ? 438 : 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? [...el.querySelectorAll('.ls, .pkL')].map(e => e.scrollTop) : [], tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
   const cols = `grid-template-columns:${two ? 'repeat(2,150px)' : '200px'}`;
   const more = p === 'packs' ? conflicts(mc.loadedPacks()).length : 0, F = frame(S); el.style.setProperty('--s', String(S)); skinVars(el);
   el.innerHTML = `<div class="op" style="left:${F.x}px;width:${F.W}px;height:${F.H}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div>${p === 'packs' ? `<div class="pks${two ? ' two' : ''}">${body}</div>` : `<div class="ls"><div class="gr" style="${cols}">${body}</div></div>`}
