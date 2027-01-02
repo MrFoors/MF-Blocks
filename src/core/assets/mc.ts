@@ -237,6 +237,10 @@ export const fromComp = (id: string, c: any): string => { if (c == null) return 
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
 // что не появляются при установке: Земля, Вода, Огонь, Ветер). Зелья, стрелы с эффектом… — пока по одному (нужна выгрузка содержимого)
+/** зачарованная книга: во вкладке — только высший уровень, а поиск показывает все (CreativeModeTabs, SEARCH_TAB_ONLY). Низшие выводим из высшего */
+const BOOK = /^(enchanted_book#(\w+)\.)(\d+)$/, lower = (n: string) => { const m = BOOK.exec(n); return m ? Array.from({ length: +m[3] }, (_, i) => m[1] + (i + 1)) : [n]; };
+for (const k of Object.keys(VCOMP)) for (const [i, b] of lower(k).entries()) VCOMP[b] ??= { 'minecraft:stored_enchantments': { ['minecraft:' + BOOK.exec(b)![2]]: i + 1 } };
+/** всё для поиска: что есть во вкладках, по порядку */ export const searchItems = () => [...new Set(TABS.flatMap(tb => tabItems(tb).flatMap(lower)))];
 const TEST_MODES = ['start', 'log', 'fail', 'accept'];
 export function tabItems(tab) {
   const has = new Set(PALETTE), seen: Record<string, number> = {}, out: string[] = [];
@@ -821,7 +825,7 @@ let GUI: Promise<Record<string, any[]>> | null = null;
 export let TIPS: Record<string, { t: string, c?: number, i?: boolean }[][]> = {};
 export const chartInfo: { of: (id: number) => { k: number, lock?: boolean } | null | undefined } = { of: () => null };
 let tipsLoad: Promise<void> | null = null;
-export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; }).catch(() => { tipsLoad = null; });
+export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; for (const k of Object.keys(j)) for (const [i, b] of lower(k).entries()) j[b] ??= j[k].map((l: { t: string }[]) => l.map((p, q) => q && q === l.length - 1 ? { ...p, t: String(i + 1) } : p)); }).catch(() => { tipsLoad = null; });
 export type Tip = { t: string, c?: number, i?: boolean }[];
 /** подсказка вещи: rec — запись игры (название и описание); между ними — чары, краска, звёзды…, в конце — остаток прочности (что внутри шалкера — сеткой: ui/inventory.ts) */
 export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {

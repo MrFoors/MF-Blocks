@@ -45,11 +45,13 @@ export function scrollStep() {
 }
 export const scrollAnim = () => { if (!raf) raf = requestAnimationFrame(scrollStep); };
 export const stopScroll = () => { cancelAnimationFrame(raf); raf = 0; vel = 0; goal = null; };
+const words = (n: string) => (mc.nameOf(n) + '\n' + (mc.TIPS[n] ?? []).map(l => l.map(p => p.t).join('')).join('\n')).toLowerCase();
 export function invList() {
   if (invTab === INVT) return [];
   if (invTab !== SEARCH) return mc.tabItems(mc.TABS[invTab]);
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
-  return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
+  // как в игре (SessionSearchTrees): всё из всех вкладок по порядку — каждое зелье, стрела и книга, — и ищет по всей подсказке, а не только по названию. По английскому имени — сверх игры
+  const all = mc.searchItems(); return q ? all.filter(n => n.includes(q.replace(/ /g, '_')) || words(n).includes(q)) : all;
 }
 export function openInv() { if (invHook.own?.()) return; mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
