@@ -413,7 +413,9 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #jumpBar { position: absolute; z-index: 1; left: 0; top: 0; width: 182px; height: 22px; transform-origin: 0 0; pointer-events: none; }
 #jumpBar i { position: absolute; left: 0; top: -7px; width: 182px; height: 5px; background: 0 0 / 182px 5px no-repeat; image-rendering: pixelated; }
 #life .xpL { position: absolute; left: 0; width: 182px; top: -13px; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #80ff20; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000; }
-#life img { position: absolute; width: 9px; height: 9px; image-rendering: pixelated; }
+#hudW .hearts { position: absolute; left: 0; top: 0; width: 182px; transform-origin: 0 0; pointer-events: none; }
+#heldN { position: absolute; left: 0; top: 0; width: 182px; transform-origin: 0 0; pointer-events: none; display: flex; justify-content: center; white-space: nowrap; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #3f3f3f; } #heldN[hidden] { display: none; } #heldN span { position: relative; top: var(--y); }
+#hudW .hearts img, #life img { position: absolute; width: 9px; height: 9px; image-rendering: pixelated; }
 /* экран смерти — как в игре: красная заливка сверху вниз */
 #deathOv { position: absolute; inset: 0; z-index: 30; background: linear-gradient(#50000060, #803030a0); color: #fff; overflow: hidden; }
 #deathOv .ds { position: absolute; left: 50%; top: 0; width: 200px; margin-left: -100px; transform: scale(var(--s)); transform-origin: 50% 0; font-size: 8px; line-height: 9px; text-align: center; white-space: nowrap; }

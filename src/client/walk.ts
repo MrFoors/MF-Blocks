@@ -10,7 +10,7 @@ import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { rule, saveGfx } from '../render/gfx.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
-import { broken, lefty, own, pinv, spend, toBar, wear } from './inv.ts';
+import { broken, lefty, nameOf, own, pinv, spend, toBar, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
 import { caught } from './item/bucket.ts';
 import { drawLine } from './item/fishingRod.ts';
@@ -45,7 +45,7 @@ import { lying } from '../render/player.ts';
 import { sendLeap } from '../editor/edit.ts';
 import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim, showItem } from '../render/player.ts';
 import { st } from './state.ts';
-import { inv, openInv, closeInv, invHook } from './ui/inventory.ts';
+import { heldName, inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { bite, charmsOf, scorch, steady, thorns, warded } from '../core/player/charms.ts';
 import { destroyProgress } from '../core/player/mining.ts';
@@ -242,6 +242,21 @@ function hurtRoll(pt: number) {
 // пузыри — когда глаза в воде или воздуха меньше полного (лопается текущий)
 const lifeEl = document.createElement('div'); lifeEl.id = 'life'; lifeEl.hidden = true; document.getElementById('hudW')!.append(lifeEl);
 const spr = (p: string) => mc.texUrl('gui/sprites/hud/' + p);
+/** здоровье скакуна: сейчас, всего (ядро шлёт, когда сменилось) */ let steedHp = [0, 0]; coreHooks.steed = (hp, max) => { steedHp = [hp, max]; };
+const steedEl = document.createElement('div'); steedEl.className = 'hearts'; steedEl.hidden = true; document.getElementById('hudW')!.append(steedEl); let steedKey = '';
+const steedHearts = () => riding === null ? 0 : Math.min(30, Math.floor((steedHp[1] + .5) / 2));
+/** сердца скакуна — на месте сытости, рядами вверх; видны и в творческом */
+function steedHud() {
+  const n = steedHearts(), k = n + ',' + steedHp[0]; steedEl.hidden = !n; if (!n) return; steedEl.style.transform = $('hud').style.transform; if (k === steedKey) return; steedKey = k; let h = '';
+  for (let i = 0; i < n; i++) { const at = `style="left:${182 - i % 10 * 8 - 9}px;top:${-17 - Math.floor(i / 10) * 10}px" alt=""`, v = i * 2 + 1 - steedHp[0], img = (p: string) => `<img class="px" src="${spr('heart/vehicle_' + p)}" ${at}>`; h += img('container') + (v < 0 ? img('full') : v === 0 ? img('half') : ''); } steedEl.innerHTML = h;
+}
+/** имя предмета над хотбаром, когда взял другой (Hud.extractSelectedItemName): две секунды, последние полсекунды гаснет */
+const heldEl = document.createElement('div'); heldEl.id = 'heldN'; heldEl.hidden = true; document.getElementById('hudW')!.append(heldEl); let heldKey = '', heldT = 0;
+function heldHud() {
+  const it = pinv.items[st.slot], n = it ? nameOf(it) : '', k = it ? it.id + '|' + heldName(n, it).map(p => p.t).join('') : '', now = performance.now();
+  if (k !== heldKey) { heldKey = k; heldT = k ? now + 2000 : 0; if (k) heldEl.replaceChildren(...heldName(n, it!).map(p => { const s = document.createElement('span'); s.textContent = p.t; s.style.color = '#' + (p.c ?? 0xffffff).toString(16).padStart(6, '0'); if (p.i) s.style.fontStyle = 'italic'; return s; })); }
+  const left = heldT - now; heldEl.hidden = left <= 0 || walker!.ghost; if (heldEl.hidden) return; heldEl.style.transform = $('hud').style.transform; heldEl.style.opacity = String(Math.min(1, left / 500)); heldEl.style.setProperty('--y', walker!.life ? '-37px' : '-23px');
+}
 let lastHp = 20, shownHp = 20, blinkT = 0, lastHpT = 0, lifeKey = '';
 function rnd(seed: number) { let x = (seed ^ 0x5DEECE66D) >>> 0; return () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return x >>> 16; }; }
 // эффекты справа вверху (Hud.extractEffects): плашка 24×24 и значок 18×18, последние 10 секунд мигает
@@ -252,7 +267,7 @@ function effHud() {
   effEl.innerHTML = [true, false].map(good => `<b>${l.filter(([k]) => GOOD.has(k) === good).map(([k, e]) => `<i style="background-image:url(${spr(e.soft ? 'effect_background_ambient' : 'effect_background')})"><img class="px" src="${mc.texUrl('mob_effect/' + k)}" style="opacity:${e.soft || e.t > 200 ? 1 : a(e.t).toFixed(2)}" alt=""></i>`).join('')}</b>`).join('');
 }
 function lifeHud() {
-  effHud(); const L = walker?.life; if (!L) { lifeEl.hidden = true; return; }
+  effHud(); steedHud(); heldHud(); const L = walker?.life, steed = steedHearts(); if (!L) { lifeEl.hidden = true; return; }
   lifeEl.hidden = false; lifeEl.style.transform = $('hud').style.transform;
   const hp = Math.ceil(L.hp), now = performance.now(), tc = L.ticks;
   if (hp < lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 20; } else if (hp > lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 10; }
@@ -260,7 +275,7 @@ function lifeHud() {
   lastHp = hp;
   const blink = blinkT > tc && Math.floor((blinkT - tc) / 3) % 2 === 1, eye = walker!.eyeInWater(), air = Math.max(0, Math.min(L.air, MAX_AIR));
   const gold = Math.ceil(L.gold), full = Math.ceil(L.max / 2), rows = Math.ceil((L.max + gold) / 20), rowH = Math.max(12 - rows, 3), wave = L.fx.has('regeneration') ? tc % Math.ceil(L.max + 5) : -1; // золотые сердца — после своих, рядами вверх; при регенерации сердца подпрыгивают волной
-  const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : walker!.frost >= 140 ? 3 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : walker!.frost >= 140 ? 'frozen_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
+  const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : walker!.frost >= 140 ? 3 : 0, L.fx.has('hunger') ? 1 : 0, steed].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : walker!.frost >= 140 ? 'frozen_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
   let h = ''; const hard = SOLO?.hard ? 'hardcore_' : '', ar = Math.floor(armorOf(pinv.items)[0]);
@@ -272,13 +287,13 @@ function lifeHud() {
     if (blink && i * 2 < shownHp) h += img(spr('heart/' + sick + hard + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
     if (i * 2 < hp) h += img(spr('heart/' + sick + hard + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
   }
-  for (let i = 0; i < 10; i++) { const x = 182 - i * 8 - 9, y = -17 + (L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? r() % 3 - 1 : 0); h += img(spr('food_empty' + hun), x, y); if (i * 2 + 1 < L.food) h += img(spr('food_full' + hun), x, y); else if (i * 2 + 1 === L.food) h += img(spr('food_half' + hun), x, y); } // насыщение кончилось — окорочка дрожат
+  if (!steed) for (let i = 0; i < 10; i++) { const x = 182 - i * 8 - 9, y = -17 + (L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? r() % 3 - 1 : 0); h += img(spr('food_empty' + hun), x, y); if (i * 2 + 1 < L.food) h += img(spr('food_full' + hun), x, y); else if (i * 2 + 1 === L.food) h += img(spr('food_half' + hun), x, y); } // насыщение кончилось — окорочка дрожат
   h += `<div class="xpB" style="width:182px;background-image:url(${spr('experience_bar_background')})"></div><div class="xpB" style="width:${Math.floor(L.xp * 183)}px;background-image:url(${spr('experience_bar_progress')})"></div>` + (L.lvl ? `<div class="xpL">${L.lvl}</div>` : ''); // ExperienceBar
-  if (eye || air < MAX_AIR) { // Hud.extractAirBubbles
+  if (eye || air < MAX_AIR) { const up = steed ? -17 - Math.ceil(steed / 10) * 10 : -27; // Hud.extractAirBubbles
     const b = (o: number) => Math.ceil((air + o) * 10 / MAX_AIR), full = b(-2), pop = b(0), empty = 10 - b(air !== 0 && eye ? 1 : 0);
     for (let i = 1; i <= 10; i++) { const x = 182 - (i - 1) * 8 - 9;
-      if (i <= full) h += img(spr('air'), x, -27); else if (full !== pop && i === pop && eye) h += img(spr('air_bursting'), x, -27);
-      else if (i > 10 - empty) h += img(spr('air_empty'), x, -27 + (empty === 10 && tc % 2 === 0 ? r() % 2 : 0)); }
+      if (i <= full) h += img(spr('air'), x, up); else if (full !== pop && i === pop && eye) h += img(spr('air_bursting'), x, up);
+      else if (i > 10 - empty) h += img(spr('air_empty'), x, up + (empty === 10 && tc % 2 === 0 ? r() % 2 : 0)); }
   }
   lifeEl.innerHTML = h;
   if (L.dead && deathEl.hidden) showDeath(L.last);

@@ -122,6 +122,8 @@ export class Walker {
     return find(0, 0) ?? find(dx, dz);
   }
   // клетки, которые задевает хитбокс: есть ли среди них такой блок (вода — и залитые водой)
+  /** люк, открытый над лестницей и повёрнутый так же, продолжает её (trapdoorUsableAsLadder) */
+  private hatch(s: string) { if (!/_trapdoor\b.*open=true/.test(s)) return false; const [x, y, z] = [this.x + .5, this.y + .5, this.z + .5].map(Math.floor), low = this.blockAt(x, y - 1, z) ?? '', f = (s: string) => /facing=(\w+)/.exec(s)?.[1]; return /^(minecraft:)?ladder\b/.test(low) && f(low) === f(s); }
   private touches(test: (n: string, s: string) => boolean, a = this.aabb()) {
     for (let x = Math.round(a[0]); x <= Math.round(a[3]); x++) for (let y = Math.round(a[1]); y <= Math.round(a[4] - 1e-4); y++) for (let z = Math.round(a[2]); z <= Math.round(a[5]); z++) {
       const s = this.blockAt(x, y, z); if (s && test(s.replace(/^minecraft:/, '').replace(/\[.*$/, ''), s)) return true; }
@@ -422,7 +424,7 @@ export class Walker {
     if (!this.floor && this.y < this.min) this.over = null; else if (this.gap && !this.ghost && this.awaits()) return; // под дном земли нет — ждать нечего
     if (this.flying) { this.gliding = false; return this.fly(i, fwd, side); }
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
-    const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    const onClimb = () => this.touches((n, s) => CLIMB.test(n) || this.hatch(s), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
     if (press && !flew && !this.gliding && !this.inWater && !this.inLava && !(this.life?.dead) && this.canGlide && !onClimb()) { this.gliding = true; this.glideT = 0; } // tryToStartFallFlying
     if (this.gliding) { // updateFallFlying: упал ниже — урон не копится, пока не пикируешь
       if (this.vy > -.5 && this.fallDist > 1) this.fallDist = 1; if (!this.canGlide || this.life?.dead) this.gliding = false; else if (++this.glideT % 20 === 0) this.onWear();

@@ -5,6 +5,7 @@ import { drop, monster, type Kind, type Mob } from '../mob.ts';
 import { LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { DEG, atan2, turnTo } from '../ai/angles.ts';
 import { idle, watch, watchMob } from '../ai/goal/look.ts';
+import { goHome } from '../ai/goal/move.ts';
 import { find, keep, type Memo } from '../ai/goal/target.ts';
 import { PT } from '../ai/path.ts';
 import { fluidOf } from '../../world/fluid.ts';
@@ -28,11 +29,6 @@ function attack(b: Brain, prio: number) {
 function drift(b: Brain, prio: number, odds: number) {
   const s = S(b); let to: number[] | null = null;
   b.goal(prio, MOVE | LOOK, { can: () => { if (!s.nudged && (b.noAction >= 100 || b.rnd.int(odds) !== 0) || !(to = b.anywhere(10, 7))) return false; s.nudged = false; return true; }, go: () => !b.done(), start: () => { b.moveTo(to!, 1); }, stop: () => { b.path = null; } });
-}
-/** MoveTowardsRestrictionGoal: уплыл от дома дальше 16 блоков — назад */
-function goHome(b: Brain, prio: number) {
-  let to: number[] | null = null; const { e } = b;
-  b.goal(prio, MOVE | LOOK, { can: () => { const h = e.mem?.home; return !!h && !b.atHome(b.cell()) && !!(to = b.toward(h[0] + .5 - e.x, h[2] + .5 - e.z, 16, 7)); }, go: () => !b.done(), start: () => { b.moveTo(to!, 1); } });
 }
 /** GuardianAttackSelector: игрок, спрут, аксолотль — ближайший, но не вплотную */
 function hunt(b: Brain, prio: number) {
@@ -59,7 +55,7 @@ const more = (cod: number, all: number) => (w: Parameters<NonNullable<Kind['dies
 export const guardian: Kind = {
   ...monster, quiet: 160, xp: 10, w: f32(.85), h: f32(.85), eye: f32(.425), hp: 30, speed: .5, hit: 6, swims: false, gills: true, silent: true, nav: 'swim', stroke: f32(.1), malus: { [PT.WATER]: 0 }, nod: 180, loot: [drop('prismarine_shard', 0, 2)],
   steer, sinks: b => !S(b).goes, value: (b, x, y, z) => fluidOf(b.env.get(x, y, z) ?? undefined)?.t === 'water' ? f32(10 + f32(b.shine(x, y, z) - .5)) : undefined,
-  goals: b => { attack(b, 4); goHome(b, 5); drift(b, 7, isElder(b) ? 200 : 40); watch(b, 8, 8); watchMob(b, 8, 12, /^(elder_)?guardian$/, f32(.01)); idle(b, 9); hunt(b, 1); },
+  goals: b => { attack(b, 4); goHome(b, 5, 1, MOVE | LOOK); drift(b, 7, isElder(b) ? 200 : 40); watch(b, 8, 8); watchMob(b, 8, 12, /^(elder_)?guardian$/, f32(.01)); idle(b, 9); hunt(b, 1); },
   wake: (w, e, b) => {
     if (e.hp <= 0) return; const r = b.rnd, k = () => f32(f32(f32(r.float() * 2) - 1) * f32(.4));
     if (!(e.water > 0) && e.onGround) { e.vx += k(); e.vy += .5; e.vz += k(); e.rot = f32(r.float() * 360); e.onGround = false; w.env.sound(e, `entity.${e.type}.flop`, 1, 1); } if (S(b).beam !== null) e.rot = e.head;

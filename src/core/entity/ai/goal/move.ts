@@ -20,6 +20,11 @@ export function panic(b: Brain, speed: number, onRun?: () => void, may: () => bo
   });
 }
 
+/** MoveTowardsRestrictionGoal: ушёл от дома дальше, чем можно, — назад */
+export function goHome(b: Brain, prio: number, speed = 1, flags = MOVE) {
+  let to: number[] | null = null; const { e } = b;
+  b.goal(prio, flags, { can: () => { const h = e.mem?.home; return !!h && !b.atHome(b.cell()) && !!(to = b.toward(h[0] + .5 - e.x, h[2] + .5 - e.z, 16, 7)); }, go: () => !b.done(), start: () => { b.moveTo(to!, speed); } });
+}
 /** WaterAvoidingRandomStrollGoal: гуляет, в среднем раз в 6 секунд; odds — как редко заходит в воду */
 export function stroll(b: Brain, prio: number, speed = 1, odds = f32(.001)) {
   const { e, rnd: r } = b; let to: number[] | null = null;

@@ -54,7 +54,7 @@ export type Live = {
   /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
-  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number, /** набеги (entity/raid.ts) */ raids?: RaidSave[],
+  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал; торговец: сколько до прихода и шанс (entity/special.ts) */ rest?: number, trader?: [number, number], /** набеги (entity/raid.ts) */ raids?: RaidSave[],
   /** кто ждёт у портала: пришёл сюда, ушёл отсюда (passage.ts) */ guests?: Guest[], gone?: Guest[], seen?: number, /** ход боя с драконом Края */ dragon?: Fight,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
@@ -276,6 +276,7 @@ export type Event =
   | { t: 'shop', id: number, shop?: { n: number, deals: Deal[], job: string, rank: number, xp: number } }
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
+  | { /** здоровье того, на ком игрок едет: сейчас и всего; никого — 0, 0 */ t: 'steed', hp: number, max: number }
   | { /** попугаи на плечах игрока: окрас, левое и правое */ t: 'perch', birds: string[] }
   | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number, /** усилитель: 0 — первый уровень */ amp?: number, /** от маяка */ soft?: boolean }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string, /** номер моба, который сидит, или 0 */ full: number][], gone: number[] }

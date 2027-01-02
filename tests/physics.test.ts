@@ -131,3 +131,8 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   assert(go([...wide(0), ...wide(0, 4), ...wide(1, 4), ...wide(0, 5), ...wide(1, 5), ...wide(0, 6), ...wide(1, 6)]).w.y > .9, 'лесенкой — дважды');
   const c = go(wide(0)).w; assert(!c.flying, 'в творческом не взлетает от своих прыжков');
 }
+{ // люк, открытый над лестницей той же стороной, продолжает её; другой стороной или закрытый — нет
+  const on = (facing: string, open: boolean) => { const at: Record<string, string> = { '0,0,0': 'minecraft:ladder[facing=north,waterlogged=false]', '0,1,0': `minecraft:oak_trapdoor[facing=${facing},half=bottom,open=${open},powered=false,waterlogged=false]` };
+    const w = new Walker(() => [], (x, y, z) => at[`${x},${y},${z}`]); w.place(0, .8, 0); w.tick({ fwd: 0, side: 0, jump: false, sprint: false }); return w.climbing; };
+  assert(on('north', true) && !on('south', true) && !on('north', false), 'люк над лестницей'); console.log('# ok: люк над лестницей');
+}

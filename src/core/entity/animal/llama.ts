@@ -10,6 +10,7 @@ import { ranged } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { float, panic, stroll } from '../ai/goal/move.ts';
 import { avenge, keep, prey } from '../ai/goal/target.ts';
+import { untie } from '../leash.ts';
 import { crazy, feed, full, genHp, heal, mad, parent, S as horseS, steed, traits } from './horse.ts';
 
 const S = state(() => ({ /** плюнула — обида прошла */ spat: false, /** караван: за кем идёт, кто за ней */ head: null as Mob | null, tail: null as Mob | null })), HAY = /^hay_block$/, FEED = { wheat: [2, 10, 3], hay_block: [10, 90, 6] }, SKINS = ['creamy', 'white', 'brown', 'gray'], carpet = (item: string) => { const c = /^(\w+)_carpet$/.exec(item)?.[1]; return c && DYES[c + '_dye'] ? c : undefined; };
@@ -65,4 +66,7 @@ export const llama: Kind = {
   child: (_w, a, o, r) => { const t = traits(a, o, r); let n = r.int(Math.max(might(a), might(o))) + 1; if (r.float() < f32(.03)) n++; return { ...t, might: Math.min(5, n), skin: (r.int(2) ? a : o).skin }; },
   voice: 'llama', maxHp: full,
 };
-export const trader_llama: Kind = { ...llama };
+/** maybeDespawn: на поводке у торговца уходит на тик раньше него, без него — через 40 минут; приручена, привязана к другому, везёт игрока или с именем — остаётся */
+export const trader_llama: Kind = { ...llama, tick: (w, e, b) => {
+  llama.tick?.(w, e, b); const to = e.leash?.to, o = typeof to === 'number' ? w.env.list.find(q => q.id === to) as Mob | undefined : undefined, his = o?.type === 'wandering_trader'; if (e.tame || e.rider || e.keep || e.leash && !his) return;
+  const m = e.mem ??= {}; m.stay = (his ? o!.mem?.stay ?? 0 : m.stay ?? 47999) - 1; if (m.stay <= 0) { untie(w, e, false); w.remove(e); } } };
