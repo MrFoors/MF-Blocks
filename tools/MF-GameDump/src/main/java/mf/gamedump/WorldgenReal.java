@@ -54,9 +54,11 @@ class WorldgenReal {
 
 	/** настоящие биомы и полное правило материала; нет — равнина и только камень */ final boolean full; private final BiomeResolver at;
 
+	WorldgenReal(ServerLevel level, boolean full) throws Exception { this(level, full, level.getChunkSource().getGenerator()); }
+	/** own — генератор другого типа мира (WorldgenDump.preset): шумы тогда свои */
 	@SuppressWarnings("unchecked")
-	WorldgenReal(ServerLevel level, boolean full) throws Exception { this.full = full;
-		this.level = level; game = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator(); state = level.getChunkSource().randomState(); plains = level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
+	WorldgenReal(ServerLevel level, boolean full, net.minecraft.world.level.chunk.ChunkGenerator own) throws Exception { this.full = full;
+		this.level = level; game = (NoiseBasedChunkGenerator) own; state = WorldgenDump.randoms(level, own); plains = level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
 		gen = full ? game : new NoiseBasedChunkGenerator(new FixedBiomeSource(plains), game.generatorSettings()); at = full ? game.getBiomeSource().createUncachedResolver(state) : (x, y, z) -> plains; biomes = new BiomeManager(at, BiomeManager.obfuscateSeed(level.getSeed())); min = level.getMinY(); max = level.getMaxY();
 		material = rule("\"minecraft:bedrock_floor\",\"minecraft:overworld/underground\""); veins = rule("\"minecraft:bedrock_floor\",\"minecraft:overworld/copper_ore_vein\",\"minecraft:overworld/iron_ore_vein\",\"minecraft:overworld/underground\"");
 		fill = method("doFill"); surface = method("buildSurface"); carve = method("generateCarvers");

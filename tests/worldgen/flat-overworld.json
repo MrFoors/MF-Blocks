@@ -1,0 +1,1 @@
+{"only": "all", "flat": "overworld", "ground": [["minecraft:bedrock", 1], ["minecraft:stone", 59], ["minecraft:dirt", 3], ["minecraft:grass_block", 1]], "biomes": ["minecraft:plains"], "chunks": [[40, 40], [41, 40], [47, 45], [60, -50], [-44, 51], [-70, -30]]}
