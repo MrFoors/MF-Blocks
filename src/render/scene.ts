@@ -183,6 +183,7 @@ function draw(t: number) { try { const n = shown.n; drawnAt = Math.max(drawnAt, 
 } }
 /** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
 export const frameHooks: (((now: number) => boolean) & { tag?: string })[] = []; // tag — имя для замера
+/** кадры подряд, мс — для графика F3+2; fps — за последнюю секунду */ export const frameLog = { ms: new Float32Array(240), n: 0, fps: 0 };
 /** счётчик: FPS — раз в секунду, а где стоишь — в том же кадре, как перешёл на другой блок (раньше — вместе с FPS, с опозданием до секунды; заметил пользователь 2026-12-29). Остальное — третьим */
 const fpsOut = [0, 1, 2].map(() => document.createTextNode('')); let spot = [NaN, NaN, NaN];
 function whereabouts() {
@@ -196,9 +197,9 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   if (SOLO && !loadEl.hidden && !veiled.on && now - fpsLast < 1500) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
-  fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
+  frameLog.ms[frameLog.n++ % frameLog.ms.length] = Math.min(9999, now - fpsLast); fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
   if (now - fpsT >= 1000) { whereabouts(); // кадров за последнюю секунду
-    const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
+    const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; frameLog.fps = fps;
     // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже PRMIN; 6 с подряд 58+ — на ступень выше, но не выше
     // «потолка»: чёткости, на которой уже не тянуло (иначе качели: поднял — упало — опустил). Потолок раз в 30 спокойных секунд — на ступень выше.
     // Раньше снижали только ниже 30 FPS — а телефон, которому чуть не хватает на 60, показывает ровно 30 (экран берёт каждый второй кадр) и так и оставался

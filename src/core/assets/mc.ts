@@ -259,9 +259,9 @@ export function tabItems(tab) {
 const paintingsSorted = (placeable: boolean) => PAINTINGS!.filter(v => !!v.placeable === placeable).sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
 
 // сколько предметов в стопке (компонент max_stack_size, по всем предметам игры) — грузится при первом вопросе
-let STACK: Record<string, number> | null = null;
+let STACK: Record<string, number> | null = null; /** сколько у предмета компонентов — для F3+H */ let PARTS: Record<string, string[]> = {};
 export async function maxStack(n: string) {
-  if (!STACK) STACK = await json(`${RAW}${VER}-summary/item_components/data.min.json`).then(d => Object.fromEntries(Object.entries(d).map(([k, v]: any) => [k, v['minecraft:max_stack_size'] ?? 64]))).catch(() => null);
+  if (!STACK) STACK = await json(`${RAW}${VER}-summary/item_components/data.min.json`).then(d => { PARTS = Object.fromEntries(Object.entries(d).map(([k, v]: any) => [k, Object.keys(v)])); return d; }).then(d => Object.fromEntries(Object.entries(d).map(([k, v]: any) => [k, v['minecraft:max_stack_size'] ?? 64]))).catch(() => null);
   return STACK?.[baseOf(n)] ?? 64;
 }
 
@@ -828,7 +828,8 @@ let tipsLoad: Promise<void> | null = null;
 export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; for (const k of Object.keys(j)) for (const [i, b] of lower(k).entries()) j[b] ??= j[k].map((l: { t: string }[]) => l.map((p, q) => q && q === l.length - 1 ? { ...p, t: String(i + 1) } : p)); }).catch(() => { tipsLoad = null; });
 export type Tip = { t: string, c?: number, i?: boolean }[];
 /** подсказка вещи: rec — запись игры (название и описание); между ними — чары, краска, звёзды…, в конце — остаток прочности (что внутри шалкера — сеткой: ui/inventory.ts) */
-export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {
+/** подробные подсказки (F3+H): прочность, имя предмета, число компонентов; выключено — как в игре */ export const tipMore = { on: false };
+export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number, /** имя предмета */ name?: string): Tip[] {
   const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), own = customOf(it), named = own || titleOf(it), out: Tip[] = [named ? [{ ...rec[0][0], t: named, ...(own ? { i: true } : {}) }] : rec[0]]; // имя с наковальни — курсивом, подписанная книга — по названию
   // фейерверк, звезда, книга, флаг, крашеное — как addToTooltip у компонентов
   const S = 'item.minecraft.firework_star', color = (n: number) => { const d = Object.keys(DYES).find(k => DYES[k][1] === n); return d ? N[S + '.' + d.replace(/_dye$/, '')] : N[S + '.custom_color']; }, list = (l: number[]) => l.map(color).join(', '), gray = (t: string, i?: boolean) => out.push([{ t, c: 0xaaaaaa, ...(i ? { i } : {}) }]);
@@ -842,10 +843,14 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
   if (c['minecraft:stored_enchantments']) rec = [rec[0]]; // у чародейской книги чары уже есть в записи игры
   for (const en of [c['minecraft:stored_enchantments'], c['minecraft:enchantments']]) if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
   const tm = c['minecraft:trim']; if (typeof tm?.material === 'string' && typeof tm.pattern === 'string') { const tint = TRIM_INK[key(tm.material)]; gray(N['item.minecraft.smithing_template.upgrade']); for (const s of [N['trim_pattern.minecraft.' + key(tm.pattern)], N['trim_material.minecraft.' + key(tm.material)]]) out.push([{ t: ' ' + (s ?? ''), c: tint }]); } // ArmorTrim.addToTooltip
-  if (c['minecraft:dyed_color'] != null) gray(N['item.dyed'], true);
-  if (c[CHART] !== undefined) { const m = chartInfo.of(c[CHART]); if (!m) gray(N['filled_map.unknown']); else { gray(fmt(N['filled_map.id'], c[CHART])); if (m.lock) gray(N['filled_map.locked']); gray(fmt(N['filled_map.scale'], 1 << m.k)); gray(fmt(N['filled_map.level'], m.k, 4)); } } // масштаб в игре — с F3+H
+  if (c['minecraft:dyed_color'] != null) tipMore.on ? gray(fmt(N['item.color'] || 'Color: %s', '#' + Number(c['minecraft:dyed_color'].rgb ?? c['minecraft:dyed_color']).toString(16).toUpperCase().padStart(6, '0'))) : gray(N['item.dyed'], true);
+  if (c[CHART] !== undefined) { const m = chartInfo.of(c[CHART]); if (!m) gray(N['filled_map.unknown']); else { gray(fmt(N['filled_map.id'], c[CHART])); if (m.lock) gray(N['filled_map.locked']); if (tipMore.on) { gray(fmt(N['filled_map.scale'], 1 << m.k)); gray(fmt(N['filled_map.level'], m.k, 4)); } } }
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
-  if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]); // в игре — только с F3+H, на телефоне такой кнопки нет
+  if (tipMore.on) { // ItemStack.addDetailsToTooltip
+    if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]);
+    if (name && !STACK && VER) maxStack(name); // таблица придёт к следующей подсказке
+    if (name) { const id = baseOf(name).replace(/^minecraft:/, ''), n = new Set([...(PARTS[id] ?? []), ...Object.keys(c)]).size; out.push([{ t: 'minecraft:' + id, c: 0x555555 }]); if (n) out.push([{ t: fmt(N['item.components'] || '%s component(s)', n), c: 0x555555 }]); }
+  }
   return out;
 }
 /** цвет названия материала отделки (TrimMaterials) */

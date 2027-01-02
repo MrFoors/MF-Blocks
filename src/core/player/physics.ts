@@ -52,6 +52,7 @@ export class Walker {
   /** под дождём (говорит ядро) */ rained = false; /** летит за трезубцем с «Тягуном» — сколько тиков ещё (autoSpinAttackTicks) */ spin = 0;
   /** TridentItem.releaseUsing: рывок по взгляду; с земли — сразу на 1.2 вверх */
   surge(k: number) { const f = Math.fround, cp = mcos(this.pitch), l = [f(-msin(this.yaw) * cp), -msin(this.pitch), f(mcos(this.yaw) * cp)], n = f(Math.sqrt(f(f(f(l[0] * l[0]) + f(l[1] * l[1])) + f(l[2] * l[2])))); const q = f(k / n); this.vx += f(l[0] * q); this.vy += f(l[1] * q); this.vz += f(l[2] * q); this.spin = 20; if (this.onGround) this.move([0, 1.1999999284744263, 0]); }
+  /** наблюдатель (Player.noPhysics): всегда летит, сквозь блоки */ ghost = false; /** скорость полёта, доля обычной: колесо мыши у наблюдателя, 0…4 */ flyK = 1;
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   /** звук игрока — играет клиент: шаг, приглушённый шаг, упал на блок (состояние, где), плывёт (громкость), ушибся (урон) */
   onSound: ((what: 'step' | 'muffled' | 'fall' | 'swim' | 'hurtFall', state: string, at: number[], n: number) => void) | null = null;
@@ -178,6 +179,7 @@ export class Walker {
   }
 
   private move(m: number[]) {
+    if (this.ghost) { this.x += m[0]; this.y += m[1]; this.z += m[2]; this.onGround = this.hcol = false; this.support = this.stuck = null; this.lastMove = m; return false; }
     if (this.sneaking && this.onGround && !this.flying && m[1] <= 0) m = this.backOff(m);
     if (this.stuck) { m = m.map((v, i) => v * this.stuck![i]); this.vx = this.vy = this.vz = 0; this.stuck = null; } // паутина, куст, снег (задеты прошлым шагом): вязнешь, скорость гаснет
     const a = this.aabb(), boxes = this.gather([a[0] + Math.min(0, m[0]), a[1] + Math.min(0, m[1]) - STEP, a[2] + Math.min(0, m[2]), a[3] + Math.max(0, m[0]), a[4] + Math.max(0, m[1]) + STEP, a[5] + Math.max(0, m[2])]);
@@ -392,10 +394,10 @@ export class Walker {
     this.sprinting = i.sprint && (this.sprinting || !this.fx.has('blindness')) && (!this.life || this.life.canRun) && i.fwd >= .8 && !this.sneaking && !this.crawling && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--; const press = i.jump && !this.lastJump, flew = this.flying;
-    if (press && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
+    if (this.ghost) this.flying = !this.life?.dead; else if (press && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) this.fallDist = 0; // Player.aiStep
-    if (!this.floor && this.y < this.min) this.over = null; else if (this.gap && this.awaits()) return; // под дном земли нет — ждать нечего
+    if (!this.floor && this.y < this.min) this.over = null; else if (this.gap && !this.ghost && this.awaits()) return; // под дном земли нет — ждать нечего
     if (this.flying) { this.gliding = false; return this.fly(i, fwd, side); }
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
@@ -506,8 +508,8 @@ export class Walker {
   // полёт (LocalPlayer.aiStep + Player.travel в игре): вверх/вниз — толчок 0.15 за тик, по вертикали затухание 0.6;
   // по горизонтали — как в воздухе, ускорение 0.05 (бег — 0.1): ~10.9 блока/с, с бегом ~21.8
   private fly(i: Input, fwd: number, side: number) {
-    this.vy += ((i.jump ? 1 : 0) - (i.down ? 1 : 0)) * FLY_V;
-    let ix = side, iz = fwd; const l2 = ix * ix + iz * iz, speed = FLY * (this.sprinting ? 2 : 1);
+    this.vy += ((i.jump ? 1 : 0) - (i.down ? 1 : 0)) * FLY_V * this.flyK;
+    let ix = side, iz = fwd; const l2 = ix * ix + iz * iz, speed = FLY * this.flyK * (this.sprinting ? 2 : 1);
     if (l2 > 1e-7) {
       if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; }
       ix *= speed; iz *= speed;
