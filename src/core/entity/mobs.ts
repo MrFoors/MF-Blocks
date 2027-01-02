@@ -128,7 +128,7 @@ export class Mobs extends MobBody {
     const [x, y, z] = b.cell(), off = () => (7 + r.int(34)) * (r.int(3) - 1);
     for (let i = 0; i < 50; i++) {
       const X = x + off(), Y = y + off(), Z = z + off(); if (!this.env.muster(e.type, X, Y, Z)) continue;
-      const c = this.born(e.type, X, Y, Z); if (!this.replay) { MOBS[c.type].hatch?.(this, c, X, Y, Z); if (DRESSED.test(c.type)) this.equip(c); this.temper(c); } this.brain(c).foe = foe;
+      const c = this.born(e.type, X, Y, Z); c.rot = c.head; if (!this.replay) { MOBS[c.type].hatch?.(this, c, X, Y, Z); if (DRESSED.test(c.type)) this.equip(c); this.temper(c); } this.brain(c).foe = foe;
       e.calls = (e.calls ?? 0) - .05; c.calls = (c.calls ?? 0) - .05; this.changed.add(c); return;
     }
   }
