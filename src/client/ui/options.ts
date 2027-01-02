@@ -12,6 +12,7 @@ import * as off from '../offline.ts';
 import { G } from './dark.ts';
 import { frame } from './grid.ts';
 import { HINT, ROWS } from './rows.ts';
+import { GROUPS, KEYS, boundTo, clash, keyName, wheelBy } from '../keys.ts';
 
 export type Host = {
   /** открытые страницы: [] — главная; ['packs', 'conf'] — конфликты поверх паков */ path(): string[], go(page: string): void, back(): void,
@@ -34,11 +35,12 @@ const el = $('set'), cap = (s: string) => s && s[0].toUpperCase() + s.slice(1), 
 /** названия строк — словами игры, где у игры есть такая же */
 const GAME: Record<string, string> = { gui: 'options.guiScale', diff: 'options.difficulty', mode: 'selectWorld.gameMode' };
 /** строки экрана «Настройки графики» и поле зрения: ключ игры и запасное название, пока слова игры не скачаны */
-const VIDEO: Record<string, [string, string]> = { fov: ['options.fov', 'FOV'], vol: ['soundCategory.master', 'Volume'], music: ['soundCategory.music', 'Music'], often: ['options.music_frequency', 'Music Frequency'], pre: ['options.graphics.preset', 'Graphics'], limit: ['options.framerateLimit', 'Max Framerate'], idle: ['options.inactivityFpsLimit', 'Reduce FPS when'], full: ['options.fullscreen', 'Fullscreen'], gamma: ['options.gamma', 'Brightness'], blend: ['options.biomeBlendRadius', 'Biome Blend'], dist: ['options.renderDistance', 'Render Distance'], sim: ['options.simulationDistance', 'Simulation Distance'], ao: ['options.ao', 'Smooth Lighting'], shades: ['options.entityShadows', 'Entity Shadows'], clouds: ['options.renderClouds', 'Clouds'], parts: ['options.particles', 'Particles'], mips: ['options.mipmapLevels', 'Mipmap Levels'], beasts: ['options.entityDistanceScaling', 'Entity Distance'], blur: ['options.accessibility.menu_background_blurriness', 'Menu Background Blur'], cloudFar: ['options.renderCloudsDistance', 'Cloud Distance'], cutout: ['options.cutoutLeaves', 'See-Through Leaves'], filter: ['options.textureFiltering', 'Texture Filtering'], anis: ['options.maxAnisotropy', 'Anisotropic Filtering'], rain: ['options.weatherRadius', 'Weather Radius'], savei: ['options.autosaveIndicator', 'Autosave Indicator'], vign: ['options.vignette', 'Vignette'], atk: ['options.attackIndicator', 'Attack Indicator'], fadeIn: ['options.chunkFade', 'Chunk Fade Time'], autoJump: ['options.autoJump', 'Auto-Jump'] };
+const VIDEO: Record<string, [string, string]> = { sens: ['options.sensitivity', 'Sensitivity'], wheel: ['options.mouseWheelSensitivity', 'Scroll Sensitivity'], wheelStep: ['options.discrete_mouse_scroll', 'Discrete Scrolling'], invX: ['options.invertMouseX', 'Invert Mouse X'], invY: ['options.invertMouseY', 'Invert Mouse Y'], sneakT: ['key.sneak', 'Sneak'], sprintT: ['key.sprint', 'Sprint'], attackT: ['key.attack', 'Attack/Destroy'], useT: ['key.use', 'Use Item/Place Block'], sprintWin: ['options.sprintWindow', 'Sprint Window'], fov: ['options.fov', 'FOV'], vol: ['soundCategory.master', 'Volume'], music: ['soundCategory.music', 'Music'], often: ['options.music_frequency', 'Music Frequency'], pre: ['options.graphics.preset', 'Graphics'], limit: ['options.framerateLimit', 'Max Framerate'], idle: ['options.inactivityFpsLimit', 'Reduce FPS when'], full: ['options.fullscreen', 'Fullscreen'], gamma: ['options.gamma', 'Brightness'], blend: ['options.biomeBlendRadius', 'Biome Blend'], dist: ['options.renderDistance', 'Render Distance'], sim: ['options.simulationDistance', 'Simulation Distance'], ao: ['options.ao', 'Smooth Lighting'], shades: ['options.entityShadows', 'Entity Shadows'], clouds: ['options.renderClouds', 'Clouds'], parts: ['options.particles', 'Particles'], mips: ['options.mipmapLevels', 'Mipmap Levels'], beasts: ['options.entityDistanceScaling', 'Entity Distance'], blur: ['options.accessibility.menu_background_blurriness', 'Menu Background Blur'], cloudFar: ['options.renderCloudsDistance', 'Cloud Distance'], cutout: ['options.cutoutLeaves', 'See-Through Leaves'], filter: ['options.textureFiltering', 'Texture Filtering'], anis: ['options.maxAnisotropy', 'Anisotropic Filtering'], rain: ['options.weatherRadius', 'Weather Radius'], savei: ['options.autosaveIndicator', 'Autosave Indicator'], vign: ['options.vignette', 'Vignette'], atk: ['options.attackIndicator', 'Attack Indicator'], fadeIn: ['options.chunkFade', 'Chunk Fade Time'], autoJump: ['options.autoJump', 'Auto-Jump'] };
 const row = (key: string) => ROWS.find(r => r[1] === key)!, nameOf = (key: string) => VIDEO[key] ? N(...VIDEO[key]) : GAME[key] ? N(GAME[key], t(row(key)[0])) : t(row(key)[0]);
 const fill = (k: string, d: string, v: string | number) => N(k, d).replace(/%(1\$)?s/, String(v)), chunks = (v: number) => fill('options.chunks', '%s', v), off0 = () => N('options.off', t('off')), on0 = () => N('options.on', t('on'));
 /** выбор по кругу: слова игры */
-const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], LISTS: Record<string, () => [any, string][]> = {
+const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], hold = (): [any, string][] => [[false, N('options.key.hold', 'Hold')], [true, N('options.key.toggle', 'Toggle')]], LISTS: Record<string, () => [any, string][]> = {
+  wheelStep: onOff, invX: onOff, invY: onOff, sneakT: hold, sprintT: hold, attackT: hold, useT: hold,
   pre: () => [['fast', N('options.graphics.fast', 'Fast')], ['fancy', N('options.graphics.fancy', 'Fancy')], ['fabulous', N('options.graphics.fabulous', 'Fabulous!')], ['custom', N('options.graphics.custom', 'Custom')]],
   idle: () => [['min', N('options.inactivityFpsLimit.minimized', 'Minimized')], ['afk', N('options.inactivityFpsLimit.afk', 'AFK')]], full: onOff, autoJump: onOff, ao: onOff, shades: onOff, cutout: onOff, savei: onOff, vign: onOff,
   clouds: () => [[false, off0()], ['fast', N('options.clouds.fast', 'Fast')], [true, N('options.clouds.fancy', 'Fancy')]], parts: () => [['all', N('options.particles.all', 'All')], ['less', N('options.particles.decreased', 'Decreased')], ['min', N('options.particles.minimal', 'Minimal')]],
@@ -48,6 +50,7 @@ const onOff = (): [any, string][] => [[true, on0()], [false, off0()]], LISTS: Re
 /** ползунок по списку значений */ const STEPS = new Set(['res', 'gui', 'pre', 'anis']);
 /** ползунок без списка: от, до, шаг, подпись */
 const FREE: Record<string, [number, number, number, (v: number) => string]> = {
+  sens: [0, 200, 1, v => v === 0 ? N('options.sensitivity.min', '*yawn*') : v === 200 ? N('options.sensitivity.max', 'HYPERSPEED!!!') : v + '%'], wheel: [-200, 100, 1, v => wheelBy(v).toFixed(2)], sprintWin: [0, 10, 1, v => v ? fill('options.value', '%s', v) : off0()],
   limit: [10, 260, 10, v => v === 260 ? N('options.framerateLimit.max', '∞') : fill('options.framerate', '%s fps', v)],
   gamma: [0, 1, .01, v => v === 0 ? N('options.gamma.min', '0') : v === .5 ? N('options.gamma.default', '50') : v === 1 ? N('options.gamma.max', '100') : String(Math.round(v * 100))],
   blend: [0, 7, 1, v => N('options.biomeBlendRadius.' + (v * 2 + 1), `${v * 2 + 1}×${v * 2 + 1}`)],
@@ -89,8 +92,11 @@ function page(p: string): [string, string, string] {
       + title('options.video.preferences.header', 'Preferences') + items('savei', 'vign', 'atk', 'fadeIn')];
     case 'own': return ['MF-Blocks', '', items('res', 'sunShade', 'light', 'glow', 'leaves', 'deco', 'skin3d', 'theme', 'even', 'dyn', 'fps', 'ver') + (H.bench ? btn('data-bench', t('sBench') + '…', true) : '') + (system() ? btn('data-go="gpu"', t('gpT') + '…', true) : '') + `<p>${esc(BUILD)}</p>`];
     case 'gpu': { const n = gpuName(), k = kindOf(n), s = k === 'weak' && system(), line = (x: string) => x.split('|').map(v => `<p>${esc(v)}</p>`).join(''); return [t('gpT'), '', line(t('gpNow').replace('%', () => n || '?')) + (k ? line(t(k === 'soft' ? 'gpSoft' : 'gpWeak')) + (s ? line(t('gp' + s)) : '') + line(t('gpAcc')) : line(t('gpOk')))]; }
-    // ControlsScreen: чего у нас нет — серым
-    case 'keys': return [N('controls.title', 'Controls'), '', grey('options.mouse_settings', 'Mouse Settings…') + grey('controls.keybinds', 'Key Binds…') + grey('key.sneak', 'Sneak', touch ? N('options.key.toggle', 'Toggle') : N('options.key.hold', 'Hold')) + grey('key.sprint', 'Sprint', N('options.key.hold', 'Hold')) + item('autoJump')];
+    // ControlsScreen: чего у нас нет — серым; бег, удар и использование кнопками телефона — как были
+    case 'keys': { const only = (k: string) => touch ? grey(VIDEO[k][0], VIDEO[k][1], N('options.key.hold', 'Hold')) : item(k); return [N('controls.title', 'Controls'), '', link('mouse', 'options.mouse_settings', 'Mouse Settings…') + link('binds', 'controls.keybinds', 'Key Binds…') + item('sneakT') + only('sprintT') + only('attackT') + only('useT') + items('autoJump', 'sprintWin')
+      + grey('options.quitShortcuts', 'Quit Shortcuts', on0()) + grey('options.operatorItemsTab', 'Operator Items Tab', off0())]; }
+    case 'mouse': return [N('options.mouse_settings.title', 'Mouse Settings'), '', items('sens', 'wheel', 'wheelStep', 'invX', 'invY') + grey('options.allowCursorChanges', 'Allow Cursor Changes', on0())];
+    case 'binds': return [N('controls.keybinds.title', 'Key Binds'), '', binds()];
     case 'lang': return [N('options.language.title', t('sLang')), '', row('lang')[2].map(([v, l]) => btn(`data-lang="${v}"`, l, true, false, st.lang === v)).join('')];
     case 'access': return [N('options.accessibility.title', 'Accessibility'), '', items('anim')];
     case 'world': return [dots(N('options.worldOptions.title', t('gGen'))), '', H.solo ? `<p>${esc(t('opWorld'))}</p>` + item('dragon', true) : H.menu ? '' : items('diff', 'mode', 'time', 'cycle', 'weather', 'grow', 'grav', 'drops', 'flow', 'fire', 'dragon')];
@@ -102,6 +108,21 @@ function page(p: string): [string, string, string] {
       + link('packs', 'options.resourcepack', t('pkTitle')) + link('access', 'options.accessibility', 'Accessibility') + link('', 'options.telemetry', 'Telemetry') + link('', 'options.credits_and_attribution', 'Credits') + btn('data-go="net"', t('ofTitle') + '…') + btn('data-go="own"', 'MF-Blocks…')];
   }
 }
+
+// ─── КЛАВИШИ (KeyBindsScreen, KeyBindsList; что они делают — client/keys.ts) ───
+let asked = ''; const mine = () => gfx.keys ?? {};
+/** по разделам, внутри — по алфавиту, как в игре */
+function binds() {
+  const name = (id: string) => N('key.' + id, id);
+  return GROUPS.map(([g, l]) => `<h2 class="kG">${esc(N('key.category.minecraft.' + g, g))}</h2>` + [...l].sort((a, b) => name(a[0]).localeCompare(name(b[0]), st.lang)).map(([id, d]) => {
+    const now = d ? boundTo(id, mine()) : '', same = d ? clash(id, mine()) : [], k = esc(keyName(now)), y = (a: string, b: string, c = '') => `<em>${a}<b${c}>${k}</b>${b}</em>`, tip = same.length ? N('controls.keybinds.duplicateKeybinds', 'This key is also used for:\n%s').replace(/%(1\$)?s/, same.map(name).join(', ')) : '';
+    return `<div class="kB"><span>${esc(name(id))}</span><button class="mcB${same.length ? ' dup' : ''}" ${d ? `data-kb="${id}"` : 'disabled'} title="${esc(tip)}"><span>${asked === id ? y('> ', ' <', ' class="u"') : same.length ? y('[ ', ' ]') : k}</span></button><button class="mcB" ${d && now !== d ? `data-kr="${id}"` : 'disabled'}><span>${esc(N('controls.reset', 'Reset'))}</span></button></div>`; }).join('')).join('');
+}
+async function bind(id: string, code?: string) { const l = { ...mine() }; if (code === undefined || code === KEYS.get(id)) delete l[id]; else l[id] = code; asked = ''; await H.apply('keys', l); drawOpts(H); }
+// ждём клавишу: Escape снимает, остальное — назначает; кнопка мыши — тоже
+addEventListener('keydown', e => { if (!asked || el.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && e.code) void bind(asked, e.code === 'Escape' ? '' : e.code); }, true);
+let eaten = false; el.addEventListener('pointerdown', e => { eaten = false; if (!asked || e.pointerType !== 'mouse') return; e.preventDefault(); e.stopPropagation(); eaten = true; void bind(asked, 'Mouse' + e.button); }, true);
+addEventListener('mouseup', e => { if (eaten && e.button > 2) e.preventDefault(); }, true); // боковая кнопка — не «Назад» браузера
 
 // ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
 // PackSelectionScreen, TransferableSelectionList: слева доступные, справа выбранные, верхний главный; на картинке пака — стрелки. Поменял и закрыл — страница перечитывает всё заново, как игра.
@@ -171,11 +192,11 @@ let was = '', drag: { b: HTMLElement, key: string, k: number, x: number, moved: 
 export function drawOpts(host: Host) {
   H = host; if (drag) return; el.hidden = false; const p = H.path().at(-1) ?? ''; if (!/^(packs|conf)$/.test(p) && chosen() !== loaded) { $('load').hidden = false; location.reload(); return; } // вышел из меню паков, выбор другой
   const two = innerWidth > innerHeight, D = devicePixelRatio || 1; // стоя — одна кнопка в ряд
-  const S = Math.max(1, Math.floor(Math.min(small(most()), innerWidth / (two ? p === 'packs' ? 438 : 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? [...el.querySelectorAll('.ls, .pkL')].map(e => e.scrollTop) : [], tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
-  const cols = `grid-template-columns:${two ? 'repeat(2,150px)' : '200px'}`;
+  const S = Math.max(1, Math.floor(Math.min(small(most()), innerWidth / (two ? p === 'packs' ? 438 : p === 'binds' ? 366 : 330 : 212), innerHeight / 180) * D)) / D, [name, head, body] = page(p), top = was === p ? [...el.querySelectorAll('.ls, .pkL')].map(e => e.scrollTop) : [], tip = was === p && !el.querySelector<HTMLElement>('.tip')?.hidden ? tipKey : ''; was = p;
+  if (p !== 'binds') asked = ''; const cols = `grid-template-columns:${p === 'binds' ? two ? '340px' : '200px' : two ? 'repeat(2,150px)' : '200px'}`;
   const more = p === 'packs' ? conflicts(mc.loadedPacks()).length : 0, F = frame(S); el.style.setProperty('--s', String(S)); skinVars(el);
   el.innerHTML = `<div class="op" style="left:${F.x}px;width:${F.W}px;height:${F.H}px"><div class="hd" style="padding-top:calc(env(safe-area-inset-top) / ${S})"><h1>${esc(name)}</h1>${head ? `<div class="gr" style="${cols}">${head}</div>` : ''}</div>${p === 'packs' ? `<div class="pks${two ? ' two' : ''}">${body}</div>` : `<div class="ls"><div class="gr" style="${cols}">${body}</div></div>`}
-    <div class="ft" style="grid-template-columns:${p === 'packs' ? `repeat(${more ? 3 : 2},${two ? 150 : 200 / (more ? 3 : 2) - 4}px)` : '200px'}">${p === 'packs' ? btn('data-pk="load"', t('pkAdd')) + (more ? btn('data-go="conf"', `${t('pkConf')}: ${more}`) : '') : ''}<button class="mcB" data-back><span>${esc(N('gui.done', t('close')))}</span></button></div><div class="tip" hidden></div></div>`;
+    <div class="ft" style="grid-template-columns:${p === 'binds' ? `repeat(2,${two ? 150 : 98}px)` : p === 'packs' ? `repeat(${more ? 3 : 2},${two ? 150 : 200 / (more ? 3 : 2) - 4}px)` : '200px'}">${p === 'packs' ? btn('data-pk="load"', t('pkAdd')) + (more ? btn('data-go="conf"', `${t('pkConf')}: ${more}`) : '') : p === 'binds' ? btn('data-allk', N('controls.resetAll', 'Reset Keys'), false, !Object.keys(mine()).length) : ''}<button class="mcB" data-back><span>${esc(N('gui.done', t('close')))}</span></button></div><div class="tip" hidden></div></div>`;
   [...el.querySelectorAll('.ls, .pkL')].forEach((e, i) => { e.scrollTop = top[i] ?? 0; }); if (p === 'packs') { fillPacks(); sift(); } if (p === 'conf') fillTex(); fit(); if (tip) showTip(tip);
 }
 /** не влезло в кнопку — текст ездит туда-сюда, как в игре */
@@ -191,8 +212,8 @@ function showTip(key: string) {
 el.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || drag) return; const k = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? ''; if (k === tipKey) return; showTip(''); if (k) { tipKey = k; tipT = setTimeout(() => showTip(k), 500); } });
 el.addEventListener('scroll', () => showTip(''), true);
 el.onclick = async e => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
-  if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
+  if (eaten) { eaten = false; return; } const b = (e.target as HTMLElement).closest<HTMLElement>('button,[data-sl]'); if (asked && !b?.dataset.kb) { asked = ''; drawOpts(H); } if (!b) return showTip(''); const d = b.dataset; if (d.sl) return;
+  if (d.kb) { asked = d.kb; return drawOpts(H); } if (d.kr) return bind(d.kr); if (d.allk !== undefined) { await H.apply('keys', {}); return drawOpts(H); } if (d.back !== undefined) return H.back(); if (d.go) return H.go(d.go); if (d.bench !== undefined) return H.bench!(); if (d.pk) return packKey(b); if (d.off) return netKey(d.off as off.Kind);
   if (d.key === 'full') { if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {}); else await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } else if (d.lang) await H.apply('lang', d.lang); else if (d.skin) await H.apply('skin', d.skin);
   else if (d.key) { const key = d.key, l = opts(key).map(([v]) => v), i = l.indexOf(key === 'full' ? !!document.fullscreenElement : H.cur(key)); tipKey = d.tip ?? ''; await H.apply(key, l[(i + (e.shiftKey ? l.length - 1 : 1)) % l.length]); }
   else return; if (!el.hidden) { drawOpts(H); showTip(d.tip ?? ''); }

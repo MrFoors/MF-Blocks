@@ -9,6 +9,7 @@ import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { rule, saveGfx } from '../render/gfx.ts';
+import { Wheel, turnBy, wheelBy } from './keys.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
 import { broken, lefty, nameOf, own, pinv, spend, toBar, toss, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
@@ -77,6 +78,8 @@ import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
 export let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, lastW = 0, wLatch = false;
+/** «Переключение» вместо «Удержания» (ToggleKeyMapping) */ const sneakT = () => gfx.sneakT ?? !DESK.matches, sticks = (c: string) => c.startsWith('Shift') ? sneakT() : c.startsWith('Control') && !!gfx.sprintT;
+/** открылось окно — клавиши отпущены, а переключённые остаются (restoreToggleStatesOnScreenClosed) */ const letGo = () => { for (const c of wKeys) if (!sticks(c)) wKeys.delete(c); };
 export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false, auto: false, down: false, sneak: false, using: false, zoom: 1, scope: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0, fwd: false, lastFwd: 0, run: false }, looks = new Map<number, [number, number]>();
 // нажатия с прошлого тика: короткий тап (быстрее тика, 50 мс) всё равно засчитывается — иначе двойной прыжок (полёт) терялся.
 // Прыжки — очередью: каждый нажатый — свой тик «нажат», между ними тик «отпущен» (два тапа в одном кадре — всё равно двойной прыжок)
@@ -138,7 +141,7 @@ export function enterWalk(/** место появления; нет — куда
   }
 }
 /** в полном экране — нам, а не браузеру: Esc и те, что с Ctrl закрывают и открывают вкладки (бежать — Ctrl+W). Остальные не трогаем: иначе не работают Win+Shift+S, Win+Пробел, Alt+Tab (просил пользователь 2026-12-24) */
-const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ'])?.catch(() => {});
+const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', ...Object.values(gfx.keys ?? {}).filter(k => k && !k.startsWith('Mouse'))])?.catch(() => {});
 let spawn = [0, 0, 0, 0]; // где вошёл в прогулку — там и возрождаешься
 /** во весь экран. Мир открыли прямо по адресу (или F5) — нажатия ещё не было, и браузер откажет: тогда — с первым щелчком */
 let wantFull = false; const goFull = () => { wantFull = false; if (document.fullscreenElement) { ourFull = true; return void lockKeys(); } document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; settle(); return lockKeys(); }).catch(() => { wantFull = true; }); };
@@ -536,7 +539,7 @@ let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ —
 const useOn = () => { if (walker?.ghost) return void wUse();
   useOff(); const it = inHand(), off = inOff(); if (it.aims) { if (!reachUses()) it.hold!(false); return; }
   if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || (left ? inOff() : itemOf(held())).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
-}, useOff = () => { if (useT) clearInterval(useT); useT = null; releaseAll(); };
+}, useOff = () => { stuck.use = false; if (useT) clearInterval(useT); useT = null; releaseAll(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name) || /respawn_anchor\[charges=[1-4]/.test(s)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
@@ -603,9 +606,10 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
   if (++mTicks % 4 === 0) blockSound('hit', s, [x, y, z]); // ServerPlayerGameMode.tick: раз в 4 тика
   setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
-const breakOn = () => { if (walker?.ghost) { const m = ghostHit().mob; if (m) watch(m.id); return; } { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
+/** нажато «Переключением»: само не отпустится */ const stuck = { hit: false, use: false };
+const breakOn = () => { if (walker?.ghost) { const m = ghostHit().mob; if (m) watch(m.id); return; } { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { stuck.hit = mining = false; mk = ''; mProg = 0; crackOff(); };
 const slot = (i: number) => { if (walker?.ghost) return menuKey(i); st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
-export const look = (dx: number, dy: number, k: number) => { if (scoping()) k /= 8; /* MouseHandler.turnPlayer */ walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
+export const look = (dx: number, dy: number, k: number) => { k *= turnBy(gfx.sens ?? 100); if (gfx.invX) dx = -dx; if (gfx.invY) dy = -dy; if (scoping()) k /= 8; /* MouseHandler.turnPlayer */ walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = () => enterWalk();
 $('viewB').onclick = () => setView((view + 1) % 3);
 // ─── ВИД ОТ ТРЕТЬЕГО ЛИЦА (F5, CameraType) ──────────────────────────────
@@ -654,7 +658,7 @@ function stepBack(yaw: number, pitch: number, d0 = 4) {
 $('walkX').onclick = openPause;
 /** пауза (ui/pause.ts): ядро, кадры, звуки и всё, что зажато */
 export function hold(on: boolean) {
-  if (on) { gmClose(false); breakOff(); useOff(); wKeys.clear(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); saveStats(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
+  if (on) { gmClose(false); breakOff(); useOff(); letGo(); wPress.clear(); wLatch = false; jumpQ = 0; for (const tp of taps.values()) clearTimeout(tp.t); taps.clear(); looks.clear(); stick.id = -1; stick.dx = stick.dy = 0; stick.run = stick.fwd = false; stickHome(); saveStats(); for (const id of ['jumpB', 'lmbB', 'rmbB']) { $(id).classList.remove('on'); delete $(id).dataset.id; } saveLife(); st.paused = performance.now(); }
   else { const now = performance.now(); if (st.paused) { st.stood += now - st.paused; stood(now - st.paused); } st.paused = 0; walkLast = now; }
   hushed(on); sendPause(on);
 }
@@ -674,44 +678,46 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (walker.ghost) { if (/^Key[QF]$/.test(e.code)) return; if (e.code === 'KeyE') return void (e.repeat || own.table(null)); } // наблюдатель: вещи не трогает, а свой инвентарь открыть может
   if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } toss({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
-  if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); wKeys.clear(); return openChat(e.code === 'Slash' ? '/' : ''); }
+  if ((e.code === 'KeyT' || e.code === 'Slash') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); letGo(); return openChat(e.code === 'Slash' ? '/' : ''); }
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
-  if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
+  if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < (gfx.sprintWin ?? 7) * 50; lastW = n; } // двойное W — бег
   if (!e.repeat && DESK.matches && !document.pointerLockElement) lockMouse(); // захвата нет (браузер отказал сразу после Esc) — клавиша ходьбы вернёт, не только щелчок
+  if (!e.repeat && sticks(e.code) && wKeys.has(e.code)) return void wKeys.delete(e.code); // нажал ещё раз — отпустил
   if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
-addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3') { if (gmSel) gmClose(true); f3Up(); } }, { capture: true });
+addEventListener('keyup', e => { if (!walker) return; if (!sticks(e.code)) wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3') { if (gmSel) gmClose(true); f3Up(); } }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — пауза; но только если мышь и правда была захвачена (неудачная попытка
   if (document.pointerLockElement && gone()) return document.exitPointerLock(); const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
   if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !nap.side && !walker.life?.dead) openPause(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
-{ const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(optEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(pauseEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
+{ const mo = new MutationObserver(() => { if (!walker) return; if (anyWin()) { if (stuck.hit) breakOff(); if (stuck.use) useOff(); } else if (DESK.matches) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(chatEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(optEl, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(pauseEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд
-const RUN_GAP = 350; // мс от «отпустил» до второго толчка
 function stickFwd() {
   const f = stick.id >= 0 && -stick.dy > .7, n = performance.now(); // джойстик вперёд
-  if (f && !stick.fwd && n - stick.lastFwd < RUN_GAP) stick.run = true;
+  if (f && !stick.fwd && n - stick.lastFwd < (gfx.sprintWin ?? 7) * 50) stick.run = true;
   if (!f && stick.fwd) stick.lastFwd = n; // только что был вперёд — отсчёт до второго толчка
   stick.fwd = f;
   if (!(stick.id >= 0 && -stick.dy > .45)) stick.run = false; // перестал вести вперёд — бег кончился
 }
 export const wui = $('walkUI'), taps = new Map<number, any>();
 wui.addEventListener('contextmenu', e => e.preventDefault());
-wui.addEventListener('wheel', e => { if (!walker || gmSel) return; if (walker.ghost && menuOn()) menuWheel(Math.sign(e.deltaY)); else if (walker.ghost) walker.flyK = Math.max(0, Math.min(4, walker.flyK - Math.sign(e.deltaY) * .1)); /* MouseHandler.onScroll */ else slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
+const wheel = new Wheel();
+wui.addEventListener('wheel', e => { if (!walker || gmSel) return; const q = e as any, d = (q.wheelDeltaY || q.wheelDeltaX || -(e.deltaY || e.deltaX) * 1.2) / 120, n = wheel.roll((gfx.wheelStep ? Math.sign(d) : d) * wheelBy(gfx.wheel ?? 0)); if (!n) return; // MouseHandler.onScroll
+  if (walker.ghost && menuOn()) menuWheel(-Math.sign(n)); else if (walker.ghost) walker.flyK = Math.max(0, Math.min(4, walker.flyK + n * .1)); else slot(st.slot - Math.sign(n)); }, { passive: true });
 wui.addEventListener('pointerdown', e => { if (gmSel) { if (e.pointerType === 'touch') { const on = [...gmEl.querySelectorAll<HTMLElement>('i')].find(i => { const r = i.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; }); if (on) gmSel = on.dataset.gm as Mode; gmClose(!!on); } return; } // на телефоне режим выбирают касанием
   const tg = e.target as HTMLElement;
   if (tg.closest('#topB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
   e.preventDefault();
   if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
-    sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); return; }
+    sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); if (!sneakT()) $('sneakB').dataset.hold = String(e.pointerId); return; }
   const mb = tg.closest<HTMLElement>('.mb'); if (mb) { // кнопка мыши: нажал — щелчок, держишь — зажата; ведёшь — поворот камеры
     if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { if (walker?.ghost) return menuKey(-1); const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) { lockMouse(); if (wantFull) goFull(); } else if (e.button === 0) stuck.hit && mining ? breakOff() : (breakOn(), stuck.hit = !!gfx.attackT && mining); else if (e.button === 2) { if (stuck.use) useOff(); else { useOn(); stuck.use = !!gfx.useT && !anyWin(); } } else if (e.button === 1) { if (walker?.ghost) return menuKey(-1); const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const z = stick.id < 0 && stickZone(); if (z && e.clientX >= z.x0 && e.clientX <= z.x1 && e.clientY >= z.y0 && e.clientY <= z.y1) {
     const s = $('stick'), hb = document.querySelector('footer')!.getBoundingClientRect(), r = z.r, fit = (v: number, a: number, b: number) => Math.min(Math.max(v, a + r), b - r), x = fit(e.clientX, z.x0, z.x1), y = fit(e.clientY, z.y0, x + r < hb.left ? z.y1 : Math.min(z.y1, hb.top)); // круг целиком внутри зоны и не залезает на хотбар
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); // ведём от места касания, а не от середины круга: у края зоны персонаж не срывается с места сам
@@ -734,6 +740,7 @@ export const wEnd = (e: PointerEvent) => {
   for (const mb of [$('lmbB'), $('rmbB')]) if (mb.dataset.id === String(e.pointerId)) { delete mb.dataset.id; mb.classList.remove('on'); if (mb.id === 'lmbB') breakOff(); else { if (e.type !== 'pointerup') cancelAll(); useOff(); } }
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.it) { const up = e.type === 'pointerup'; if (tp.charging) up ? releaseAll() : cancelAll(); else if (up && !reachUses()) tp.it.tap?.(); } else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
+  if ($('sneakB').dataset.hold === String(e.pointerId)) { delete $('sneakB').dataset.hold; sneakOn = false; $('sneakB').classList.remove('on'); } // «Удержание»
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };
 // второй палец: пока на экране держат первый (джойстик), браузер не шлёт click — крестик, глаз, «…» не нажимались. Отпустил на той же кнопке — нажимаем сами
@@ -744,6 +751,6 @@ export const wEnd = (e: PointerEvent) => {
   addEventListener('click', e => { if (e.isTrusted && (e as PointerEvent).pointerId === made) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); } // браузер всё-таки прислал свой — второй раз не нажимаем
 // отпустил кнопку мыши над окном (сундук, печь) — тоже отпустил: иначе зажатая ПКМ снова открывала окно после закрытия
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.target instanceof Node && !wui.contains(e.target)) { if (e.button === 0) breakOff(); if (e.button === 2) useOff(); } }, true);
-wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); if (e.pointerType === 'mouse' && e.button === 2) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
+wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0 && !stuck.hit) breakOff(); if (e.pointerType === 'mouse' && e.button === 2 && !stuck.use) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = () => walker; // для проверки в браузере (только npm run dev)
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = { use: wUse, breakOn, breakOff, walker: () => walker, mode: (m: Mode) => setMode(m, false), mine: () => [mining, mk, mProg, mDelay] }; // для проверки в браузере
