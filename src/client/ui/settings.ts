@@ -1,7 +1,7 @@
 import '../../editor/hold.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
 import { closePause } from './pause.ts';
-import { SOLO, st, store } from '../state.ts';
+import { onTheme, setTheme, SOLO, st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
 import { plain, put } from './rows.ts';
 import { drawOpts, type Host } from './options.ts';
@@ -36,12 +36,13 @@ const host: Host = {
   async bench() { $('set').hidden = true; closePause(); (await import('../../render/bench.ts')).runBench(); }, // замер на этом телефоне: графика, сборка мира, ядро
 };
 export const showSet = () => drawOpts(host);
+onTheme(() => { ui(); if (!$('set').hidden) showSet(); });
 /** открыть настройки; page — сразу эту страницу */
 export function openSet(page?: string) { menu.hidden = true; pages = page ? [page] : []; floor = pages.length; showSet(); }
 $('setB').onclick = () => openSet();
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('set').hidden && !st.paused) { e.stopImmediatePropagation(); host.back(); } }, true); // на паузе Esc разбирает pause.ts
 async function apply(key: string, v: any) {
-  if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
+  if (key === 'theme') { setTheme(v); ui(); }
   else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
   else if (key === 'time') return sendTime(v); // ответ ядра обновит страницу
   else if (key === 'weather' && turning()) return sendSky(v);
