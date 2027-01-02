@@ -41,14 +41,25 @@ function pick(id: string) { sel = id; for (const r of el.querySelectorAll<HTMLEl
 
 // ─── ЭКРАНЫ ──────────────────────────────────────────────────────────────
 const TABS = [['createWorld.tab.game.title', 'Game'], ['createWorld.tab.world.title', 'World'], ['createWorld.tab.more.title', 'More']];
+/** «Создать новый мир» — точь-в-точь CreateWorldScreen: те же ряды, ширины и подсказки. Чего наша генерация не умеет (CAN) — серым */
 function create() {
-  const on = N('options.on', t('on')), off = N('options.off', t('off')), pair = (k: string, d: string, v: string) => btn('', `${N(k, d)}: ${v}`, '', true);
-  const { type = 'normal', structures = true, bonus = false } = form.opts, onoff = (v: boolean) => v ? on : off, flip = (k: 'structures' | 'bonus', name: string, d: string, v: boolean) => btn(`data-a="${k}"`, `${N(name, d)}: ${onoff(v)}`, '', !CAN.has(`${k}:${!v}`)); // есть на что переключить — живая
-  return tab === 0 ? `<label>${esc(N('selectWorld.enterName', 'Name'))}${field('svName', form.name, '', N('selectWorld.enterName', 'Name'))}</label>` + btn('data-a="mode"', `${N('selectWorld.gameMode', t('sMode'))}: ${modeName(form.mode)}`) + `<p>${esc(N(`selectWorld.gameMode.${form.mode}.info`, ''))}</p>`
-      + btn('data-a="diff"', `${N('options.difficulty', t('sDiff'))}: ${hard() ? N('options.difficulty.hardcore', diffName(3)) : diffName(form.diff)}`, '', hard()) + btn('data-a="cmds"', `${N('selectWorld.allowCommands.new', 'Commands')}: ${onoff(cheats())}`, '', hard())
-    : tab === 1 ? `<p style="margin:0">${esc(N('selectWorld.mapType', t('svType')))}</p><div class="kinds">${TYPES.map(k => `<button class="mcB${k === type ? ' sel' : ''}" ${CAN.has('type:' + k) ? `data-kind="${k}"` : 'disabled'}><span>${esc(N(`generator.minecraft.${k === 'single_biome' ? k + '_surface' : k}`, k))}</span></button>`).join('')}</div>`
-      + `<label>${esc(N('selectWorld.enterSeed', t('svSeed')))}${field('svSeed', form.seed, N('selectWorld.seedInfo', ''), t('svSeed'))}</label><p>${esc(t('svSeedH'))}</p>` + flip('structures', 'selectWorld.mapFeatures', 'Structures', structures) + flip('bonus', 'selectWorld.bonusItems', 'Bonus Chest', bonus)
+  const on = N('options.on', t('on')), off = N('options.off', t('off')), onoff = (v: boolean) => v ? on : off, tip = (s: string) => s ? ` data-tip="${esc(s)}"` : '';
+  const { type = 'normal', structures = true, bonus = false } = form.opts, flip = (k: 'structures' | 'bonus', name: string, d: string, v: boolean, info = '') => `<div class="sw"><span>${esc(N(name, d))}</span>${btn(`data-a="${k}"${tip(info)}`, onoff(v), '', !CAN.has(`${k}:${!v}`) || k === 'bonus' && hard())}</div>`;
+  const label = (s: string, f: string) => `<label>${esc(s)}${f}</label>`, name = N('selectWorld.enterName', 'World Name'), seed = N('selectWorld.enterSeed', t('svSeed'));
+  return tab === 0 ? `<div class="nm">${label(name, field('svName', form.name, '', name))}</div>` + btn('data-a="mode"' + tip(N(`selectWorld.gameMode.${form.mode}.info`, '')), `${N('selectWorld.gameMode', t('sMode'))}: ${modeName(form.mode)}`)
+      + btn('data-a="diff"' + tip(N('options.difficulty.' + ['peaceful', 'easy', 'normal', 'hard'][form.diff] + '.info', '')), `${N('options.difficulty', t('sDiff'))}: ${diffName(hard() ? 3 : form.diff)}`, '', hard()) + btn('data-a="cmds"' + tip(N('selectWorld.allowCommands.info', '')), `${N('selectWorld.allowCommands', 'Allow Commands')}: ${onoff(cheats())}`, '', hard())
+    : tab === 1 ? `<div class="ty">${btn('data-a="type"', `${N('selectWorld.mapType', t('svType'))}: ${N(`generator.minecraft.${type === 'single_biome' ? type + '_surface' : type}`, type)}`, '', kinds().length < 2)}${btn('', N('selectWorld.customizeType', 'Customize'), '', true)}</div>`
+      + `<div class="nm">${label(seed, field('svSeed', form.seed, N('selectWorld.seedInfo', ''), seed))}</div><div class="sws">${flip('structures', 'selectWorld.mapFeatures', 'Generate Structures', structures, N('selectWorld.mapFeatures.info', ''))}${flip('bonus', 'selectWorld.bonusItems', 'Bonus Chest', bonus)}</div>`
     : btn('data-a="rules"', N('selectWorld.gameRules', 'Game Rules')) + ['experiments', 'dataPacks'].map(k => btn('', N('selectWorld.' + k, k), '', true)).join('');
+}
+/** типы мира, которые умеем */ const kinds = () => TYPES.filter(k => CAN.has('type:' + k));
+/** подсказка у кнопки — у мыши, под кнопкой или над ней (MenuTooltipPositioner); на телефоне — после нажатия, у самой кнопки */
+let tipT = 0;
+function tipAt(b: HTMLElement | null, mx = 0, my = 0) {
+  const e = el.querySelector<HTMLElement>('.tip'); if (!e) return; clearTimeout(tipT); e.hidden = !b; if (!b) return; e.textContent = b.dataset.tip!;
+  const op = e.parentElement!, S = parseFloat(el.style.getPropertyValue('--s')), o = op.getBoundingClientRect(), r = b.getBoundingClientRect(), top = (r.top - o.top) / S, h = r.height / S, w = e.offsetWidth - 8, H = e.offsetHeight - 8, x = (mx - o.left) / S, y = (my - o.top) / S + 3;
+  const off = (at: number, edge: number) => { const d = Math.min(Math.abs(at - edge), h) / h; return Math.round(h - 3 + (8 - h) * d); }, left = x + 12 + w > op.clientWidth - 5 ? Math.max(x - 12 - w, 9) : x + 12;
+  const down = top + h + 3 + off(0, 0) + H + 6 <= op.clientHeight - 5; e.style.left = left - 4 + 'px'; e.style.top = (down ? y + off(y, top) : Math.max(5, y - (H + 6 + off(y, top + h)))) - 4 + 'px';
 }
 /** правила игры по разделам (WorldCreationGameRulesScreen): да/нет — кнопка, число — поле; чего ядро не умеет — серым */
 function rulesHTML() {
@@ -63,18 +74,19 @@ export function drawSaves(host: Saves) {
   if (p === 'create') { if (fresh) { const n = N('selectWorld.newWorld', 'New World'), used = new Set(soloList().map(w => w.name)); let i = 1; while (used.has(i > 1 ? `${n} (${i})` : n)) i++; form = empty(i > 1 ? `${n} (${i})` : n); tab = 0; } fresh = false; } else if (p !== 'rules') fresh = true;
   two = innerWidth > innerHeight; const w = two ? 308 : 200, W = `width:${w}px`, top = el.querySelector('.ls')?.scrollTop ?? 0, same = el.dataset.p === p + tab; el.dataset.p = p + tab;
   const cols = (n: number) => `grid-template-columns:repeat(${n},${(w - 8 * (n - 1)) / n}px)`, name = now()?.name ?? '', pack = (hd: string, body: string, ft: string, n: number) => `<div class="hd">${hd}</div><div class="ls">${body}</div><div class="ft" style="${cols(n)}">${ft}</div>`, h = (k: string, d: string) => `<h1>${esc(N(k, d))}</h1>`;
-  skinVars(el); for (const [v, n] of [['jo', 'join'], ['jo_h', 'join_highlighted']]) el.style.setProperty('--' + v, `url("${G('sprites/world_list/' + n)}")`); for (const [v, n] of [['tb', 'tab'], ['tb_s', 'tab_selected']]) el.style.setProperty('--' + v, `url("${G('sprites/widget/' + n)}")`);
+  skinVars(el); for (const [v, n] of [['jo', 'join'], ['jo_h', 'join_highlighted']]) el.style.setProperty('--' + v, `url("${G('sprites/world_list/' + n)}")`); for (const [v, n] of [['tb', 'tab'], ['tb_s', 'tab_selected'], ['tb_h', 'tab_highlighted'], ['tb_sh', 'tab_selected_highlighted']]) el.style.setProperty('--' + v, `url("${G('sprites/widget/' + n)}")`);
   el.innerHTML = '<div class="op">' + (p === 'worlds' ? pack(h('selectWorld.title', t('tiOne')) + field('svFind', find, N('gui.selectWorld.search', '…')), `<div class="wl" style="width:${two ? 270 : 204}px">${rows()}</div>`, foot(), 4)
-    : p === 'create' ? pack(`<div class="tabs" style="grid-auto-columns:${two ? 110 : 68}px">${TABS.map(([k, d], i) => `<button class="tab${i === tab ? ' sel' : ''}" data-tab="${i}"><span>${esc(N(k, d))}</span></button>`).join('')}</div>`, `<div class="form" style="${two && tab === 1 ? W : `width:${two ? 210 : 200}px`}">${create()}</div>`, btn('data-a="make"', N('selectWorld.create', t('soloGo'))) + btn('data-a="back"', N('gui.cancel', t('back'))), two ? 2 : 1)
+    : p === 'create' ? pack(`<div class="tabs">${TABS.map(([k, d], i) => `<button class="tab${i === tab ? ' sel' : ''}" data-tab="${i}"><span>${esc(N(k, d))}</span></button>`).join('')}</div>`, `<div class="mk${two ? ' two' : ''}">${create()}</div>`, btn('data-a="make"', N('selectWorld.create', t('soloGo'))) + btn('data-a="back"', N('gui.cancel', t('back'))), two ? 2 : 1)
     : p === 'rules' ? pack(h('editGamerule.title', 'Game Rules') + field('svRule', rq, N('gui.selectWorld.search', '…')), `<div class="rules" style="width:${two ? 260 : 204}px">${rulesHTML()}</div>`, btn('data-a="keep"', N('gui.done', 'OK')) + btn('data-a="back"', N('gui.cancel', t('back'))), 2)
     : p === 'edit' ? pack(h('selectWorld.edit.title', 'Edit World'), `<div class="form" style="width:200px"><label>${esc(N('selectWorld.enterName', 'Name'))}${field('svName', form.name, '', N('selectWorld.enterName', 'Name'))}</label>${btn('data-a="icon"', N('selectWorld.edit.resetIcon', 'Reset Icon'), '', !icon(sel))}${['openFolder', 'backup', 'backupFolder', 'optimize'].map(k => btn('', N('selectWorld.edit.' + k, k), '', true)).join('')}</div>`, btn('data-a="save"', N('selectWorld.edit.save', 'Save')) + btn('data-a="back"', N('gui.cancel', t('back'))), 2)
-    : pack('', `<div class="form mid" style="${W}"><p>${esc(N('selectWorld.deleteQuestion', '?'))}</p><p>${esc(N('selectWorld.deleteWarning', '%s').replace('%s', name))}</p></div>`, btn('data-a="drop"', N('selectWorld.deleteButton', '✕')) + btn('data-a="back"', N('gui.cancel', t('back'))), 2)) + '</div>';
+    : pack('', `<div class="form mid" style="${W}"><p>${esc(N('selectWorld.deleteQuestion', '?'))}</p><p>${esc(N('selectWorld.deleteWarning', '%s').replace('%s', name))}</p></div>`, btn('data-a="drop"', N('selectWorld.deleteButton', '✕')) + btn('data-a="back"', N('gui.cancel', t('back'))), 2)) + '<div class="tip" hidden></div></div>'; el.classList.toggle('make', p === 'create');
   size(); if (same) el.querySelector('.ls')!.scrollTop = top; fit(el);
 }
 /** масштаб и размер — отдельно от рисования: клавиатура телефона меняет размер окна, а поле, в котором печатают, трогать нельзя */
 function size() {
   const op = el.querySelector<HTMLElement>('.op')!, D = devicePixelRatio || 1, typing = (document.activeElement as HTMLElement)?.matches?.('#sv input'), S = typing && el.style.getPropertyValue('--s') ? +el.style.getPropertyValue('--s') : Math.max(1, Math.floor(Math.min(cap(most()), innerWidth / (two ? 330 : 212), innerHeight / 180) * D)) / D;
   el.style.setProperty('--s', String(S)); const F = frame(S); op.style.left = F.x + 'px'; op.style.width = F.W + 'px'; op.style.height = F.H + 'px'; op.style.paddingTop = `calc(env(safe-area-inset-top) / ${S})`; op.style.paddingBottom = `calc(env(safe-area-inset-bottom) / ${S})`; op.style.boxSizing = 'border-box';
+  const all = Math.min(400, F.W) - 28, even = (v: number) => Math.ceil(v / 2) * 2; op.style.setProperty('--tw', even(Math.floor(all / 3)) + 'px'); op.style.setProperty('--tx', even(Math.floor((F.W - all) / 2)) + 'px'); // ширина вкладок — MenuTabBar.arrangeElements
 }
 addEventListener('resize', () => { if (el.hidden || !H) return; if ((document.activeElement as HTMLElement)?.matches?.('#sv input') || innerWidth > innerHeight === two) size(); else drawSaves(H); });
 
@@ -83,6 +95,7 @@ const DO: Record<string, () => void> = {
   back: () => H.back(), play: () => sel && H.open(sel), create: () => { fresh = true; H.go('create'); }, delete: () => H.go('delete'),
   edit: () => { form.name = now()!.name; H.go('edit'); }, recreate: () => { const w = now()!; form = { name: w.name, mode: w.hard ? 'hardcore' : w.mode || gfx.mode, diff: w.diff ?? gfx.diff, seed: w.seed, cmds: w.cmds !== false, rules: { ...w.rules }, opts: { ...w.opts } }; tab = 0; fresh = false; H.go('create'); },
   mode: () => { const l = ['survival', 'hardcore', 'creative']; form.mode = l[(l.indexOf(form.mode) + 1) % 3]; drawSaves(H); }, diff: () => { form.diff = (form.diff + 1) % 4; drawSaves(H); }, cmds: () => { form.cmds = !cheats(); drawSaves(H); },
+  type: () => { const l = kinds(); form.opts.type = l[(l.indexOf(form.opts.type ?? 'normal') + 1) % l.length]; drawSaves(H); },
   structures: () => { form.opts.structures = form.opts.structures === false; drawSaves(H); }, bonus: () => { form.opts.bonus = !form.opts.bonus; drawSaves(H); },
   rules: () => { draft = { ...form.rules }; rq = ''; H.go('rules'); }, keep: () => { form.rules = changed(draft); H.back(); },
   make: () => H.open(makeWorld(form.name.trim() || N('selectWorld.newWorld', 'New World'), form.seed, { mode: hard() ? 'survival' : form.mode, diff: hard() ? 3 : form.diff, ...(hard() ? { hard: true } : {}), cmds: cheats(), rules: changed(form.rules), ...(Object.keys(form.opts).length ? { opts: form.opts } : {}) }).id),
@@ -90,10 +103,12 @@ const DO: Record<string, () => void> = {
   drop: () => { const w = now(); sel = ''; if (w) dropWorld(w); H.back(); },
 };
 el.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-tab],[data-w],[data-kind],[data-rule]'); if (!b) return; const { a, tab: n, w, kind, rule } = b.dataset;
-  if (kind) { form.opts.type = kind as WorldOpts['type']; drawSaves(H); } else if (rule) { draft[rule] = !ruleOf(draft, rule); b.firstElementChild!.textContent = draft[rule] ? N('options.on', t('on')) : N('options.off', t('off')); }
-  else if (n) { tab = +n; drawSaves(H); } else if (w) { if (w === sel) H.open(w); else pick(w); } else if (a) DO[a](); // второе нажатие на выбранный мир — играть (в игре — двойной щелчок)
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-tab],[data-w],[data-rule]'); if (!b) return; const { a, tab: n, w, rule } = b.dataset;
+  if (rule) { draft[rule] = !ruleOf(draft, rule); b.firstElementChild!.textContent = draft[rule] ? N('options.on', t('on')) : N('options.off', t('off')); }
+  else if (n) { tab = +n; drawSaves(H); } else if (w) { if (w === sel) H.open(w); else pick(w); } else if (a) { DO[a](); const n = b.dataset.tip && el.querySelector<HTMLElement>(`[data-a="${a}"][data-tip]`); if (n && pageOf() === 'create') { tipAt(n, e.clientX, e.clientY); if (!matchMedia('(hover:hover)').matches) tipT = setTimeout(() => tipAt(null), 5000) as unknown as number; } } // второе нажатие на выбранный мир — играть (в игре — двойной щелчок)
 });
+el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') tipAt((e.target as HTMLElement).closest<HTMLElement>('[data-tip]'), e.clientX, e.clientY); });
+el.addEventListener('scroll', () => tipAt(null), true);
 el.addEventListener('input', e => { const i = e.target as HTMLInputElement; if (i.id === 'svFind') { find = i.value; el.querySelector('.wl')!.innerHTML = rows(); el.querySelector('.ft')!.innerHTML = foot(); fit(el); } else if (i.id === 'svRule') { rq = i.value; el.querySelector('.rules')!.innerHTML = rulesHTML(); } else if (i.dataset.num) { const v = parseRule(i.dataset.num, i.value.trim()); i.classList.toggle('bad', v === null); if (v !== null) draft[i.dataset.num] = v; el.querySelector<HTMLButtonElement>('[data-a=keep]')!.disabled = !!el.querySelector('.mcIn.bad'); }
   else if (i.id === 'svName') form.name = i.value; else form.seed = i.value; });
 el.addEventListener('keydown', e => {
