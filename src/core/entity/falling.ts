@@ -7,7 +7,7 @@
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
 import { FLAG, info } from '../world/game.ts';
 import { SPIKE, spikeHolds } from '../world/support.ts';
-import { DRAG, f32, insideCells, move, secTouch, type Ent } from './base.ts';
+import { DRAG, MOVING, f32, insideCells, move, secTouch, type Ent } from './base.ts';
 
 const NAME = /^minecraft:([^\[]+)/;
 const nm = (s: string | null | undefined) => s ? NAME.exec(s)?.[1] ?? '' : '';
@@ -64,7 +64,7 @@ export class FallingBlocks {
 
   /** тик сыпучего блока (FallingBlock.tick): под ним свободно — сущность */
   blockTick(x: number, y: number, z: number, s: string) {
-    if (y - 1 < this.env.minY || !isFree(this.env.get(x, y - 1, z))) return; // ниже — пол редактора (как целый блок)
+    if (y - (MOVING.floor ? 1 : 0) < this.env.minY || !isFree(this.env.get(x, y - 1, z))) return; // ниже — пол редактора (как целый блок)
     this.spawn(x, y, z, s);
   }
   /** FallingBlockEntity.fall: клетка — жидкость блока (затопленный — вода), сущность — в центре клетки */
@@ -100,7 +100,7 @@ export class FallingBlocks {
       e.vx *= .7; e.vy *= -.5; e.vz *= .7;
       if (nm(cur) !== 'moving_piston' && e.cancel) { if (/anvil$/.test(nm(e.state))) this.env.sound?.(bx, by, bz, 'block.anvil.destroy', 1); this.remove(e); } // BrushableBlock: рассыпался
       else if (nm(cur) !== 'moving_piston') {
-        const goOn = isFree(this.env.get(bx, by - 1, bz)) && by - 1 >= this.env.minY && !(isPowder && stuck);
+        const goOn = isFree(this.env.get(bx, by - 1, bz)) && by - (MOVING.floor ? 1 : 0) >= this.env.minY && !(isPowder && stuck);
         const tip = /vertical_direction=(\w+)/.exec(e.state)?.[1], holds = !tip || spikeHolds(nm(e.state), tip, (a, b, c) => this.env.get(bx + a, by + b, bz + c) ?? undefined, by - this.env.minY); // canSurvive: сосульке нужен потолок — разбивается
         if (replaceable(cur) && !goOn && holds) {
           let st = e.state; if (/waterlogged=false/.test(st) && isWater(cur) && nm(cur) === 'water') st = st.replace('waterlogged=false', 'waterlogged=true');

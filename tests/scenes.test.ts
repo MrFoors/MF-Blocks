@@ -76,7 +76,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     if (ok && full && m.dir) hits.push(`${now} knock ${n6(-m.dir[0])} ${n6(-m.dir[1])}`);
     hits.push(`${now} ${m.src} ${n6(m.blocked ? 0 : m.dmg)} ${ok ? 1 : 0}`); if (ok || full) last = m.blocked ? 0 : m.dmg; if (full) cd = 20;
     if (m.push) hits.push(`${now} push ${m.push.map(n6).join(' ')}`); });
-  const w = new World();
+  const w = new World(), deep = (sc as any).deep as number | undefined; if (deep !== undefined) { w.min = deep; w.max = deep + 255; } // сцена у дна мира: ниже — бездна
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
     const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
@@ -84,9 +84,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
-  if (paste) { core.handle({ t: 'load', world: new World().dump(), dim: (sc as any).dim } as any); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
+  if (paste) { core.handle({ t: 'load', deep: deep !== undefined, world: Object.assign(new World(), { min: w.min, max: w.max }).dump(), dim: (sc as any).dim } as any); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
     for (const [k, v] of bes) cells.push(['b:' + k, JSON.stringify(v)]); core.handle({ t: 'edit', cells, quiet: true }); }
-  else core.handle({ t: 'load', world: w.dump(), bes, dim: (sc as any).dim } as any);
+  else core.handle({ t: 'load', deep: deep !== undefined, world: w.dump(), bes, dim: (sc as any).dim } as any);
   (core as any).passage.on = true; // портал Незера уводит, как в одиночном мире
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
   { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)

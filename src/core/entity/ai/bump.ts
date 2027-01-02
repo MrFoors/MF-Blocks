@@ -5,7 +5,7 @@ import { MOVING, type Get } from '../base.ts';
 const EPS = 1e-7, NONE: number[][] = [];
 /** коробки блока в клетке, в координатах мира */
 const shapeAt = (get: Get, minY: number, x: number, y: number, z: number): number[][] => {
-  if (y < minY) return [[x, y, z, x + 1, y + 1, z + 1]]; const m = MOVING.at?.(x, y, z); if (m) return m.map(b => [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]]);
+  if (y < minY) return MOVING.floor ? [[x, y, z, x + 1, y + 1, z + 1]] : []; const m = MOVING.at?.(x, y, z); if (m) return m.map(b => [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]]);
   const s = get(x, y, z), c = s ? info(s)?.collision : null; return c?.length ? c.map(b => [x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5]]) : NONE;
 };
 const hit = (l: number[][], a: number[]) => { for (let i = 0; i < l.length; i++) { const b = l[i]; if (b[0] < a[3] - EPS && b[3] > a[0] + EPS && b[1] < a[4] - EPS && b[4] > a[1] + EPS && b[2] < a[5] - EPS && b[5] > a[2] + EPS) return true; } return false; };
