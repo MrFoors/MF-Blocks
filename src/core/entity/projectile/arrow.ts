@@ -1,4 +1,5 @@
 // Стрела (AbstractArrow, Arrow): летит, втыкается, ранит; трезубец — та же стрела со своими отличиями (trident.ts)
+import type { Who } from '../../player/feats.ts';
 import { repelled } from './windCharge.ts';
 import { dims, boxesNear, f32, fluidPush, type Ent } from '../base.ts';
 import type { Owned, Shots } from './projectile.ts';
@@ -9,7 +10,7 @@ import type { Dose } from '../../world/gen/items.ts';
 
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
-  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean, crit?: boolean, /** «Откидывание» лука */ punch?: number, /** «Пронзающая стрела»: уровень и кого уже прошла */ pierce?: number, through?: number[], /** «Верность» трезубца; летит назад сквозь блоки (isNoPhysics) */ loyal?: number, home?: boolean,
+  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean, crit?: boolean, /** «Откидывание» лука */ punch?: number, /** «Пронзающая стрела»: уровень и кого уже прошла */ pierce?: number, through?: number[], /** из арбалета; кого убила насквозь */ cross?: boolean, slain?: Who[], /** «Верность» трезубца; летит назад сквозь блоки (isNoPhysics) */ loyal?: number, home?: boolean,
   /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Owned;
 
 type Ammo = { id: string, count: number, components?: any };

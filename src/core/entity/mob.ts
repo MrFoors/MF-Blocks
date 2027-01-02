@@ -1,5 +1,6 @@
 // Моб (5е): что у него есть и чем виды отличаются. Каждый вид — в своём файле (animal/, monster/), список видов — kinds.ts,
 // жизнь (тик, урон, добыча) — mobs.ts, движение тела — body.ts, ум — ai/brain.ts
+import type { Facts, Who } from '../player/feats.ts';
 import type { Effects, Fx } from '../player/effects.ts';
 import type { Barred } from './bossBar.ts';
 import type { Enlisted, Raids } from './raid.ts';
@@ -65,7 +66,7 @@ export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
   /** молния: броня считается */ bolt?: boolean, /** бездна (out_of_world) */ abyss?: boolean,
-  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** не пугает: ягодный куст (нет в PANIC_CAUSES) */ calm?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** «Добыча» у того, кто бьёт */ loot?: number, /** «Пробитие»: какая доля брони не в счёт */ breach?: number, /** удар «Заговором огня»: мясо жарится сразу */ smelt?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
+  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** не пугает: ягодный куст (нет в PANIC_CAUSES) */ calm?: boolean, /** снаряд */ shot?: boolean, /** какой: arrow, trident, fireball… */ what?: string, /** удар булавой с падения */ smash?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** «Добыча» у того, кто бьёт */ loot?: number, /** «Пробитие»: какая доля брони не в счёт */ breach?: number, /** удар «Заговором огня»: мясо жарится сразу */ smelt?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
 export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish' | 'named' | 'gear';
@@ -146,6 +147,7 @@ export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob
 /** ломают ли мобы мир, роняют ли добычу и остаются ли вещи от подушек, лодок, поводков (mob_griefing, mob_drops, entity_drops) */
 export const griefs = (env: { on?: (rule: string) => boolean }) => env.on?.('mob_griefing') !== false, spills = (env: { on?: (rule: string) => boolean }) => env.on?.('mob_drops') !== false, remains = (env: { on?: (rule: string) => boolean }) => env.on?.('entity_drops') !== false;
 export type MobEnv = {
+  /** полная ли луна */ full?: () => boolean, /** событие для достижений игрока (core/player/feats.ts) */ feat?: (trigger: string, facts: Facts) => void,
   /** правило max_entity_cramming */ cram?: () => number, /** включено ли правило игры (rules.ts); нет — все по умолчанию */ on?: (rule: string) => boolean,
   /** порыв ветра */ gale: (e: Mob, x: number, y: number, z: number, r: number) => void,
   /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: (e: Mob) => Bout | null,
@@ -204,3 +206,5 @@ export const dyeOf = (item: string) => /^(\w+)_dye$/.exec(item)?.[1];
 export const tone = (e: Mob, r: Brain['rnd']) => f32(f32(f32(r.float() - r.float()) * f32(.2)) + (e.age < 0 ? 1.5 : 1));
 /** случайная добавка к высоте звука: 1 ± k */
 export const shaky = (r: Brain['rnd'], k = .2) => f32(f32(f32(r.float() - r.float()) * f32(k)) + 1);
+/** что о мобе знают условия; away — где он */
+export const whoOf = (e: Mob): Who => ({ type: e.type, baby: e.age < 0, variant: e.type === 'frog' ? e.skin ?? 'temperate' : e.skin || (e.type === 'wolf' ? 'pale' : undefined), captain: !!e.patrol?.chief, away: [e.x, e.y, e.z] });

@@ -43,3 +43,17 @@ test('раскладка: глубина — по родителям, в сто�
   for (const r of roots) { const p = layout(r), cols = new Map<number, number[]>(); for (const [id, [x, y]] of p) { const up = byId.get(id)!.up; if (up) assert.equal(x, p.get(up)![0] + 1); assert.ok(y >= 0); cols.set(x, [...cols.get(x) ?? [], y]); }
     for (const l of cols.values()) l.sort((a, b) => a - b).forEach((y, i) => assert.ok(!i || y - l[i - 1] > .999, r.id + ' ' + l)); }
 });
+
+test('ядро сообщает: удар, смерть, приручение, потомство, снаряд, мишень, молния', async () => {
+  const { Core } = await import('../src/server/core.ts'), { World } = await import('../src/core/world/world.ts'), { makeEnv } = await import('../src/server/env.ts');
+  const f = new Feats(), c = new Core(makeEnv(() => undefined, () => [], () => new Map()), m => { if (m.t === 'feat') { f.hit(m.k, { player: { type: 'player' }, ...m.f, ...(m.f.entity?.away ? { entity: { ...m.f.entity, away: [m.f.entity.away[0] - .5, 0, m.f.entity.away[2] - .5] } } : {}) }); } });
+  const w = new World(); for (let x = -2; x < 50; x++) for (let z = -4; z < 8; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.stop();
+  const own = (id: string) => Object.keys(f.done[id] ?? {}), beat = (type: string, o: object = {}) => { const e = c.mobs.spawn(type, 4.5, 1, .5)!; c.handle({ t: 'mobHit', id: e.id, dmg: 1000, pos: [.5, 1, .5], ...o } as any); c.stop(); return e; };
+  beat('zombie'); assert.ok(own('adventure/kill_a_mob').includes('zombie')); assert.ok(own('adventure/root').length); assert.ok(!own('adventure/overoverkill').length); beat('cow', { smash: 5 }); assert.ok(own('adventure/overoverkill').length);
+  const cow = c.mobs.spawn('cow', 8.5, 1, .5)!, bull = c.mobs.spawn('cow', 9.5, 1, .5)!; (c.mobs as any).birth(cow, bull); assert.deepEqual(own('husbandry/bred_all_animals'), ['cow']);
+  const wolf = c.mobs.spawn('wolf', 8.5, 1, 3.5)!; for (let i = 0; i < 200 && !wolf.tame; i++) c.mobs.use(wolf, 'bone'); assert.ok(own('husbandry/tame_an_animal').length);
+  const shot = (type: string, what: object) => { const e = c.mobs.spawn(type, 20.5, 1, .5)!; (c as any).shotMob({ kind: 'bottle', mine: true, vx: 1, vy: 0, vz: 0, fire: 0, ...what }, e, 1000); };
+  shot('ghast', { what: 'fireball' }); assert.ok(own('nether/return_to_sender').length); assert.ok(!own('adventure/shoot_arrow').length); const bolt = { kind: 'arrow', cross: true, pierce: 2 }; shot('phantom', bolt); assert.ok(own('adventure/shoot_arrow').length && !own('adventure/two_birds_one_arrow').length); shot('phantom', { ...bolt, slain: [{ type: 'phantom' }] }); assert.ok(own('adventure/two_birds_one_arrow').length);
+  c.level.setBlock(40, 1, 0, c.level.id('minecraft:target[power=0]'), 3); (c as any).projectileHit(40, 1, 0, 0, [40, 1.5, .5], { kind: 'arrow', mine: true, fire: 0, x: 40, y: 1.5, z: .5 }); assert.ok(own('adventure/bullseye').length);
+  c.handle({ t: 'player', box: null } as any); c.stop();
+});

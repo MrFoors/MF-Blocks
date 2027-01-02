@@ -1,6 +1,8 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import type { Facts } from '../player/feats.ts';
+import { whoOf } from './mob.ts';
 import { customOf } from '../world/pages.ts';
 import { reachOf, setWidth, stays, type Pack } from './natural.ts';
 import { KIN, MOB_LOOT } from '../world/gen/items.ts';
@@ -152,8 +154,10 @@ export class Mobs extends MobBody {
   private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, MOBS[c.type].youth ?? -24000); return c; }
   /** Animal.spawnChildFromBreeding: опыт — раньше детёныша */
   private birth(a: Mob, b: Mob) {
-    const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); { const n = this.brain(a).rnd.int(7) + 1; if (spills(this.env)) this.env.xp(a, n, true); } if (own) own(this, a, this.brain(a)); else this.child(a, traits);
+    const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); { const n = this.brain(a).rnd.int(7) + 1; if (spills(this.env)) this.env.xp(a, n, true); } const kid = own ? void own(this, a, this.brain(a)) : this.child(a, traits); this.bred(a, b, kid ?? undefined);
   }
+  /** bred_animals: икра и яйца — без детёныша */
+  bred(a: Mob, b: Mob, kid?: Mob) { this.env.feat?.('bred_animals', { entity: whoOf(kid ?? a), parent: whoOf(a), partner: whoOf(b) }); }
   /** AgeableMob.aiStep, Animal.aiStep: возраст, любовь, сердечки */
   private grow(e: Mob, r: GameRandom) {
     const spot = () => { r.double(); r.double(); r.double(); }; // getRandomX, getRandomY, getRandomZ
@@ -162,7 +166,8 @@ export class Mobs extends MobBody {
     if (e.age !== 0) e.love = 0; if (e.love > 0 && --e.love % 10 === 0) { r.gauss(); r.gauss(); r.gauss(); spot(); this.env.hearts(e, 1); }
   }
   /** нажали предметом (Mob.interact, mobInteract): что вышло — ответ клиенту, он тратит предмет; null — ничего */
-  use(e: Mob, item: string, it?: Item): Used | null {
+  use(e: Mob, item: string, it?: Item): Used | null { const was = e.tame, out = this.press(e, item, it); if (e.tame && !was) this.env.feat?.('tame_animal', { entity: whoOf(e) }); return out; }
+  private press(e: Mob, item: string, it?: Item): Used | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e); if (m.thing) return m.use?.(this, e, item, this.brain(e), it) ?? null;
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
     const tied = hitch(this, e, item); if (tied) return tied; if (item === 'name_tag') { const n = customOf(it); if (!n) return null; e.name = n; return 'named'; } // NameTagItem.interactLivingEntity
@@ -276,7 +281,7 @@ export class Mobs extends MobBody {
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
     if (by.player) this.hit = { id: e.id, at: this.env.time() }; if (e.raid) this.env.raids.of(e)?.gauge(); const m = MOBS[e.type], harm = (d = dmg) => this.harm(e, d, by);
-    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); return ok;
+    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); if (ok && by.player) this.env.feat?.('player_hurt_entity', { entity: whoOf(e), by: blowOf(this, by), dealt: dmg }); return ok;
   }
   /** 10 тиков после удара — только если сильнее прошлого (на разницу); броня; толчок 0.4 от бьющего */
   private harm(e: Mob, dmg: number, by: Blow) {
@@ -287,7 +292,7 @@ export class Mobs extends MobBody {
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && !by.calm && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
-    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; if (e.raid) this.env.raids.died(e, !!by.player); this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
+    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; if (this.env.feat && this.env.time() - (e.byPlayer ?? -1e9) < 100) this.env.feat('player_killed_entity', { entity: whoOf(e), by: blowOf(this, by) }); if (e.raid) this.env.raids.died(e, !!by.player); this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     if (e.fx?.has('infested')) this.crawl(e); this.changed.add(e); return true;
   }
   /** canBeAffected: нежить не берут яд и регенерация, пауков и наутилусов — яд, иссушителя и скелета-иссушителя — иссушение, иссохшего — слабость */
@@ -370,3 +375,7 @@ export class Mobs extends MobBody {
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, p); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }
+
+// ─── достижения (player/feats.ts) ───
+/** чем ударили: снаряд, рука игрока, моб */
+const blowOf = (w: Mobs, by: Blow): Facts['by'] => ({ type: by.what ?? (by.player ? 'player' : (by.by ?? -1) >= 0 ? (w.env.list.find(o => o.id === by.by) as Mob | undefined)?.type : undefined), holds: by.smash ? { id: 'minecraft:mace', count: 1 } : undefined, tags: [...by.shot ? ['is_projectile'] : [], ...by.smash ? ['mace_smash'] : []] });

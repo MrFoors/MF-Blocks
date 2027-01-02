@@ -2,20 +2,20 @@
 import { GameRandom } from '../random.ts';
 import { parse, str } from '../world/blocks.ts';
 
-export type Bolt = { x: number, y: number, z: number, life: number, flashes: number, rnd: GameRandom, /** кого уже ударила */ hit: Set<number> };
+export type Bolt = { x: number, y: number, z: number, life: number, flashes: number, rnd: GameRandom, /** кого уже ударила */ hit: Set<number>, /** сколько огней зажгла */ fires: number };
 export type BoltEnv = {
-  get: (x: number, y: number, z: number) => string | null | undefined, set: (x: number, y: number, z: number, s: string) => void, random: () => number, /** можно ли разводить огонь; огонь на клетку, если держится */ burns: () => boolean, fire: (x: number, y: number, z: number) => void,
+  get: (x: number, y: number, z: number) => string | null | undefined, set: (x: number, y: number, z: number, s: string) => void, random: () => number, /** можно ли разводить огонь; огонь на клетку, если держится */ burns: () => boolean, fire: (x: number, y: number, z: number) => boolean | void, /** отгремела */ over?: (b: Bolt) => void,
   /** сколько ещё искр вокруг: 4 — на обычной и сложной, 0 — на лёгкой */ sparks: () => number, rod: (x: number, y: number, z: number) => void, /** ударить всех в коробке; первый ли раз этой молнией — по hit */ strike: (box: number[], hit: Set<number>) => void,
   /** вспышка: место, вид (зерно), первая ли */ show: (x: number, y: number, z: number, seed: string, first: boolean) => void,
 };
-export const newBolt = (x: number, y: number, z: number, seed: bigint, env: BoltEnv): Bolt => { const rnd = new GameRandom(seed), look = rnd.long(), flashes = rnd.int(3) + 1; env.show(x, y, z, String(look), true); return { x, y, z, life: 2, flashes, rnd, hit: new Set() }; };
+export const newBolt = (x: number, y: number, z: number, seed: bigint, env: BoltEnv): Bolt => { const rnd = new GameRandom(seed), look = rnd.long(), flashes = rnd.int(3) + 1; env.show(x, y, z, String(look), true); return { x, y, z, life: 2, flashes, rnd, hit: new Set(), fires: 0 }; };
 
 /** один тик; false — погасла */
 export function tickBolt(b: Bolt, env: BoltEnv): boolean {
   const { x, y, z, rnd: r } = b, X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), low = Math.floor(y - 1e-6);
-  const blaze = (more: number) => { if (!env.burns()) return; env.fire(X, Y, Z); for (let i = 0; i < more; i++) { const a = r.int(3) - 1, c = r.int(3) - 1, d = r.int(3) - 1; env.fire(X + a, Y + c, Z + d); } };
+  const blaze = (more: number) => { if (!env.burns()) return; const fire = (x: number, y: number, z: number) => { if (env.fire(x, y, z)) b.fires++; }; fire(X, Y, Z); for (let i = 0; i < more; i++) { const a = r.int(3) - 1, c = r.int(3) - 1, d = r.int(3) - 1; fire(X + a, Y + c, Z + d); } };
   if (b.life === 2) { blaze(env.sparks()); env.rod(X, low, Z); const R = env.random; scrub(X, low, Z, { int: n => Math.floor(R() * n) }, env); }
-  if (--b.life < 0) { if (!b.flashes) return false; if (b.life < -r.int(10)) { b.flashes--; b.life = 1; env.show(x, y, z, String(r.long()), false); blaze(0); } }
+  if (--b.life < 0) { if (!b.flashes) { env.over?.(b); return false; } if (b.life < -r.int(10)) { b.flashes--; b.life = 1; env.show(x, y, z, String(r.long()), false); blaze(0); } }
   if (b.life >= 0) env.strike([x - 3, y - 3, z - 3, x + 3, y + 9, z + 3], b.hit);
   return true;
 }

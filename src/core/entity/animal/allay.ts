@@ -45,6 +45,7 @@ function bring(b: Brain): Act {
       const v = [p[0] - e.x, p[1] + 1 - e.y, p[2] - e.z], l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), k = l < f32(1e-5) ? 0 : 1, { Slot: _, ...it } = s;
       if (--s.count <= 0) e.pack = undefined; env.toss({ ...it, count: 1 }, [e.x, e.y + b.eye - f32(.2), e.z], 10, v.map((q, i) => k && q / l * f32(i === 1 ? .3 : .2)) as [number, number, number]);
       if (t % 7 === 0 && m.lvl.double() < .9) env.sound(e, 'entity.allay.throw', 1, PITCHES[m.lvl.int(16)]); m.set('grabCd', 60);
+      const n = m.get('noteAt'); if (!n) env.feat?.('thrown_item_picked_up_by_player', { item: it, entity: { type: 'allay' } }); /* ponytail: когда бросила, а не когда подобрал */ else if (m.has('noteCd')) env.feat?.('allay_drop_item_on_block', { place: { at: (x, y, z) => x || y || z ? null : 'minecraft:note_block', tool: it } });
     },
   });
 }

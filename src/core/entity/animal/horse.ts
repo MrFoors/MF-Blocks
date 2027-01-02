@@ -49,7 +49,7 @@ export function crazy(b: Brain, prio: number, speed: number, /** getMaxTemper */
     can: () => !e.tame && !!e.rider && !!(to = b.anywhere(5, 4)), go: () => !e.tame && !b.done() && !!e.rider, start: () => { b.moveTo(to!, speed); },
     tick: () => {
       if (e.tame || r.int(25) !== 0 || !e.rider) return;
-      if (r.int(calm) < (e.temper ?? 0)) { e.tame = true; b.env.hearts(e, 7); return; }
+      if (r.int(calm) < (e.temper ?? 0)) { e.tame = true; b.env.hearts(e, 7); b.env.feat?.('tame_animal', { entity: { type: e.type } }); return; }
       e.temper = Math.min(calm, (e.temper ?? 0) + 5); b.env.buck(e);
     },
   });

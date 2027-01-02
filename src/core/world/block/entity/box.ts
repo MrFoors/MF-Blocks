@@ -1,5 +1,6 @@
 // Блок-сущность с предметами (Container, WorldlyContainer, BlockEntityTicker): чем вид отличается от обычного сундука. Каждый — в своём файле, список — list.ts;
 // общие правила (переложить, вернуть, оповестить) и порядок тиков — ../../blockEntities.ts
+import type { Facts } from '../../../player/feats.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 import type { Container } from '../../containers.ts';
 import type { LampEnv } from './beacon.ts';
@@ -45,6 +46,7 @@ export const put = (s: string, prop: string, v: unknown) => s.replace(new RegExp
 
 /** что даёт ядро (server/core.ts) */
 export type Env = {
+  /** событие для достижений; near, r — если игрок не дальше */ feat?: (trigger: string, facts: Facts, near?: number[], r?: number) => void,
   /** низ мира */ min?: () => number,
   get: (x: number, y: number, z: number) => string | undefined,
   data: (k: string) => Container | undefined,

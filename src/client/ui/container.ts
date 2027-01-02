@@ -78,6 +78,7 @@ const title = (n: string, double: boolean) => double ? mc.NAMES['container.chest
 /** сундук, бочка, шалкер открыт или закрыт — слышно (ContainerOpenersCounter) */
 const creak = (k: string, ev: 'container_open' | 'container_close') => { const s = world.get(k); if (s && /^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) sendNoise(ev, s, k.split(',').map(v => +v + .5)); };
 export function openContainer(k: string) {
+  { const from = (getBe(k) as { from?: string } | null | undefined)?.from; if (from) feat('player_generates_container_loot', { name: from }); }
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
