@@ -18,7 +18,7 @@ export const lit = {
   /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 }, /** 1 — какой-то кусок сейчас проступает */ litNew: { value: 0 },
   /** как из места на экране получить луч взгляда: x · [0] + y · [1] + [2] (eyes) */ litRay: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
   /** ЗЕМЛЯ (litCheap). litTile — готовый цвет света: восемь плиток 16×16, по одной на сторону блока; litSide — на каждую сторону: от камеры до клетки, куда смотрит грань, в долях картинки света, w — где её плитка; litRel — середина окна света от камеры; litAo — как затеняются углы: a + b·x + c·x² */
-  litTile: { value: null as unknown as THREE.DataTexture }, litSide: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, litRel: { value: new THREE.Vector3() }, litAo: { value: new THREE.Vector3(1, 0, 0) }, /** 1 — углы затеняются (мягкое освещение) */ litSoft: { value: 1 },
+  litTile: { value: null as unknown as THREE.DataTexture }, litSide: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, litRel: { value: new THREE.Vector3() }, litAo: { value: new THREE.Vector3(1, 0, 0) }, /** ДЫМКА, как в игре (FogRenderer.setupFog), — большая из двух, обе растут ровно: воздух (x — откуда, y — 1 / длина) и край дальности (z, w). Ставит veil */ litAir: { value: new THREE.Vector4(0, 0, 1e9, 0) }, /** 1 — углы затеняются (мягкое освещение) */ litSoft: { value: 1 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 }, /** шар, за которым ни один из них не достаёт: середина и квадрат радиуса */ litBall: { value: new THREE.Vector4() },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
@@ -65,7 +65,7 @@ function sides(s: THREE.Object3D) {
     for (let i = 0; i < 6; i++) { const n = LV.getComponent(i >> 1) * (i & 1 ? -1 : 1), v = SUNNY[i]; if (h.isHemisphereLight) { const t = n * .5 + .5, g = h.groundColor; v[0] += (g.r + (c.r - g.r) * t) * k; v[1] += (g.g + (c.g - g.g) * t) * k; v[2] += (g.b + (c.b - g.b) * t) * k; } else { const t = d.isDirectionalLight ? Math.max(0, n) * k : k; v[0] += c.r * t; v[1] += c.g * t; v[2] += c.b * t; } } }
   lay();
 }
-const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd, litNew, litSoft;\n`;
+const UNI = `uniform highp vec4 litSrc[${SOURCES}], litBall; uniform int litN; uniform mediump sampler3D litT; uniform highp vec3 litInv, litMid, litHalf; uniform sampler2D litMap; uniform highp usampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform highp vec4 litAir; uniform float litEnd, litNew, litSoft;\n`;
 /** свет неба по столбцу в клетке lq: lw */
 const COLUMN = (at: string) => `ivec3 lq = ${at}; uvec4 lh = texelFetch(litCol, lq.xz & (textureSize(litCol, 0).x - 1), 0); int l0 = int(lh.r | (lh.g & 3u) << 8) + int(litMin), ld = lq.y >= l0 ? 15 - max(0, l0 + int(lh.b) - lq.y) : int(lh.g >> 2) - max(0, l0 - int(lh.a) - lq.y); mediump vec4 lw = vec4(float(clamp(ld, 0, 15)) / 15., 0., 1., 1.);`;
 /** свет в точке vLit: lc — цвет таблицы, lk — он же в линейном; src — с подвижными источниками (look.src).
@@ -78,8 +78,13 @@ const LIGHT = (corners: boolean, src = true) => `
     lt = lf < 0. ? mix(lt, lw, smoothstep(-12., 0., lf)) : lw; } // (вода над дном считается и под уступом) дальше окна — по столбцу (litCols.ts): открытое небо, тень под навесом, ниже — темнее; в глубине воды и под землёй темнеет так же, а не «открытое небо»
   mediump vec2 lv = min(lt.gr / max(lt.b, .07), 1.);${src ? ' lv.x = max(lv.x, lsrc);' : ''}
   mediump vec4 lc = texture2D(litMap, lv * .9375 + .03125); mediump vec3 lk = lc.rgb${corners ? ' * mix(1., .2 + .8 * lt.a, litSoft)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном`;
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('smoothstep( fogNear, fogFar, vFogDepth )', 'clamp((vFogDepth - fogNear) / (fogFar - fogNear), 0., 1.)'); // дымка игры растёт ровно
+/** сколько дымки в точке d от камеры: до воздуха — по прямой, до края дальности — цилиндром (fog_cylindrical_distance) */
+const THICK = (d: string) => `max(clamp((length(${d}) - litAir.x) * litAir.y, 0., 1.), clamp((max(length((${d}).xz), abs((${d}).y)) - litAir.z) * litAir.w, 0., 1.))`;
+/** край дальности: чётко почти до конца, туман — в последней десятой части, от 4 до 64 блоков */
+export const edgeOf = (far: number): [number, number] => [far - Math.max(4, Math.min(64, far / 10)), far];
 /** дымка в точке vLit: цвет неба за ней и сколько её; новый кусок проступает из неё же */
-const HAZE = (at = 'floor(vLit.xz + .5)', thick = 'smoothstep(fogNear, fogFar, vFogDepth)', from = 'vLit.xyz - cameraPosition', when = 'litOn > 0. && vLitH < .5') => `
+const HAZE = (at = 'floor(vLit.xz + .5)', thick = THICK('vLit.xyz - cameraPosition'), from = 'vLit.xyz - cameraPosition', when = 'litOn > 0. && vLitH < .5') => `
   vec4 haze = vec4(fogColor, ${thick});
   if (${when}) { highp vec3 fd = ${from}; if (fd.y > 0.) { float fh = length(fd.xz); if (fd.y * 32. > fh) haze.rgb = mix(litSky, fogColor, min((16. + 15.504 * fh / fd.y) / litEnd, 1.)); } /* ниже горизонта — просто дымка */
     if (litNew > 0.) { highp vec2 fp = ${at}; float ft = texelFetch(litFade, (ivec2(fp) >> 6) & ${RING - 1}, 0).r;
@@ -144,8 +149,8 @@ ${has('w') ? 'vLam = vColor;' : `{ vec3 en = normalize(transformedNormal), lam =
   // Порядок важен: сначала дымка (от неё остаётся один цвет), потом свет — чтобы разом держать как можно меньше чисел (LIGHT)
   const FOG = `mediump vec4 vHaze = vec4(0.);
 #if defined(USE_FOG) && ${dry && has('h') || soft && has('w') ? 0 : 1}
-  { mediump float thick = smoothstep(fogNear, fogFar, length(vDir)); if (thick > 0. || litNew > 0.) { ${HAZE(soft ? 'floor(vDir.xz + cameraPosition.xz + .5)' : 'floor((toCell / litInv + vDir).xz - (side < 6u ? vec2(float(side == 0u) - float(side == 1u), float(side == 4u) - float(side == 5u)) : vLitN.xz))' /* клетка самой грани, а не та, куда она смотрит */, 'thick', 'vDir', 'litOn > 0.')}
-  vHaze = haze; } } // вблизи дымки нет
+  { mediump float thick = ${THICK('vDir')}; if (thick > 0. || litNew > 0.) { ${HAZE(soft ? 'floor(vDir.xz + cameraPosition.xz + .5)' : 'floor((toCell / litInv + vDir).xz - (side < 6u ? vec2(float(side == 0u) - float(side == 1u), float(side == 4u) - float(side == 5u)) : vLitN.xz))' /* клетка самой грани, а не та, куда она смотрит */, 'thick', 'vDir', 'litOn > 0.')}
+  vHaze = haze; } } // ближе начала дымки её нет
 #endif`;
   const BODY = soft ? `${FOG}
   mediump vec3 glow = vLam;` : `uint side = vTag >> 13 & 7u; highp vec3 toCell, vLitN = vec3(0.); float tileAt = 0.;
