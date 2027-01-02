@@ -1,7 +1,7 @@
 // Край: дальние острова (EndIslandFunction), биомы по ним (TheEndBiomeSource), малые острова и хорус. Правила и числа — из игры
 import { GameRandom } from '../random.ts';
 import { perlin } from '../structure/endTerrain.ts';
-import { pillar, pillars, platform } from '../structure/endIsland.ts';
+import { pillar, pillars, platform, portal } from '../structure/endIsland.ts';
 import { chorusLinks } from '../world/block/chorus.ts';
 import { D, type Dir } from '../world/block/block.ts';
 import type { Region } from './chunk.ts';
@@ -52,8 +52,8 @@ export class Islet implements Feature {
     return true;
   }
 }
-/** EndGatewayFeature: врата у дальних островов. Блоков не ставит — отдаёт место жильцом куска `end_gateway` (клетка самих врат, коренная порода — вокруг); ведут на 100, 50, 0 */
-export class Gate implements Feature { place(w: Region, _r: GameRandom, x: number, y: number, z: number) { w.around[4].mobs.push({ type: 'end_gateway', x: x + .5, y, z: z + .5, yaw: 0 }); return true; } }
+/** EndGatewayFeature: врата у дальних островов; ведут к площадке прибытия (server/rifts.ts) */
+export class Gate implements Feature { place(w: Region, _r: GameRandom, x: number, y: number, z: number) { portal([x, y, z], (a, b, c, s) => { w.set(a, b, c, s || null); }); return true; } }
 /** EndSpikeFeature: столб целиком ставит чанк, где его середина; кристалл на нём — жилец куска */
 export class Spikes implements Feature {
   place(w: Region, _r: GameRandom, x: number, _y: number, z: number) {

@@ -60,6 +60,7 @@ export type Live = {
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { Dim } from '../core/worldgen/dims.ts';
+import type { Rift } from '../core/worldgen/rift.ts';
 import type { Fight } from '../core/entity/monster/dragonFight.ts';
 import type { Gate } from '../core/world/portal.ts';
 import type { BiomeInfo } from '../core/world/biomes.ts';
@@ -169,6 +170,7 @@ export type Action =
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean, /** измерение */ dim?: Dim, /** число мира */ seed?: string }
   /** игрок вышел из портала другого измерения у клетки at: gate — клетка портала, что там уже есть; нет или его сломали — ядро построит новый вдоль оси */
   | { t: 'arrive', at: [number, number, number], axis: 'x' | 'z', gate?: [number, number, number], /** через портал Края */ end?: boolean }
+  | /** врата Края: игрок вошёл; found — ответ на ask, null — искать не вышло */ { t: 'rift', at: number[], found?: Rift | null }
   | /** игрок уходит в другой мир: попугаи с плеч — за ним */ { t: 'depart', to: Dim, at: [number, number, number] }
   | /** ушедших записали в тот мир */ { t: 'sentOff', n: number[] }
   | /** ответ на askGate */ { t: 'gate', cell?: [number, number, number] }
@@ -206,6 +208,7 @@ export type Fx = /** морской источник: клетка, работа
   | ['hit', id: number, crit: number, hearts: number, /** искры чар */ magic: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
+  | /** врата Края: клетка; 1 — только что открылись, 0 — кто-то прошёл */ ['rift', ...number[]]
   | /** око: за ним — след портала (в воде — пузыри); разбилось; вставили в рамку */ ['eye' | 'eyeBreak' | 'socket', ...number[]]
   | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
   | /** заряд скалка: сколько и на каких гранях; 0 — кончился */ ['charge', x: number, y: number, z: number, n: number, faces: string[]] | /** вспышка катализатора */ ['souls', x: number, y: number, z: number] | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
@@ -243,6 +246,7 @@ export type Event =
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
   | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
+  /** врата Края: найди, куда ведут эти; игрок — туда; земля пришла — стань здесь */ | { t: 'rift', ask?: number[], to?: number[], pos?: number[], dmg?: number }
   /** ответ на arrive: портал, куда вышел */ | { t: 'arrived', gate: Gate | null, /** на ком приехал */ steed?: number }
   /** есть ли рядом с этой точкой портал в записях */ | { t: 'askGate', at: [number, number, number], r: number }
   /** вошёл в портал верхом или бросил туда жемчуг */ | { t: 'carried', pearl?: boolean, to: Dim, at: [number, number, number], axis: 'x' | 'z', rel: [number, number, number] }

@@ -22,6 +22,7 @@ import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 import { landUrl } from './worlds.ts';
 import { FAST, cost as price, first2, near as nearTo } from './ahead.ts';
+import type { Rift } from '../core/worldgen/rift.ts';
 import { loadChunk, loadFocus, loadTile } from './loading.ts';
 
 type Rec = { p: string[], c: number[], b?: Record<string, any> };
@@ -136,7 +137,9 @@ export async function genSpeed(threads: number) {
     w.postMessage({ seed: '20261225', gen: GEN, threads, blocks: BLOCKS }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
 }
 /** /locate: ищет поток земли — у него и числа мира. ponytail: ответы — по порядку просьб; две сразу — вторая может обогнать, поэтому шлём по одной */ const seeks: [(v: any) => void, (e: Error) => void][] = []; let turn: Promise<unknown> = Promise.resolve();
-export function seek(q: { kinds?: string[], biome?: string, at: number[] }): Promise<{ kind: string, at: number[] } | null> { if (!worker) return Promise.resolve(null); const p = turn.then(() => new Promise<any>((ok, no) => { seeks.push([ok, no]); worker!.postMessage({ find: q }); })); turn = p.catch(() => { }); return p; }
+const inquire = (m: object) => { if (!worker) return Promise.resolve(null); const p = turn.then(() => new Promise<any>((ok, no) => { seeks.push([ok, no]); worker!.postMessage(m); })); turn = p.catch(() => { }); return p; };
+export const seek = (q: { kinds?: string[], biome?: string, at: number[] }): Promise<{ kind: string, at: number[] } | null> => inquire({ find: q });
+/** куда ведут врата Края */ export const seekRift = (at: number[]): Promise<Rift | null> => inquire({ rift: at });
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
 /** правки куска — в late */

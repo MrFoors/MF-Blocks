@@ -83,6 +83,7 @@ import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/p
 import { fluidOf, Fluids } from '../core/world/fluid.ts';
 import { PORTAL, gateAt, raise, sheet, type Axis, type Gate } from '../core/world/portal.ts';
 import { Passage } from './passage.ts';
+import { Rifts } from './rifts.ts';
 import { DIMS, type Dim } from '../core/worldgen/dims.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
@@ -445,10 +446,10 @@ export class Core {
       recall: () => { const l = this.waiting.filter(chief); if (l.length) { this.waiting = this.waiting.filter(e => !chief(e)); this.restoreEnts(l); } },
       top: (x, z) => { let y = w.endless ? this.topOf(x, z) : w.top(x, z); for (; y >= w.min; y--) { const s = w.at(x, y, z); if (s && (/^minecraft:(water|lava)\b/.test(s) || (env.boxes(s)?.length ?? 1) > 0)) break; } return y + 1; },
       mobs: () => this.sim.filter(e => e.kind === 'mob') as Mob[], spawn: (t, x, y, z, yaw = 0) => { const rec = this.mobs.replay?.[0]?.[8], e = this.mobs.born(t, x, y, z); e.rot = rec ? Math.fround(+String(rec).split(':')[1]) : yaw; this.wake(); return e; }, fly: e => setPhase(this.mobs.brain(e), PHASE.hold), remove: e => { if (!e.removed) this.mobs.remove(e); }, changed: e => { this.mobs.changed.add(e); },
-      explode: (e, x, y, z, r, blocks) => { this.tnt.explode(x, y, z, r, e, false, false, 0, !blocks); this.wake(); }, roar: (x, y, z) => this.snd(x, y, z, 'entity.ender_dragon.growl', 64, .8 + Math.random() * .3), gateway: (x, y, z) => { this.snd(x + .5, y + .5, z + .5, 'block.end_gateway.spawn', 10, (1 + (Math.random() - Math.random()) * .2) * .7); this.fx.push(['burst', x + .5, y + .5, z + .5]); },
+      explode: (e, x, y, z, r, blocks) => { this.tnt.explode(x, y, z, r, e, false, false, 0, !blocks); this.wake(); }, roar: (x, y, z) => this.snd(x, y, z, 'entity.ender_dragon.growl', 64, .8 + Math.random() * .3), gateway: (x, y, z) => { this.fx.push(['rift', x, y, z, 1]); this.snd(x + .5, y + .5, z + .5, 'block.end_gateway.spawn', 10, (1 + (Math.random() - Math.random()) * .2) * .7); this.fx.push(['burst', x + .5, y + .5, z + .5]); },
       random: () => (env.random || Math.random)(), wreck: () => this.end || !!this.rules.dragon, shattered: (d, gem, mine) => shattered(this.mobs, d, gem, mine) },
       { cells: c => this.send({ t: 'cells', cells: c }), zone: (k, v) => { this.world.setBiome(k.slice(2), v); this.dataOut.set(k, v); }, told: (p, done) => this.send({ t: 'island', p, done }), step: ch => { this.setData(ch[ch.length - 1][0], ch[ch.length - 1][2]); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = []; this.flush(); } });
-    const ents = this.level.onEntities; this.level.onEntities = () => { for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); ents?.(); }; // бой с драконом — перед сущностями (ServerLevel.tick)
+    const ents = this.level.onEntities; this.level.onEntities = () => { for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); if (this.end) this.rifts.tick(); ents?.(); }; // бой с драконом — перед сущностями (ServerLevel.tick)
     this.fluids.inEnd = (x, y, z) => this.end || [...this.ends.fights.values()].some(f => f.holds({ x, y, z } as Mob));
     this.gauge(); const far = (x: number, z: number) => this.afar(x, z); this.grow.far = this.hop.far = this.level.blockTicks.far = this.level.fluidTicks.far = far;
   }
@@ -555,6 +556,7 @@ export class Core {
       case 'arrive': { const gate = a.end ? null : this.forge(a.at, a.axis, a.gate); if (a.end && this.end) this.landing(); let steed: number | undefined;
         for (const g of this.passage.follow(gate)) { const e = g.ents[0] as Mob | undefined; if (g.with === 'birds') for (const b of g.ents as Mob[]) { this.mobs.remove(b); this.birds.push(b); this.birdT = this.level.time; } else if (g.with === 'ride' && e && !e.removed) { e.rider = { fwd: 0, side: 0, yaw: e.rot ?? 0, pitch: 0 }; steed = e.id; } }
         if (this.birds.length) this.sayBirds(); this.wake(); this.send({ t: 'arrived', gate, steed }); break; }
+      case 'rift': if (a.found === undefined) this.rifts.player(a.at); else this.rifts.found(a.at, a.found); this.wake(); break;
       case 'depart': this.passage.birds(a.to, this.birds.map(b => this.saveEnt(this.landed(b))), a.at); this.birds = []; this.sayBirds(); break;
       case 'sentOff': this.passage.gone = this.passage.gone.filter(g => !a.n.includes(g.n)); break;
       case 'gate': this.passage.answer(a.cell); this.wake(); break;
@@ -747,10 +749,12 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     return g; }
   /** площадка прибытия в Край: встаёт заново при каждом переходе, лишнее ломается (createEndPlatform) */
   private landing() { platform(this.swap); this.afterSim(this.red.take()); this.wake(); this.flushNow(); } private swap: Put = () => { };
+  private rifts = new Rifts({ fight: () => this.end ? this.ends.fights.get(HOME)?.st ?? null : null, time: () => this.level.time, get: (x, y, z) => this.world.at(x, y, z), put: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s || null); this.wake(); }, awake: (x, z) => !this.world.endless || this.awake.has(ck(x >> 6, z >> 6)),
+    ask: at => this.send({ t: 'rift', ask: at }), go: to => this.send({ t: 'rift', to }), land: (pos, dmg) => this.send({ t: 'rift', pos, dmg }), flare: (at, born) => { this.fx.push(['rift', ...at, +born]); } });
   /** мобы, предметы, вагонетки — через портал */
   private passage = new Passage({ dim: () => this.dim, sim: () => this.sim, get: (x, y, z) => this.world.at(x, y, z), minY: () => this.world.min, id: (x, y, z) => this.world.idAt(x, y, z), pal: () => this.world.pal, open: to => to !== 'the_nether' || this.rule('allow_entering_nether_using_portals') !== false,
     take: e => { const s = this.saveEnt(e as SimEnt); this.goneEnt(e as SimEnt); this.sim.splice(this.sim.indexOf(e as SimEnt), 1); return s; }, put: l => { const n = this.sim.length; this.restoreEnts(l as SimEnt[]); this.wake(); return this.sim.slice(n); },
-    awake: (x, z) => !this.world.endless || this.awake.has(ck(x >> 6, z >> 6)), forge: (at, axis, cell) => this.forge(at, axis, cell), ask: (at, r) => this.send({ t: 'askGate', at, r }), home: () => this.wildHome ?? [0, 63, 0], landing: () => this.landing(), top: (x, z) => this.ends.top(x, z), carry: g => this.send({ t: 'carried', pearl: g.with === 'pearl' || undefined, to: g.to, at: g.at, axis: g.axis, rel: g.rel }) });
+    awake: (x, z) => !this.world.endless || this.awake.has(ck(x >> 6, z >> 6)), forge: (at, axis, cell) => this.forge(at, axis, cell), ask: (at, r) => this.send({ t: 'askGate', at, r }), home: () => this.wildHome ?? [0, 63, 0], rift: at => this.rifts.enter(at), pearl: at => this.rifts.player(at, 5), spot: w => this.rifts.spot(w), landing: () => this.landing(), top: (x, z) => this.ends.top(x, z), carry: g => this.send({ t: 'carried', pearl: g.with === 'pearl' || undefined, to: g.to, at: g.at, axis: g.axis, rel: g.rel }) });
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
   /** измерение открытого мира */ private dim: Dim = 'overworld'; private get hell() { return this.dim === 'the_nether'; } private get end() { return this.dim === 'the_end'; }
   /** насколько небо темнее полудня; в Крае время стоит: ни дня, ни ночи */ private dusk() { return this.end ? 0 : darken(this.day.t, this.sky()); } private gloom() { return this.end || dark(this.day.t, this.sky()); }
@@ -780,7 +784,7 @@ const out: SimEnt[] = [], [x0, y0, z0, x1, y1, z1] = b;
     hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; }); // снизу вверх, с севера на юг, с запада на восток
     this.hop.load(hk); this.ripen();
     const far = (e: SimEnt) => !!a.endless || !!a.stream && !this.world.chunks.has(chunkOf(e)), sim = (a.live?.sim || []) as SimEnt[]; this.waiting = sim.filter(far); this.restoreEnts(sim.filter(e => !far(e)));
-    this.passage.load(!!a.endless, a.live); this.ends.load(); if (this.end && a.endless) this.ends.start(HOME, a.live?.dragon ?? { at: [0, 0, 0], seed: a.seed ?? '0', portal: -1, killed: false, before: false, gates: gateOrder(BigInt(a.seed ?? 0)) }); this.wake();
+    this.passage.load(!!a.endless, a.live); this.ends.load(); if (this.end && a.endless) this.ends.start(HOME, a.live?.dragon ?? { at: [0, 0, 0], seed: a.seed ?? '0', portal: -1, killed: false, before: false, gates: gateOrder(BigInt(a.seed ?? 0)) }); this.rifts.clear(); this.wake();
   }
 
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────

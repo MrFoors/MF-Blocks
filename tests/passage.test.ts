@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
 import { makeEnv } from '../src/server/env.ts';
+import { portal } from '../src/core/structure/endIsland.ts';
 import { shapeAt, cells, PORTAL } from '../src/core/world/portal.ts';
 const made = (dim: string, live: any, axis: 'x' | 'z' | null) => {
   const w = new World(), sent: any[] = []; for (let x = -20; x < 21; x++) for (let z = -20; z < 21; z++) w.set(`${x},59,${z}`, 'minecraft:stone');
@@ -44,4 +45,11 @@ test('портал Края: туда — на площадку лицом на 
   assert.equal(e.world.get('98,48,-2'), 'minecraft:obsidian'); assert.equal(e.world.get('99,49,1'), undefined, 'лишнее сломано'); const cow = e.sim.find((o: any) => o.type === 'cow'); assert.deepEqual([cow.x, cow.y, cow.z, cow.rot], [100.5, 50, .5, 90]);
   const { c: n } = hole('the_end'); n.handle({ t: 'wild', seed: '1', home: [5, 64, -7] }); const h = n.mobs.spawn('horse', .5, 60.5, .5, 30); h.rider = { fwd: 0, side: 0, yaw: 0, pitch: 0 }; ticks(n, 3); assert.equal(n.sim.length, 1); h.rider = undefined; ticks(n, 3); assert.equal(n.passage.gone[0].to, 'overworld');
   const { c: o } = made('overworld', { sim: [], guests: JSON.parse(JSON.stringify(n.passage.gone)) }, null); o.handle({ t: 'wild', seed: '1', home: [5, 64, -7] }); o.passage.greet(); const back = o.sim[0]; assert.deepEqual([back.type, back.x, back.y, back.z], ['horse', 5.5, 60, -6.5]);
+});
+test('врата Края: дороги нет — спрашивает страницу, вторые врата встают, моб и игрок проходят, обратно — к первым', () => {
+  const { c, sent } = made('the_end', undefined, null); c.ends.start('end', { at: [0, 0, 0], seed: '1', portal: 5, killed: true, before: true, gates: [] });
+  const w = c.world; portal([0, 65, 0], (x, y, z, s) => { if (s) w.set(`${x},${y},${z}`, s); else w.delete(`${x},${y},${z}`); }); for (let x = 290; x < 311; x++) for (let z = -10; z < 11; z++) w.set(`${x},50,${z}`, 'minecraft:end_stone');
+  c.handle({ t: 'rift', at: [0, 65, 0] }); assert.deepEqual(sent.find(m => m.t === 'rift').ask, [0, 65, 0]); c.handle({ t: 'rift', at: [0, 65, 0], found: { exit: [300, 60, 0], cells: [[300, 52, 5, 'minecraft:end_stone']] } });
+  assert.deepEqual(sent.find(m => m.t === 'rift' && m.to).to, [300, 60, 0]); ticks(c, 1); assert.equal(w.get('300,60,0'), 'minecraft:end_gateway'); assert.equal(w.get('300,62,0'), 'minecraft:bedrock'); assert.deepEqual(sent.find(m => m.t === 'rift' && m.pos).pos, [300.5, 53, 5.5]);
+  c.player = [14.7, 60, 14.7, 15.3, 61.8, 15.3]; ticks(c, 45); const e = c.mobs.spawn('endermite', .5, 65, .5, 30); ticks(c, 25); assert.ok(Math.abs(e.x - 300) < 1 || c.sim.some((o: any) => o.type === 'endermite' && o.x > 290), 'моб там'); assert.equal(c.rifts.way([300, 60, 0]).join(), '0,65,0');
 });

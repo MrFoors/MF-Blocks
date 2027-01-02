@@ -33,8 +33,10 @@ export function podium(y: number, open: boolean, put: Put, drop: Put = put) {
   for (let b = 0; b < 4; b++) put(0, y + b, 0, BEDROCK);
   for (const [f, a, c] of [['north', 0, -1], ['east', 1, 0], ['south', 0, 1], ['west', -1, 0]] as const) put(a, y + 2, c, `minecraft:wall_torch[facing=${f}]`);
 }
-export function gate(n: number, put: Put) {
-  const [x, y, z] = gateAt(n); for (let c = -1; c <= 1; c++) for (let b = -2; b <= 2; b++) for (let a = -1; a <= 1; a++) { const end = Math.abs(b) === 2, axis = !a || !c, mid = !a && !c; put(x + a, y + b, z + c, mid && !b ? 'minecraft:end_gateway' : !b || !(end ? mid : axis) ? '' : BEDROCK); }
+export const gate = (n: number, put: Put) => portal(gateAt(n), put);
+/** врата в клетке */
+export function portal([x, y, z]: number[], put: Put) {
+  for (let c = -1; c <= 1; c++) for (let b = -2; b <= 2; b++) for (let a = -1; a <= 1; a++) { const end = Math.abs(b) === 2, axis = !a || !c, mid = !a && !c; put(x + a, y + b, z + c, mid && !b ? 'minecraft:end_gateway' : !b || !(end ? mid : axis) ? '' : BEDROCK); }
 }
 /** площадка, куда попадают из обычного мира */
 export const platform = (put: Put) => { for (let c = -2; c <= 2; c++) for (let b = -1; b < 3; b++) for (let a = 98; a <= 102; a++) put(a, 49 + b, c, b < 0 ? OBSIDIAN : ''); };
