@@ -99,7 +99,7 @@
 
 ## 7. Команды
 
-**Есть 22:** tp, teleport, give, clear, effect, enchant, experience, xp, fill, setblock, summon, kill, gamemode, gamerule, time, weather, locate, seed, difficulty, help, spawnpoint, setworldspawn. `gamemode` пока без наблюдателя и приключения.
+**Есть 23:** spectate, tp, teleport, give, clear, effect, enchant, experience, xp, fill, setblock, summon, kill, gamemode, gamerule, time, weather, locate, seed, difficulty, help, spawnpoint, setworldspawn. `gamemode` пока без наблюдателя и приключения.
 
 **Полезны в одиночном мире, нет:** clone, fillbiome, place, tick, damage, ride, rotate, particle, playsound, stopsound, title, advancement, recipe, raid, random, attribute, worldborder, spreadplayers, tag, bossbar.
 

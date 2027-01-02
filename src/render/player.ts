@@ -171,8 +171,8 @@ const feet = { hidden: false, y: 0 };
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 /** LivingEntityRenderer.solveBodyRot: верхом тело — как у моба, а голова поворачивается от него не больше чем на 85° */
 function astride(yaw: number, steed: number) { const d = Math.max(-85, Math.min(85, wrap(yaw - steed))); return yaw - d + (d * d > 2500 ? d * .2 : 0); }
-export function placePlayer(p: { /** невидим: видно только броню и вещи */ hidden?: boolean, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** крутится за трезубцем: сколько тиков */ spin?: number, /** летит на элитрах: сколько тиков и скорость */ glide?: { t: number, v: number[] } | null, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
-  root.visible = !!p; if (!p || !parts.head) return; feet.hidden = !!p.hidden; feet.y = p.y; mat.visible = !p.hidden;
+export function placePlayer(p: { /** наблюдатель: только голова, бледная (PlayerModel.setupAnim, isSpectator) */ ghost?: boolean, /** невидим: видно только броню и вещи */ hidden?: boolean, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** крутится за трезубцем: сколько тиков */ spin?: number, /** летит на элитрах: сколько тиков и скорость */ glide?: { t: number, v: number[] } | null, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
+  root.visible = !!p; if (!p || !parts.head) return; feet.hidden = !!p.hidden || !!p.ghost; if (mat.transparent !== !!p.ghost) { mat.transparent = !!p.ghost; mat.opacity = p.ghost ? .15 : 1; mat.alphaTest = p.ghost ? .01 : .1; mat.needsUpdate = true; } for (const n of ['body', 'right_arm', 'left_arm', 'right_leg', 'left_leg']) parts[n].visible = !p.ghost; feet.y = p.y; mat.visible = !p.hidden;
   const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor, S.wingO.map((v, i) => lerp(p.a, v, S.wing[i])).concat(p.crouch ? 3 : 0));
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
@@ -234,7 +234,8 @@ dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new T
 export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, off: string | null, armor: (It | null)[]) {
   if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = Math.atan(dx / 40) * 20, ay = Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
-  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
+  const ghost = document.body.classList.contains('ghost'); if (ghost) { item = off = null; armor = []; }
+  placePlayer({ ghost, x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
   shot(ir, cv, w, h, size, gh, .9 + .0625);
   scene.add(root); root.visible = vis; root.updateMatrixWorld(true);

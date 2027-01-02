@@ -26,6 +26,9 @@ import { flock } from './mob/flock.ts';
 
 export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
+/** чьими глазами смотрит наблюдатель: сам моб не рисуется (LevelExtractor: entity != camera.entity()) */ export const through = { id: null as number | null };
+/** наблюдатель видит невидимых — бледными (Entity.isInvisibleTo, LivingEntityRenderer: forceTransparent) */ let sees = false; export function seeAll(on: boolean) { if (on === sees) return; sees = on; for (const v of mobs.values()) dress(v); wake(); }
+const pale = new Map<THREE.Material, THREE.Material>(), faint = (m: THREE.Material) => { let p = pale.get(m); if (!p) { p = m.clone(); p.transparent = true; p.opacity = .15; p.alphaTest = .01; p.depthWrite = false; pale.set(m, p); } return p; };
 
 function build(v: View, tpl: Tpl) {
   for (const { json, skin, dye, over } of tpl) {
@@ -43,7 +46,7 @@ function build(v: View, tpl: Tpl) {
   LOOKS[v.type].built?.(v); dressUp(v, v.gear); dress(v); halo(v); wake();
 }
 /** материалы: обычный или красный, дальше — своё у вида */
-function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
+function dress(v: View) { const hid = !!(v.act >> 24 & 1), seen = !hid || sees; for (const [m, s] of v.meshes) { m.material = hid && sees ? faint(s[v.red]) : s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = !hid; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
 /** другая модель или картинка (вырос, приручён, разозлился) — собрать заново */
 function shape(v: View, grew: boolean, ready?: () => void) {
   const layers = LOOKS[v.type].layers(v), look = lookKey(layers); if (look === v.look) return; v.look = look;
@@ -148,7 +151,7 @@ sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
 // за стеной не рисуем, в одиночном мире — и дальше, чем в игре (LevelExtractor.isEntityVisible, Entity.shouldRenderAtSqrDistance: 64 блока на блок размера)
-crowd.push((k, shown) => { const p = cam.position; for (const [id, v] of mobs) { const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && (!!(v.act & GLOW) || shown(q.x, q.y, q.z, q.w / 2 + .5, q.h)); }
+crowd.push((k, shown) => { const p = cam.position; for (const [id, v] of mobs) { if (id === through.id) { v.obj.visible = false; continue; } const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && (!!(v.act & GLOW) || shown(q.x, q.y, q.z, q.w / 2 + .5, q.h)); }
   const t0 = performance.now(); flock(p, mobs.values()); took('мобы: сетки', t0); });
 /** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */
 export function mobDoll(id: number, ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, gh: number, ax: number, ay: number) {

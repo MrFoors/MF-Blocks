@@ -20,6 +20,7 @@ import { DIM, SOLO, store } from './state.ts';
 import { dGet, dKeys, dNone, dOpen, dPut, dataBox, directDisk } from './ui/projects.ts';
 import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
+import { rule } from '../render/gfx.ts';
 import { landUrl } from './worlds.ts';
 import { FAST, cost as price, first2, near as nearTo } from './ahead.ts';
 import type { Rift } from '../core/worldgen/rift.ts';
@@ -84,11 +85,11 @@ const isle = (x: number, z: number, at: number[]) => DIM === 'the_end' && x >= -
 /** недостающие куски; какой раньше — ahead.ts */
 function pump() {
   if (!worker || !placed || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, L = DIM === 'the_end' ? Math.max(R, 400) : R, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0], v = walker ? [walker.vx * 20, walker.vz * 20] : [0, 0];
-  lanes(at, Math.hypot(v[0], v[1]) >= FAST); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !isle(...ckXZ(k) as [number, number], at)), have = gone.length ? inside() : null;
+  const still = !!walker?.ghost && !rule('spectators_generate_chunks'); /* наблюдателю — только готовая земля (ChunkMap.skipPlayer) */ lanes(at, Math.hypot(v[0], v[1]) >= FAST); const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !isle(...ckXZ(k) as [number, number], at)), have = gone.length ? inside() : null;
   for (const k of gone) { if (world.unsaved.has(k) || JSON.stringify(have!.get(k) ?? {}) !== wrote.get(k)) { jot(k, have!); world.unsaved.delete(k); saveWorld(); } leave(k); } // не записанное ждёт в late, а не держит в памяти весь кусок: запись — раз в 5 минут, за полёт их набрались бы сотни
   if (ring && drawn() === 9) { ring = false; worker.postMessage({ map: false }); /* карта загрузки больше не нужна */ } const hx = Math.floor(home[0] / CH), hz = Math.floor(home[1] / CH);
   while (reading < 8) { const old = busy >= ahead; /* потоки заняты новой землёй — готовую с устройства берём всё равно: раньше она ждала вместе с новой */ let best = -1, cost = Infinity; const later: [number, number][] = [];
-    for (let x = Math.floor((at[0] - L) / CH); x <= Math.floor((at[0] + L) / CH); x++) for (let z = Math.floor((at[1] - L) / CH); z <= Math.floor((at[1] + L) / CH); z++) { const k = ck(x, z); if (asked.has(k) || bench.fed && !kept.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R && !isle(x, z, at)) continue;
+    for (let x = Math.floor((at[0] - L) / CH); x <= Math.floor((at[0] + L) / CH); x++) for (let z = Math.floor((at[1] - L) / CH); z <= Math.floor((at[1] + L) / CH); z++) { const k = ck(x, z); if (asked.has(k) || (bench.fed || still) && !kept.has(k) || ring && (Math.abs(x - hx) > 1 || Math.abs(z - hz) > 1)) continue; const d = near(k, at[0], at[1]); if (d > R && !isle(x, z, at)) continue;
       const c = price(x, z, at, look, v); if (old && !kept.has(k)) { later.push([k, c]); continue; } if (c < cost) { cost = c; best = k; } }
     if (best < 0) { const l = first2(later), s = l.join(); if (s && s !== hinted) { hinted = s; worker.postMessage({ soon: l.map(ckXZ) }); } return; } asked.add(best); ask(best); } // с устройства — по 8 разом: потоки генерации не заняты
 }

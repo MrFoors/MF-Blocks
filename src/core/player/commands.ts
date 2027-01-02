@@ -82,7 +82,7 @@ const text: Arg = { read(r) { const s = r.rest; r.at = r.text.length; return s; 
 export const EDGE = 2000000;
 
 const MODES = ['survival', 'creative', 'adventure', 'spectator'], MARKS = ['day', 'noon', 'night', 'midnight'];
-const mode: Arg = { read(r) { const from = r.at, s = r.word(); if (!MODES.includes(s)) { r.at = from; throw new Err('argument.gamemode.invalid', 'Unknown game mode: %s', s).on(r); } return s; }, hint: pick(MODES.slice(0, 2)) }; // приключение и наблюдатель — потом
+const mode: Arg = { read(r) { const from = r.at, s = r.word(); if (!MODES.includes(s)) { r.at = from; throw new Err('argument.gamemode.invalid', 'Unknown game mode: %s', s).on(r); } return s; }, hint: pick(MODES.filter(m => m !== 'adventure')) }; // приключение и наблюдатель — потом
 /** дерево: solo — одиночный мир (в редакторе — только перенос), cheats — «Разрешить команды» */
 export function tree(solo: boolean, cheats: boolean): Node {
   const ent = who(false, false), folk = who(false, true), one1 = who(true, true), num = (name: string, min?: number, max?: number, run?: string, ...kids: Node[]) => arg(name, int(min, max), run, ...kids);
@@ -106,6 +106,7 @@ export function tree(solo: boolean, cheats: boolean): Node {
       lit('setblock', undefined, arg('pos', cell, undefined, arg('block', block, 'setblock', ...['destroy', 'keep', 'replace', 'strict'].map(w => lit(w, 'setblock'))))),
       lit('setworldspawn', 'worldspawn', arg('pos', cell, 'worldspawn', arg('rotation', rotation, 'worldspawn'))),
       lit('spawnpoint', 'spawnpoint', arg('targets', folk, 'spawnpoint', arg('pos', cell, 'spawnpoint', arg('rotation', rotation, 'spawnpoint')))),
+      lit('spectate', 'spectate', arg('target', who(true, false), 'spectate', arg('player', who(true, true), 'spectate'))),
       lit('summon', undefined, arg('entity', kind('entity_type', SUMMON), 'summon', arg('pos', vec3, 'summon'))),
       lit('time', undefined, lit('set', undefined, arg('time', time(), 'timeSet'), arg('timemarker', { ...id, hint: rest => ids(rest, MARKS) }, 'timeMark')), lit('add', undefined, arg('time', time(-2147483648), 'timeAdd')), lit('query', undefined, lit('time', 'timeQuery'))),
       lit('weather', undefined, ...['clear', 'rain', 'thunder'].map(w => lit(w, 'weather'))));

@@ -32,7 +32,7 @@ export const LIVE = new Set([
   'spawn_monsters', 'spawn_phantoms', 'spawn_patrols', 'spawn_wandering_traders', 'raids', 'natural_health_regeneration', 'fall_damage',
   'fire_damage', 'drowning_damage', 'freeze_damage', 'keep_inventory', 'immediate_respawn', 'max_entity_cramming',
   'mob_griefing', 'mob_drops', 'entity_drops', 'tnt_explodes', 'players_sleeping_percentage', 'water_source_conversion', 'lava_source_conversion',
-  'max_snow_accumulation_height', 'spawn_wardens', 'spawner_blocks_work', 'forgive_dead_players', 'ender_pearls_vanish_on_death', 'show_death_messages',
+  'max_snow_accumulation_height', 'spawn_wardens', 'spawner_blocks_work', 'forgive_dead_players', 'ender_pearls_vanish_on_death', 'show_death_messages', 'spectators_generate_chunks',
 ]);
 export const ruleOf = (set: RuleSet | undefined, id: string): Rule => set?.[id] ?? DEF.get(id) ?? true;
 /** значение из текста: true, false или число в пределах; не годится — null */

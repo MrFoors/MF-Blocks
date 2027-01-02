@@ -88,7 +88,7 @@ export function bindSlots(root: HTMLElement, o: Opt) {
   root.addEventListener('wheel', e => { const m = o.menu(), i = num(hover), it = m && !m.carried && i >= 0 && hover && root.contains(hover) ? m.slots[i].get() : null, k = sees(it); if (!k) return; // BundleMouseActions
     e.preventDefault(); e.stopPropagation(); const c = Math.max(-1, chosen.i + Math.sign(e.deltaY)); chosen.i = c < 0 ? k - 1 : c % k; o.tip?.(it, hover, e.clientX, e.clientY - 8); }, { passive: false });
   root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('keydown', e => { const m = o.menu(); if (!m || !hover || !root.contains(hover) || (e.target as HTMLElement)?.tagName === 'INPUT') return; const i = num(hover);
+  addEventListener('keydown', e => { const m = o.menu(); if (!m || document.body.classList.contains('ghost') || !hover || !root.contains(hover) || (e.target as HTMLElement)?.tagName === 'INPUT') return; const i = num(hover);
     if (/^Digit[1-9]$/.test(e.code)) m.swap(i, +e.code[5] - 1); else if (e.code === 'KeyF') m.swap(i, 40); else if (e.code === 'KeyQ') m.toss(i, e.ctrlKey); else return;
     e.preventDefault(); e.stopImmediatePropagation(); o.changed(); }, { capture: true });
 }
