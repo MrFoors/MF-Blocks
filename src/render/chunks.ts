@@ -37,6 +37,13 @@ export function applyShadows() {
 export const matOf = (m: THREE.Mesh) => m.material as THREE.Material;
 export function casts(m: THREE.Mesh) { return shadowsOn && !matOf(m).transparent && !m.userData.deco && !m.userData.twig;
 }
+/** клетки, которые едут от поршня (slides.ts): в мире блок уже на новом месте, а на картинке там пока пусто. Пока собирается сетка, в слоях на их месте 0 — так видны и грани соседей */
+export const hollow = new Map<string, number[]>();
+function unfilled<T>(f: () => T): T {
+  if (!hollow.size) return f(); const back: [Uint16Array, number, number][] = [];
+  for (const [x, y, z] of hollow.values()) { const l = world.chunks.get(ck(x >> 6, z >> 6))?.layers.get(y), i = (z & 63) << 6 | x & 63; if (l?.[i]) { back.push([l, i, l[i]]); l[i] = 0; } }
+  try { return f(); } finally { for (const [l, i, v] of back) l[i] = v; }
+}
 /** клетки, что рисуются иначе, чем стоят: сундук без крышки, раскрытая бочка (lids.ts). Состояния — своими номерами после палитры: номера не меняются, пока куски в памяти */
 export const bare = new Map<string, string>(); const BARE = 1e6, bareStates: string[] = [];
 const bareId = (s: string) => { let i = bareStates.indexOf(s); if (i < 0) i = bareStates.push(s) - 1; return BARE + i; };
@@ -79,7 +86,7 @@ export const built = { ms: 0, worst: 0, n: 0 }; // сборка кусков: с
 export const M4 = new THREE.Matrix4();
 // цвет по биому (трава, листва, сухая листва, вода) в блоке: среднее 5×5, как в игре; кэш — пока биомы не меняли
 const bcol = new Map<number, Map<number, number[] | null>>(), flats = new Map<Tint, number[]>(), tcol = new THREE.Color(), TINT: Record<Tint, number> = { grass: 0, foliage: 1, dry: 2, water: 3 }; let bcolVer = -1, /** сглаживание биомов, с которым посчитано */ bcolR = 2;
-function biomeRGB(kind: Tint, x: number, y: number, z: number) {
+export function biomeRGB(kind: Tint, x: number, y: number, z: number) {
   if (bcolR !== (gfx.blend ?? 2)) { bcolR = gfx.blend ?? 2; bcol.clear(); }
   if (bcolVer !== world.bioVer) { if (!world.endless) bcol.clear(); flats.clear(); bcolVer = world.bioVer; } // бесконечный мир: биомы не меняют, а новый кусок на готовые цвета не влияет: страница собирает только куски, у которых все соседи есть (edged). Раньше память стиралась с каждым куском, и вода у правки красилась заново
   const make = (hex: number) => { tcol.setHex(hex); return [tcol.r, tcol.g, tcol.b, srgb(tcol.r), srgb(tcol.g), srgb(tcol.b)]; };
@@ -100,7 +107,7 @@ export const undone = () => world.endless ? todo() + jobs.working() : pending.si
 /** в куске нет ни блока (Край): рисовать нечего, но он на месте */ export const bareSky = (k: number) => world.chunks.get(k)?.layers.size === 0;
 /** сколько из девяти кусков вокруг места уже нарисовано. Что дальше дальности (углы при «64»; игрока унесло — /tp, смерть), рисоваться и не будет — не ждём: иначе вход стоял минуту, а дальняя земля не приходила никогда (tiles.ts, ring) */ export const around = (px: number, pz: number) => { const x = Math.floor(px / CH), z = Math.floor(pz / CH); let n = 0; for (let i = 0; i < 9; i++) { const k = ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)); if (chunkMeshes.has(k) || far(k, 16) || bareSky(k)) n++; } return n; };
 /** эта клетка мира изменилась, а картинка ещё прежняя */
-export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)); };
+export const stale = (x: number, y: number, z: number) => { const k = ck(x >> 6, z >> 6), q = Math.floor(y / SLAB) * 16 + ((z >> 4 & 3) << 2 | x >> 4 & 3), in1 = (s: Set<number> | null | undefined) => !s || s.has(q); return world.touched.has(k) && in1(world.touchedY.get(k)) || pending.has(k) && in1(pendingY.get(k)) || !!made.get(k)?.has(q) || !!joined.get(k) && !!slabCache.get(k)?.has(q) && !joined.get(k)!.keys.includes(q); }; // последнее: собрана, но в сетки кадра ещё не вклеена
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || jobs.canSend(c) || edged(c)) n++; return n; };
 /** пришёл сосед: у готовых кусков вокруг собрать заново клетки у этого края (угловому — один столбец клеток: там цвет травы и высота воды). Где по обе стороны всё сплошное или пусто — ничего не изменится */
 function rims() {
@@ -145,7 +152,7 @@ const cellsOf = (c: { layers: Map<number, Uint16Array> }): ReadonlySet<number> =
 /** отдать клетки куска потоку; deep — у каких только узнать, сквозь что в них видно */
 function give(k: number, need: number[], deep: Set<number> | null) {
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: leafLook(), blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), deep);
+  return unfilled(() => jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, Bk, fall: Fall, water: world.id(WATER), leaves: leafLook(), blend: gfx.blend ?? 2, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids, world.id(STONE), deep));
 }
 /** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined, /** не все соседи на месте: на странице собирать нельзя */ alone = false): boolean | 'busy' {
@@ -361,7 +368,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity,
   const todo = [...have].filter(q => !cache!.has(q) || ys?.has(q)); // не задетые — из памяти
   const done = now ? undefined : made.get(k); if (!now) made.delete(k); const make = todo.length ? mesher(env()) : null!, all = done?.size ? [...new Set([...done, ...todo])].filter(q => have.has(q)) : todo;
   for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) { if (done || joined.has(k)) made.set(k, new Set([...done ?? [], ...todo.slice(0, n)])); /* собрано, но в кадре их ещё нет. Раньше кусок без made о них забывал: рядом с игроком оставалась прежняя картинка — вода обрывалась ступенькой (пользователь, 2026-12-31) */ return new Set(todo.slice(n)); }
-    cache.set(cell, make(c, cell)!);
+    cache.set(cell, unfilled(() => make(c, cell))!);
   }
   // Край у нового соседа — это до сотни клеток: кладём их заплатками, по нескольку за кадр. Раньше больше 16 клеток значило «отправить весь кусок заново», до 4 МБ вместо сотен КБ
   let fresh = all, rest1 = false; if (world.endless && all.length > 1 && !now && !joined.get(k)?.redo && chunkMeshes.has(k)) { let n = 0, v = 0; for (; n < all.length && n < 16 && (!n || v < 24576); n++) { const s = cache.get(all[n]); if (s) for (const l of [s.groups, ...s.twigs, s.deco]) for (const g of l.values()) v += g.v; } if (n < all.length) { fresh = all.slice(0, n); made.set(k, new Set(all.slice(n))); rest1 = true; } }

@@ -35,6 +35,7 @@ test('/setblock и /fill: что встало, сколько, что не вы�
   const { go, at, live, c } = world(); assert.equal(go('/setblock 0 10 3 stone').n, 1); assert.equal(at('0,10,3'), 'stone'); assert.equal(go('/setblock 0 10 3 stone').wrong[0], 'commands.setblock.failed'); assert.equal(go('/setblock 0 10 3 dirt keep').wrong[0], 'commands.setblock.failed'); assert.equal(go('/setblock ~ ~5000 ~ stone').wrong[0], 'argument.pos.outofworld');
   assert.equal(go('/setblock 0 10 3 air destroy').n, 1); assert.equal(at('0,10,3'), undefined); assert.equal(live('item').length, 1, 'сломан с добычей'); assert.match(at('1,10,1') ?? (go('/setblock 1 10 1 oak_stairs[half=top]'), at('1,10,1')), /facing=north,half=top,shape=straight,waterlogged=false/);
   assert.equal(go('/fill -3 11 -3 -1 13 -1 glass hollow').n, 27 - 1); assert.equal(at('-2,12,-2'), undefined); assert.equal(at('-3,12,-2'), 'glass'); assert.equal(go('/fill -3 11 -3 -1 13 -1 stone replace glass').n, 26); assert.equal(go('/fill 0 0 0 40 40 40 stone').wrong[0], 'commands.fill.toobig'); assert.equal(go('/fill 4 11 4 4 11 4 air').wrong[0], 'commands.fill.failed');
+  go('/setblock 8 11 8 sticky_piston[facing=east]'); go('/setblock 9 11 8 stone'); go('/setblock 8 11 9 redstone_block'); for (let i = 0; i < 5; i++) c.tick(1); c.stop(); assert.equal(at('10,11,8'), 'stone', 'сигнал от /setblock доходит до поршня');
   go('/setblock 5 14 5 sand'); for (let i = 0; i < 5; i++) c.tick(1); c.stop(); assert.equal(live('falling').length, 1, 'песок без опоры падает');
 });
 test('/summon, /kill, /effect, /tp', () => {
