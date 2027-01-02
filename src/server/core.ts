@@ -100,7 +100,7 @@ import { measure, recount } from '../core/world/block/daylight.ts';
 import { charge as chargeRod } from '../core/world/block/lightningRod.ts';
 import { effective, harsh, placeOf } from '../core/entity/equip.ts';
 import { Lot } from '../core/entity/spawnFast.ts';
-import { herd, herdDice, hosts, lodged, roam, soil, type Folk as Dwellers, type Wild } from '../core/entity/natural.ts';
+import { herd, herdDice, hosts, lodged, may, rests, roam, soil, type Folk as Dwellers, type Wild } from '../core/entity/natural.ts';
 import { odd, strange, type Strange } from '../core/entity/special.ts';
 import { MOST, Raids } from '../core/entity/raid.ts';
 import { Bells } from '../core/world/block/entity/bell.ts';
@@ -348,6 +348,8 @@ export class Core {
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
         h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
       crush: (x, y, z) => { if (on('mob_griefing')) this.crushEgg(x, y, z); }, eggs: () => w.pal.some((s, i) => i > 0 && w.cnt[i] > 0 && EGGS.test(s!)),
+      crack: (e, at, n) => { this.fx.push(['crack', at[0], at[1], at[2], e.id, n]); },
+      muster: (t, x, y, z) => { if (!this.rule('spawn_mobs') || !this.rule('spawn_monsters')) return false; const w = this.wildEnv(), at = [x, y, z], d = w.far(x, y, z); return rests(t, w, x, y, z) && may(t, w, x, y, z, w.dice, true) && !(d !== null && d < 49 && !this.guard?.dead) && w.room(t, at) && w.fits(t, at); },
       noiseAt: (x, y, z, ev) => this.snd(x, y, z, ev), pace: () => this.pace, rich: () => !this.guard || !!this.guard.inv,
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); }, ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
       explode: (e, r, y = e.y) => { if (e.type === 'end_crystal') this.tnt.explode(e.x, y, e.z, r, e); else this.mobBlast(() => this.tnt.explode(e.x, y, e.z, r, e, false, false, 0, !on('mob_griefing'))); }, powered: (x, y, z) => this.red.hasNeighborSignal(x, y, z) || DIRS.some(d => this.red.signal(x, y, z, d) > 0),

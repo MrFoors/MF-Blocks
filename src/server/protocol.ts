@@ -213,6 +213,7 @@ export type Fx = /** морской источник: клетка, работа
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
   | /** врата Края: клетка; 1 — только что открылись, 0 — кто-то прошёл */ ['rift', ...number[]]
   | /** око: за ним — след портала (в воде — пузыри); разбилось; вставили в рамку */ ['eye' | 'eyeBreak' | 'socket', ...number[]]
+  | /** моб ломает блок: номер моба, 0…9, −1 — убрать */ ['crack', x: number, y: number, z: number, id: number, stage: number]
   | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
   | /** заряд скалка: сколько и на каких гранях; 0 — кончился */ ['charge', x: number, y: number, z: number, n: number, faces: string[]] | /** вспышка катализатора */ ['souls', x: number, y: number, z: number] | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья

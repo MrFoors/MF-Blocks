@@ -64,15 +64,17 @@ function doorway(b: Brain) {
   for (let i = 0; i < Math.min(p.next + 2, p.nodes.length); i++) { const n = p.nodes[i]; if ((n.x - e.x) ** 2 + (n.z - e.z) ** 2 > 2.25) continue; const c = door([n.x, n.y + 1, n.z]); if (c) return c; }
   const c = b.cell(); return door([c[0], c[1] + 1, c[2]]);
 }
-/** VindicatorBreakDoorGoal: 12 секунд — и двери нет; на лёгкой не ломает. ponytail: трещин на двери не видно */
-export function smash(b: Brain, prio: number) {
-  const { e, env, rnd: r } = b; let at = [0, 0, 0], n = 0; const s = () => env.get(at[0], at[1], at[2]), hard = () => env.diff() >= 2;
-  b.goal(prio, MOVE, {
-    every: true, can: () => { if (!env.raids.active(e) || !griefs(env) || r.int(5) !== 0) return false; const c = doorway(b); if (!c) return false; at = c; return hard() && !open(s()!); },
-    go: () => !!env.raids.active(e) && n <= 240 && isDoor(s()) && !open(s()!) && near(e, at, 2) && hard(), start: () => { n = 0; b.noAction = 0; },
-    tick: () => { if (r.int(20) === 0) { env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.attack_wooden_door'); b.swings++; } if (++n === 240 && hard()) { env.set(at[0], at[1], at[2], null); env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.break_wooden_door'); } },
+/** BreakDoorGoal: 12 секунд — и двери нет; might — с какой сложности; may — возьмётся ли, still — не передумал ли */
+export function smash(b: Brain, prio: number, flags: number, might: number, may: () => boolean, still = () => true) {
+  const { e, env, rnd: r } = b; let at = [0, 0, 0], n = 0, shown = -1; const s = () => env.get(at[0], at[1], at[2]), hard = () => env.diff() >= might;
+  b.goal(prio, flags, {
+    every: true, can: () => { if (!may() || !griefs(env)) return false; const c = doorway(b); if (!c) return false; at = c; return hard() && !open(s()!); },
+    go: () => still() && n <= 240 && isDoor(s()) && !open(s()!) && near(e, at, 2) && hard(), start: () => { n = 0; b.noAction = 0; }, stop: () => { shown = -1; env.crack(e, at, -1); },
+    tick: () => { if (r.int(20) === 0) { env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.attack_wooden_door'); b.swings++; } const k = Math.floor(++n / 24); if (k !== shown) env.crack(e, at, shown = k); if (n === 240 && hard()) { env.set(at[0], at[1], at[2], null); env.noiseAt(at[0] + .5, at[1] + .5, at[2] + .5, 'entity.zombie.break_wooden_door'); } },
   });
 }
+/** зомби: умеет не каждый, и только на сложной; целей хода, взгляда и прыжка не занимает */
+export const axe = (b: Brain) => smash(b, 1, 0, 3, () => !!b.e.rams);
 /** RaiderOpenDoorGoal: толкнул дверь — и она тут же закрывается */
 export function push(b: Brain, prio: number) {
   const { e, env } = b; let at = [0, 0, 0]; const set = (v: boolean) => { const s = env.get(at[0], at[1], at[2]); if (isDoor(s) && open(s!) !== v) setBoth(b, at, 'open', v); };

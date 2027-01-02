@@ -25,7 +25,7 @@ export const illager: Omit<Kind, 'goals' | 'loot'> = {
 export const vindicator: Kind = {
   ...illager, range: 12, hit: 13 /* 5 и железный топор */, loot: [drop('emerald', 0, 1, { player: true }), arms('iron_axe')],
   think: b => { b.doors = !!b.env.raids.near(b.cell()); }, power: e => e.tool ? 5 : 13,
-  goals: b => { march(b); raid(b); float(b); smash(b, 2); push(b, 3); hold(b, 4); melee(b, 5); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/); prey(b, 3, /^iron_golem$/); ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02)); },
+  goals: b => { march(b); raid(b); float(b); smash(b, 2, MOVE, 2, () => !!b.env.raids.active(b.e) && b.rnd.int(5) === 0, () => !!b.env.raids.active(b.e)); push(b, 3); hold(b, 4); melee(b, 5); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/); prey(b, 3, /^iron_golem$/); ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02)); },
 };
 
 const S = state(() => ({ /** сколько тиков натягивает, −1 — нет; заряжен */ pull: -1, loaded: false }));
