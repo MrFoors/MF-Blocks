@@ -16,7 +16,7 @@ export type Arena = {
   /** остров вокруг загружен */ ready: () => boolean, /** дракон остался там, где земли уже нет, — вернуть */ recall: () => void,
   mobs: () => Mob[], /** дракон кружит */ fly: (e: Mob) => void, spawn: (type: string, x: number, y: number, z: number, yaw?: number) => Mob, remove: (e: Mob) => void, changed: (e: Mob) => void,
   explode: (e: Mob | null, x: number, y: number, z: number, r: number, blocks: boolean) => void, roar: (x: number, y: number, z: number) => void, gateway: (x: number, y: number, z: number) => void,
-  random: () => number, /** можно ломать чужое */ wreck: () => boolean, /** кристалл лечил дракона боя */ shattered: (d: Mob, gem: Mob, byPlayer: boolean) => void, save: () => void };
+  random: () => number, /** можно ломать чужое */ wreck: () => boolean, /** кристалл лечил дракона боя */ shattered: (d: Mob, gem: Mob, byPlayer: boolean) => void, save: () => void, /** дракона вернули кристаллами */ risen?: () => void };
 
 export class DragonFight implements Bout {
   /** не сохраняется, как в игре: дракон пропал столько тиков назад, проверка кристаллов */
@@ -65,7 +65,7 @@ export class DragonFight implements Bout {
       return this.raise(p);
     }
     if (t >= 100) {
-      delete this.st.stage; delete this.st.time; this.st.killed = false; this.create(); a.save(); this.calm();
+      delete this.st.stage; delete this.st.time; this.st.killed = false; this.create(); a.risen?.(); a.save(); this.calm();
       for (const e of calls) { this.aim(e, null); a.explode(e, e.x, e.y, e.z, 6, false); a.remove(e); }
     } else if (t >= 80 || t > 0 && t < 5) roar(); else if (t === 0) for (const e of calls) this.aim(e, this.sky());
   }

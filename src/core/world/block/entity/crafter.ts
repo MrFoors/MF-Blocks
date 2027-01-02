@@ -18,6 +18,7 @@ export const crafter: Box = {
  *  «крафтит» на 6 тиков (флаг 2: соседи не узнают, но форма — наблюдатель видит) */
 export function fire(r: BlockEntities, p: Part, s: string) {
   const { x, y, z } = p, self: Cont = { parts: [p], size: 9 }, grid: Slot[] = Array.from({ length: 9 }, (_, i) => r.read(p, i)), made = craft(grid); r.env.sound?.(x, y, z, made ? 'block.crafter.craft' : 'block.crafter.fail', 1); if (!made) return; // нет рецепта — щелчок
+  if (made.result.id === 'minecraft:crafter') r.env.feat?.('crafter_recipe_crafted', { name: 'crafter' }, [x, y, z], 17);
   const h = r.entry(p.k); if (h) h.own = 6; r.env.quiet(x, y, z, put(s, 'crafting', true)); const front = (parse(s).props.orientation || 'north_up').split('_')[0], [a, b, c] = D[front] || D.north;
   const out = (it: Item) => { // dispenseItem: нет контейнера или не влезло — выпадает
     const into = r.containerAt(x + a, y + b, z + c), face = OPP[front]; let rest: Item | null = { ...it };

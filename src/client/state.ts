@@ -33,6 +33,7 @@ export let DIM: Dim = dimHere();
 const own = (k: string) => { if (!SOLO || !OWN.has(k)) return k; return soloKey(PER.includes(k) ? dimKey(k, DIM) : k, SOLO.id); };
 /** другое измерение открытого мира; зовут только через save.ts: у него адрес записей */ export const setDim = (d: Dim) => { DIM = d; lavaPush(); store.set('mfb-dim', d); }; /** лава в Незере сильнее сносит и игрока */ const lavaPush = () => { lava.push = DIM === 'the_nether' ? .007 : .0023333333333333335; }; lavaPush();
 OWN.add('mfb-bed'); // точка возрождения (bed.ts)
+/** достижения; откуда ушёл в Незер (feats.ts) */ OWN.add('mfb-feats'); OWN.add('mfb-hell-from');
 OWN.add('mfb-icon'); // картинка мира в списке (ui/solo.ts)
 const night = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 /** тема окон: светлая, тёмная или как на устройстве — по умолчанию (решено пользователем 2027-01-02) */ export const themeNow = () => store.get('mfb-theme') || 'auto';

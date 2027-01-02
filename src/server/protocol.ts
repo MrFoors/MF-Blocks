@@ -11,6 +11,7 @@
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Done, Order } from './order.ts';
 import type { Guest } from './passage.ts';
+import type { Facts } from '../core/player/feats.ts';
 import type { RuleSet } from '../core/world/rules.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Banner } from '../core/world/banner.ts';
@@ -231,6 +232,7 @@ export type Event =
   | { t: 'ack', id: number } // правка с этим id посчитана и отдана
   /** мир поменялся — правка, отмена, течение, редстоун, огонь. Клиент меняет свою копию и перестраивает задетые куски */
   | { t: 'cells', cells: Cell[] }
+  | /** для достижений (core/player/feats.ts); entity.away — место, а не расстояние */ { t: 'feat', k: string, f: Facts }
   /** данные блоков и сущности поменялись (JSON или null) */
   | { t: 'data', changes: Cell[] }
   /** эти блоки упали: клиент показывает полёт (в мире они уже лежат) */

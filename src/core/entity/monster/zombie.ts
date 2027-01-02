@@ -71,7 +71,7 @@ export const husk: Kind = { ...zombie, undead: false, baby: [.49, .98, .825], ba
 function heal(w: Mobs, e: Mob, b: Brain) {
   if (!(e.cure! > 0) || e.hp <= 0) return; let n = 1; const [x, y, z] = [e.x, e.y, e.z].map(v => Math.trunc(v) - 4), r = b.rnd; // (int) — к нулю
   if (r.float() < f32(.01)) for (let i = 0, k = 0; i < 512 && k < 14; i++) if (/^iron_bars$|_bed$/.test(nm(w.env.get(x + (i >> 6), y + (i >> 3 & 7), z + (i & 7))))) { if (r.float() < f32(.3)) n++; k++; }
-  e.cure! -= n; if (e.cure! > 0) return; const c = turn(w, e, 'villager'); add(c, -1, 'major_positive', 20); add(c, -1, 'minor_positive', 25); w.afflict(c, 'nausea', 200); w.env.sound(c, 'entity.zombie_villager.converted', 2, 1 + (w.env.random() - w.env.random()) * .2); return true; // 1027
+  e.cure! -= n; if (e.cure! > 0) return; const c = turn(w, e, 'villager'); add(c, -1, 'major_positive', 20); add(c, -1, 'minor_positive', 25); w.env.feat?.('cured_zombie_villager', {}); w.afflict(c, 'nausea', 200); w.env.sound(c, 'entity.zombie_villager.converted', 2, 1 + (w.env.random() - w.env.random()) * .2); return true; // 1027
 }
 export const zombie_villager: Kind = {
   ...zombie, tick: undefined, begin: (w, e, b) => { if (heal(w, e, b)) return true; soak(w, e, b); }, act: e => e.cure! > 0 ? 64 : 0,

@@ -12,6 +12,7 @@ import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { hideTip, tipFor } from './inventory.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
+import { feat } from '../feats.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
@@ -77,6 +78,7 @@ const title = (n: string, double: boolean) => double ? mc.NAMES['container.chest
 /** сундук, бочка, шалкер открыт или закрыт — слышно (ContainerOpenersCounter) */
 const creak = (k: string, ev: 'container_open' | 'container_close') => { const s = world.get(k); if (s && /^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) sendNoise(ev, s, k.split(',').map(v => +v + .5)); };
 export function openContainer(k: string) {
+  { const from = (getBe(k) as { from?: string } | null | undefined)?.from; if (from) feat('player_generates_container_loot', { name: from }); }
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
@@ -202,7 +204,7 @@ const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr
 /** слоты контейнера и свой инвентарь (ChestMenu, AbstractFurnaceMenu, BrewingStandMenu…: куда уходит по Shift) */
 let menu: Menu | null = null;
 function openMenu() {
-  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it) });
+  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it), ...(kd.brew && i < 3 ? { take: (it: Item) => { if ((it.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents']) feat('brewed_potion'); } } : {}) }); // PotionSlot.onTake: и просто бутылка воды, как в игре
   const into = (it: Item): Route => f ? COOK[f]?.[it.id.replace(/^minecraft:/, '')] ? [[0, 1]] : fuelOf(it) ? [[1, 2]] : [] : kd.brew ? (r => r.length ? r : [])(([[4, 5], [3, 4], [0, 3]] as Route).filter(([a]) => mayPlace(a, it) || a === 0 && [1, 2].some(j => mayPlace(j, it)))) : [[0, size]];
   return boxMenu(pinv, kd.slots.map((_, i) => one(i)), f || kd.brew ? into : null, it => own.drop(it));
 }

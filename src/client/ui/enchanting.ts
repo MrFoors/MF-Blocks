@@ -12,6 +12,7 @@ import { P, world } from '../../editor/edit.ts';
 import { ir } from '../../render/icons.ts';
 import { drawMobDoll } from '../../render/player.ts';
 import { bookGeo, bookStuff, leaf, leafTick, poseBook, turnPage, type Leaf } from '../../render/tomes.ts';
+import { feat } from '../feats.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { store } from '../state.ts';
@@ -29,7 +30,7 @@ let en: Enchanting | null = null, key = '', S = 2, runes: Map<number, Glyph> | n
 /** зерно игрока (XpSeed): новое — после каждого зачарования. Одно на все миры устройства */
 const seed = () => { let v = +(store.get('mfb-seed') || 0) | 0; if (!v) store.set('mfb-seed', String(v = Math.random() * 2 ** 32 | 0)); return v; };
 const level = () => walker?.life?.lvl ?? 0;
-function made(n: number) { const l = walker?.life; if (l) { l.lvl -= n; if (l.lvl < 0) { l.lvl = 0; l.xp = 0; } } store.set('mfb-seed', String(Math.random() * 2 ** 32 | 0)); sound('block.enchantment_table.use', 1, Math.random() * .1 + .9, P(key)); } // onEnchantmentPerformed
+function made(n: number) { feat('enchanted_item'); const l = walker?.life; if (l) { l.lvl -= n; if (l.lvl < 0) { l.lvl = 0; l.xp = 0; } } store.set('mfb-seed', String(Math.random() * 2 ** 32 | 0)); sound('block.enchantment_table.use', 1, Math.random() * .1 + .9, P(key)); } // onEnchantmentPerformed
 export function openEnchanting(k: string) {
   if (!cont.hidden) return; key = k; const [x, y, z] = P(k); mc.loadTips(); document.exitPointerLock?.();
   en = new Enchanting(pinv, it => own.drop(it), { free: () => !own.survival, level, shelves: () => shelves((a, b, c) => world.at(a, b, c), x, y, z), seed }, made);

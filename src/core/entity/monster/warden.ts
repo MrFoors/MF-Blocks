@@ -46,7 +46,7 @@ export function charge(b: Brain, o: Ent) { const m = mindOf(b); m.forget('roar')
 const ear = (b: Brain): Ear => {
   const { e } = b;
   return {
-    at: () => [e.x, e.y + EYE, e.z], range: 16, gone: () => e.removed, hears: ev => ev !== 'flap', flies: (from, ticks) => b.env.ripple(from, e, ticks),
+    at: () => [e.x, e.y + EYE, e.z], range: 16, gone: () => e.removed, hears: ev => ev !== 'flap', wary: () => b.env.feat?.('avoid_vibration', {}), flies: (from, ticks) => b.env.ripple(from, e, ticks),
     can: (_ev, _c, who) => e.hp > 0 && !e.sunk && !mindOf(b)?.has('hushed') && !(who && (who.kind === 'mob' || who.kind === 'player') && !canTarget(b, who)),
     got: ({ who, owner }, cell) => {
       if (e.hp <= 0) return; const m = mindOf(b); m.setFor('hushed', true, 40); S(b).clicks++; say(b, 'tendril_clicks', 5); let c = cell;

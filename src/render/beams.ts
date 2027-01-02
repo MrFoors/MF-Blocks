@@ -11,11 +11,11 @@ import { cam, frameHooks, gfx, scene, wake } from './scene.ts';
 type Beam = { x: number, y: number, z: number, levels: number, rays: { color: THREE.Color, from: number, high: number }[], box: THREE.Box3 };
 const beams = new Map<string, Beam>(), TOP = 2048;
 /** уровень маяка — окну */ export const levelOf = (k: string) => beams.get(k)?.levels ?? 0;
-/** кто следит за уровнем (открытое окно) */ export const beamHooks = { change: () => {} };
+/** кто следит за уровнем (открытое окно) */ export const beamHooks: { change: () => void, /** зажёгся */ lit?: (at: number[], levels: number) => void } = { change: () => {} };
 /** от ядра: клетка, уровень, цвет и высота кусков */
 export function setBeam([x, y, z, levels, ...l]: number[]) {
-  const k = `${x},${y},${z}`, rays: Beam['rays'] = []; let at = 0; for (let i = 0; i < l.length; i += 2) { rays.push({ color: new THREE.Color(l[i]), from: at, high: i + 2 >= l.length ? TOP : l[i + 1] }); at += l[i + 1]; }
-  if (levels || rays.length) beams.set(k, { x, y, z, levels, rays, box: new THREE.Box3(new THREE.Vector3(x - 1, y - .5, z - 1), new THREE.Vector3(x + 1, y + TOP, z + 1)) }); else beams.delete(k); stale = true; beamHooks.change(); wake();
+  const k = `${x},${y},${z}`, was = beams.get(k)?.levels ?? 0, rays: Beam['rays'] = []; let at = 0; for (let i = 0; i < l.length; i += 2) { rays.push({ color: new THREE.Color(l[i]), from: at, high: i + 2 >= l.length ? TOP : l[i + 1] }); at += l[i + 1]; }
+  if (levels || rays.length) beams.set(k, { x, y, z, levels, rays, box: new THREE.Box3(new THREE.Vector3(x - 1, y - .5, z - 1), new THREE.Vector3(x + 1, y + TOP, z + 1)) }); else beams.delete(k); stale = true; beamHooks.change(); wake(); if (levels && !was) beamHooks.lit?.([x, y, z], levels);
 }
 /** луч врат Края (TheEndGatewayRenderer): открылись — 10 секунд, прошли — 2; вырастает и опадает. ponytail: толщина — как у маяка, в игре луч на треть тоньше */
 const flares = new Map<string, { x: number, y: number, z: number, born: boolean, from: number }>();

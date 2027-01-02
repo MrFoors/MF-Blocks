@@ -5,7 +5,8 @@ import { MOBS } from '../core/entity/kinds.ts';
 import { seatShift } from '../core/entity/vehicle/boat.ts';
 import { STICKS } from '../core/entity/steering.ts';
 import type { Input, Walker } from '../core/player/physics.ts';
-import { sendRideInput, sendStable } from '../editor/edit.ts';
+import { sendRideInput, sendStable, world } from '../editor/edit.ts';
+import { featRide } from './feats.ts';
 import { camelSeat, lazy, tired } from '../render/mob/animal/camel.ts';
 import { horseCoat, rearing } from '../render/mob/animal/horse.ts';
 import { held, offHeld } from './item/item.ts';
@@ -40,6 +41,7 @@ export function mobSeat(id: number) {
 /** тик верхом: press — прыжок зажат. false — это не моб */
 export function mobRide(id: number, w: Walker, i: Input, press: boolean) {
   const v = rides = mobView(id); if (!v || !seatOf(v.type)) return false; if (isBoat(v)) press = was = false; else if (!leads(v)) return true; const up = isGhast(v) && press; if (STICKS[v.type] || isBoat(v) || isGhast(v) || isCamel(v) && lazy(v) || (isCamel(v) || isSea(v)) && tired(v)) { press = was = false; charge = 0; } // без седла не управляешь; страйдер и свинья не прыгают, верблюд — лёжа и пока не отдохнул, наутилус — пока не отдохнул
+  { const p = v.obj.position, hot = (d: number) => /^minecraft:lava\b/.test(world.at(Math.round(p.x), Math.floor(p.y + .5 - d), Math.round(p.z)) ?? ''); featRide([p.x, p.y, p.z], hot(0) || hot(.2)); }
   let jump: number | undefined; // LocalPlayer.aiStep: зажал — заряд растёт 10 тиков до полного, передержал — чуть меньше; отпустил — прыжок
   if (ticks < 0 && ++ticks === 0) charge = 0;
   if (was && !press) { ticks = -10; jump = Math.floor(charge * 100); } else if (!was && press) ticks = charge = 0; else if (was) charge = ++ticks < 10 ? ticks * .1 : .8 + 2 / (ticks - 9) * .1;

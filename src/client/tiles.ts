@@ -139,6 +139,7 @@ export async function genSpeed(threads: number) {
 /** /locate: ищет поток земли — у него и числа мира. ponytail: ответы — по порядку просьб; две сразу — вторая может обогнать, поэтому шлём по одной */ const seeks: [(v: any) => void, (e: Error) => void][] = []; let turn: Promise<unknown> = Promise.resolve();
 const inquire = (m: object) => { if (!worker) return Promise.resolve(null); const p = turn.then(() => new Promise<any>((ok, no) => { seeks.push([ok, no]); worker!.postMessage(m); })); turn = p.catch(() => { }); return p; };
 export const seek = (q: { kinds?: string[], biome?: string, at: number[] }): Promise<{ kind: string, at: number[] } | null> => inquire({ find: q });
+/** в каких из этих построек стоит игрок (StructureManager.getStructureWithPieceAt: в коробке одной из её частей) */ export const within = async (kinds: string[], at: number[]): Promise<string[]> => await inquire({ inside: { kinds, at } }) ?? [];
 /** куда ведут врата Края */ export const seekRift = (at: number[]): Promise<Rift | null> => inquire({ rift: at });
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 

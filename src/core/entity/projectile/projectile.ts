@@ -1,5 +1,6 @@
 // Общее у снарядов (Projectile, ProjectileUtil): появление, хозяин, во что попал по пути, огонь и вода на пути.
 // Чем снаряд отличается — в его файле: arrow, trident, throwable (снежок, яйцо, жемчуг, пузырёк опыта), fishingHook; список — projectiles.ts
+import type { Facts } from '../../player/feats.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, nm, secTouch, sweptHits, type Ent, type Get } from '../base.ts';
 
@@ -27,7 +28,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** из яйца вылупился цыплёнок; нет места — false */ chick?: (egg: string, x: number, y: number, z: number, yaw: number) => boolean,
   /** жемчуг упал — перенести игрока (ноги) */
   teleport?: (x: number, y: number, z: number) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
-  /** поплавок: видно ли небо и идёт ли дождь над клеткой, частицы, выловленный предмет */ sky?: (x: number, y: number, z: number) => boolean, rain?: (x: number, y: number, z: number) => boolean, fx?: (l: Fx) => void, fish?: (x: number, y: number, z: number, it: { id: string, count: number, components?: any }, v?: [number, number, number]) => void };
+  /** поплавок: видно ли небо и идёт ли дождь над клеткой, частицы, выловленный предмет */ sky?: (x: number, y: number, z: number) => boolean, rain?: (x: number, y: number, z: number) => boolean, fx?: (l: Fx) => void, /** событие для достижений */ feat?: (trigger: string, facts: Facts) => void, fish?: (x: number, y: number, z: number, it: { id: string, count: number, components?: any }, v?: [number, number, number]) => void };
 export type Fx = ['wake' | 'splash' | 'bubble' | 'eye' | 'eyeBreak', ...number[]] | /** ракета взорвалась: где, скорость, звёзды */ ['rocket', x: number, y: number, z: number, vx: number, vy: number, vz: number, stars: unknown[]] | /** искра за ракетой */ ['trail', x: number, y: number, z: number, vy: number];
 
 export class Shots {
